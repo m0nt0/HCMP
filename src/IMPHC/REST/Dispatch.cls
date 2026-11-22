@@ -242,6 +242,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sync/apply" Method="POST" Call="SyncApply"/>
 <Route Url="/sync/import" Method="POST" Call="SyncImport"/>
 <Route Url="/sync/audit" Method="GET" Call="SyncAudit"/>
+<!-- M6 auto-sync -->
+<Route Url="/sync/imphc-config" Method="POST" Call="SyncImphcConfig"/>
+<Route Url="/sync/auto/status" Method="GET" Call="AutoStatus"/>
+<Route Url="/sync/auto/interval" Method="PUT" Call="AutoInterval"/>
+<Route Url="/sync/auto/run" Method="POST" Call="AutoRun"/>
 <!-- M5 self-install -->
 <Route Url="/install/probe" Method="POST" Call="InstallProbe"/>
 <Route Url="/install/remote" Method="POST" Call="InstallRemote"/>
@@ -1702,6 +1707,54 @@ ClassMethod SyncImport() As %Status
     set result = ##class(IMPHC.Portal.Sync).Import(..Body(), .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
+}
+
+ClassMethod SyncImphcConfig() As %Status
+{
+    set result = ##class(IMPHC.Portal.AutoSync).ReceiveConfig(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod AutoStatus() As %Status
+{
+    write ##class(IMPHC.Portal.AutoSync).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod AutoInterval() As %Status
+{
+    set result = ##class(IMPHC.Portal.AutoSync).SetInterval(..Body().seconds, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// "Sync now": starts the background worker and returns at once; the page polls /sync/auto/status.
+ClassMethod AutoRun() As %Status
+{
+    if '##class(IMPHC.Portal.AutoSync).Enabled() || (##class(IMPHC.Portal.Sync).LocalRole() '= "Primary") {
+        set %response.Status = "400 Bad Request"
+        write {"error": "Auto-sync is off, or this member is not the mirror primary"}.%ToJSON()
+        quit $$$OK
+    }
+    do ##class(IMPHC.Portal.AutoSync).RunNow()
+    set %response.Status = "202 Accepted"
+    write {"started": true}.%ToJSON()
+    quit $$$OK
+}
+
+/// The one push hook (doc/plan.md §15.12): after a successful write in a mirror-relevant category, nudge auto-sync.
+/// Kick() is a no-op unless the flag is on and this node is the primary, and never blocks or throws.
+ClassMethod OnPostHTTP() [ ServerOnly = 1 ]
+{
+    try {
+        if ($ZCONVERT(%request.Method, "U") '= "GET"), ($EXTRACT(%response.Status, 1) = 2) {
+            set first = $PIECE($PIECE(%request.URL, "/api/imphc/", 2), "/")
+            if $LISTFIND($LISTBUILD("users", "roles", "resources", "applications", "ssl-configs", "certificates", "x509-credentials", "namespaces", "databases", "mappings", "tasks"), first) {
+                do ##class(IMPHC.Portal.AutoSync).Kick()
+            }
+        }
+    } catch {}
 }
 
 ClassMethod SyncAudit() As %Status

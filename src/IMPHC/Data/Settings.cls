@@ -11,6 +11,12 @@ Property MirrorSyncIntervalSeconds As %Integer [ InitialExpression = 300 ];
 
 Property LastFullScanUTC As %TimeStamp;
 
+/// Auto-sync period in seconds (M6); "" on rows created before M6 = default 60. Minimum 10 (IMPHC.Portal.AutoSync).
+Property AutoSyncIntervalSeconds As %Integer [ InitialExpression = 60 ];
+
+/// JSON summary of the last automatic run on THIS node (no secrets); never replicated.
+Property LastAutoRun As %String(MAXLEN = 30000);
+
 /// Returns the singleton settings row, creating it with defaults if it doesn't exist yet.
 /// Relies on this table only ever holding one row, so the first %Save() lands on ID 1 and
 /// every subsequent call finds it via %OpenId(1) — do not %New() a second row elsewhere.
@@ -43,6 +49,12 @@ Storage Default
 </Value>
 <Value name="4">
 <Value>LastFullScanUTC</Value>
+</Value>
+<Value name="5">
+<Value>AutoSyncIntervalSeconds</Value>
+</Value>
+<Value name="6">
+<Value>LastAutoRun</Value>
 </Value>
 </Data>
 <DataLocation>^IMPHC.Data.SettingsD</DataLocation>
