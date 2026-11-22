@@ -225,6 +225,21 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/demote" Method="POST" Call="MirrorDemote"/>
 <Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
 <Route Url="/mirror/remove" Method="POST" Call="MirrorRemoveConfig"/>
+<!-- M4 node registry + sync -->
+<Route Url="/nodes" Method="GET" Call="NodesList"/>
+<Route Url="/nodes" Method="POST" Call="NodesCreate"/>
+<Route Url="/nodes/suggestions" Method="GET" Call="NodesSuggestions"/>
+<Route Url="/nodes/:id" Method="GET" Call="NodesGet"/>
+<Route Url="/nodes/:id" Method="PUT" Call="NodesModify"/>
+<Route Url="/nodes/:id" Method="DELETE" Call="NodesDelete"/>
+<Route Url="/nodes/:id/test" Method="POST" Call="NodesTest"/>
+<Route Url="/sync/settings" Method="GET" Call="SyncSettings"/>
+<Route Url="/sync/settings" Method="PUT" Call="SyncSetKeep"/>
+<Route Url="/sync/inventory" Method="GET" Call="SyncInventory"/>
+<Route Url="/sync/preview" Method="POST" Call="SyncPreview"/>
+<Route Url="/sync/apply" Method="POST" Call="SyncApply"/>
+<Route Url="/sync/import" Method="POST" Call="SyncImport"/>
+<Route Url="/sync/audit" Method="GET" Call="SyncAudit"/>
 </Routes>
 }
 
@@ -1517,6 +1532,123 @@ ClassMethod MirrorRemoveConfig() As %Status
 }
 
 /// JSON request body, or {} when there is none (mirror actions are POSTs that may carry nothing).
+/// Node registry + sync carry credentials, password hashes and security config: %Admin_Secure only.
+ClassMethod SyncAllowed() As %Boolean [ Private ]
+{
+    quit:$SYSTEM.Security.Check("%Admin_Secure", "USE") 1
+    set %response.Status = "403 Forbidden"
+    write {"error": "Requires %Admin_Secure:USE"}.%ToJSON()
+    quit 0
+}
+
+ClassMethod NodesList() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    write ##class(IMPHC.Portal.Nodes).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NodesSuggestions() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    write ##class(IMPHC.Portal.Nodes).Suggestions().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NodesGet(id As %String) As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Nodes).Get(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesCreate() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Nodes).Create(..Body(), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod NodesModify(id As %String) As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Nodes).Modify(id, ..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesDelete(id As %String) As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Nodes).Delete(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesTest(id As %String) As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Nodes).Test(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncSettings() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    write ##class(IMPHC.Portal.Sync).Settings().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SyncSetKeep() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Sync).SetKeep(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// ?payload=0 returns hashes only (what the primary asks of members).
+ClassMethod SyncInventory() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    write ##class(IMPHC.Portal.Sync).Inventory(%request.Get("payload", 1) '= 0).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SyncPreview() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Sync).Preview(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncApply() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Sync).Apply(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncImport() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Sync).Import(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncAudit() As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    write ##class(IMPHC.Portal.Sync).Audit(+%request.Get("limit", 200)).%ToJSON()
+    quit $$$OK
+}
+
 ClassMethod Body() As %DynamicObject [ Private ]
 {
     quit:'$isobject(%request.Content) {}

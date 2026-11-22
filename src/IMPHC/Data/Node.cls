@@ -12,10 +12,14 @@ Property WebServerPort As %Integer [ InitialExpression = 52773 ];
 
 Property IRISUsername As %String(MAXLEN = 128);
 
-/// Encrypted at rest — see doc/plan.md §5. Placeholder plaintext storage until the
-/// encryption-at-rest helper (IMPHC.Security.Secrets, not yet built) lands; do not ship
-/// this class to anything beyond the local dev sandbox before that's in place.
+/// AES-encrypted by IMPHC.Util.Secrets (key kept in a file outside the database). Write-only:
+/// IMPHC.Portal.Nodes never projects it back.
 Property IRISPasswordEncrypted As %String(MAXLEN = 512);
+
+/// Talk to this node's Web Gateway over https; SSLConfig is the local client TLS config used for it.
+Property UseHTTPS As %Boolean [ InitialExpression = 0 ];
+
+Property SSLConfig As %String(MAXLEN = 128);
 
 Property SSHUser As %String(MAXLEN = 128);
 

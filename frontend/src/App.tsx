@@ -31,6 +31,8 @@ import { GlobalsPage } from './pages/Globals'
 import { LicensingPage } from './pages/Licensing'
 import { MappingsPage } from './pages/Mappings'
 import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
+import { MirrorNodesPage } from './pages/MirrorNodes'
+import { MirrorSyncPage } from './pages/MirrorSync'
 import { MirrorStatusPage } from './pages/MirrorStatus'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
@@ -58,6 +60,8 @@ function App() {
                 <Route path="/mirror" element={<MirrorStatusPage />} />
                 <Route path="/mirror/monitor" element={<MirrorMonitorPage />} />
                 <Route path="/mirror/setup" element={<MirrorSetupPage />} />
+                <Route path="/mirror/nodes" element={<MirrorNodesPage />} />
+                <Route path="/mirror/sync" element={<MirrorSyncPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />

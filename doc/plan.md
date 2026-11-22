@@ -731,3 +731,27 @@ mirror + IntegratedML leaves gated. Open follow-ups:
 - System databases still show a Delete button (refused server-side, but should be hidden/disabled).
 - No IMPHC-specific authorization yet (§10 `%IMPHC_Admin`): any IRIS login with portal rights can
   run mirror topology / encryption / license actions.
+
+### 15.10 M4 status — node registry + baseline mirror-config sync (2026-11-22)
+
+**Built.** `IMPHC.Portal.Nodes` (registry, test connection, suggestions), `IMPHC.Portal.Sync` (settings, inventory,
+preview, apply, import), `IMPHC.Util.Secrets` (password encryption); routes in block `<!-- M4 node registry + sync -->`
+(`/nodes[/:id|/suggestions|/:id/test]`, `/sync/settings|inventory|preview|apply|import|audit`), all `%Admin_Secure:USE`.
+SPA: Mirror -> Nodes, Mirror -> Config Sync (both `requires: 'mirror'`).
+- **Passwords**: AES-256-CBC (`$SYSTEM.Encryption`), random IV, key in `<mgr>/imphc-node.key` (chmod 600, node-local, not in
+  the DB). Chosen over managed-key/data-element encryption, which needs an activated key. Write-only: no endpoint, error or audit text returns it.
+- **Installed** = `GET /api/imphc/health` answers; `IMPHC.Portal.Nodes.InstallHook` is the (no-op) M5 hook; state `NeedsInstall` when the gateway answers but IMPHC does not.
+- **Toggle** `KeepMirrorConfigInSync`: enabling needs `confirm:true` (UI: blocking Modal with the product-owner wording) and the primary. Ongoing auto-sync is M6; the flag itself does not yet replicate anything.
+- **Inventory** (export via `Security.*.Export` / `%SYS.Task.ExportTasks` XML; `Config.*` properties as JSON for databases, namespaces, mappings;
+  `Ens.Config.DefaultSettings.%Export` per Interoperability namespace). Hash = SHA-1 of the payload minus: users: timestamps, last-modified info,
+  Password/Salt/hash algorithm/work factor/HOTPKey (per-node random, so a password change alone is NOT detected); web apps: `Path`
+  (kept as the member's own on overwrite); tasks: JobGUID, Last*, Suspended; databases: Directory/StreamLocation; all: `Version`, `EscalationOnly=false`.
+  Out of scope: `IRIS*`, remote and mirrored databases, `%SYS` mappings, `HS.*` tasks (runtime state in Settings), mirror topology, journal/startup, keys, license.
+  On the wire: the primary asks members for hashes only (`?payload=0`); apply sends payloads primary -> member. Users travel as IRIS's own export
+  (password hash + salt + HOTP key, never plaintext); SSL configs without the private-key password; X.509 without private keys.
+- **Preview/apply**: per item x node `missing | different | identical`; missing pre-ticked, different not. Payloads are re-exported at apply time; the member refuses imports when it is the primary; each item is re-hashed after import and audited on both sides (`category=sync`).
+- **SSL**: cert/key/CA files are not copied (M6). IRIS refuses an SSL config whose file is missing (ERROR #5012), so such references are dropped on import and reported as a warning; the preview flags differing/missing files.
+- Confirmed live: `Security.*.Import` overwrites an existing object; `ImportTasks` adds (so an existing task of that name is deleted first); the Import methods print to the current device, corrupting the HTTP reply unless run against `/dev/null`.
+
+**Tests.** `python3 -I tests/api/sync_test.py` 69/69 (3-node lab), `crud_test.py` 48/48, `mirror_test.py` 39/39.
+**Not verified:** SPA in a browser (build only); Interoperability default settings (no Interoperability namespace in the lab); https nodes; X.509 apply; overwriting a task whose import then fails loses the old task.
