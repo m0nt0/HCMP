@@ -651,3 +651,16 @@ Caveat: the target must have `/api/atelier` enabled; fall back to "install manua
 3. Self-install: **Atelier REST only**; no SSH fallback. If `/api/atelier` is disabled on a target, the
    UI tells the admin to install manually.
 4. Licensing: **no new keys** — do the licensed work before 2026-11-30, then continue on Community.
+
+### 15.7 License-gated menu (status: done, 2026-11-22)
+
+`GET /license/features` (`IMPHC.Portal.Licensing.Features`, the one feature-name → check map: `%LMF.inc`
+bits via `GetFeature(n)`; `mirror` = `NetworkEnabled()`, `ecp` = `MaxECPServers()>0`, since mirroring has
+no bit) is fetched once after login (`lib/license.tsx`). Nav leaves carry `requires?: FeatureName`
+(`components/Sidebar.tsx`); unlicensed leaves render disabled (`aria-disabled`, focusable, tooltip "Non
+incluso nella licenza: <feature>") and `AppShell` shows a "not licensed" callout on a direct URL. Gated
+today: Mirror → Status (`mirror`), ECP App/Data Servers (`ecp`). New entries (M16 mirror management, M15
+IntegratedML, sharding, interoperability, health/FHIR) only need a `requires` value. Top bar shows
+product + expiry, red when the key is invalid or expires in ≤14 days. Verified on Enterprise (crud 48/48)
+and Community (mirror/ecp/sharding/fhir off, crud 48/48); gating logic unit-checked by
+`frontend/scripts/license-gate.test.mjs`; API by `tests/api/license_test.py`. Not browser-tested.

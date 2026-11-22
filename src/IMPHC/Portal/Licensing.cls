@@ -24,6 +24,34 @@ ClassMethod Key() As %DynamicObject
     }
 }
 
+/// Menu gating (doc/plan.md §15 "License-gated menu"). THE single feature-name -> license-check map:
+/// bit numbers from %LMF.inc ($SYSTEM.License.GetFeature(n)); mirror/ecp have no bit, they follow
+/// NetworkEnabled()/MaxECPServers() (verified live: Community refuses %Service_Mirror, Enterprise allows).
+ClassMethod Features() As %DynamicObject
+{
+    set bit = {
+        "interoperability": 1, "analytics": 9, "healthShare": 5, "sharding": 18,
+        "integratedML": 19, "fhir": 24, "columnar": 25, "vectorSearch": 28
+    }
+    set f = {}
+    do f.%Set("mirror", $SYSTEM.License.NetworkEnabled() = 1, "boolean")
+    do f.%Set("ecp", $SYSTEM.License.MaxECPServers() > 0, "boolean")
+    set iter = bit.%GetIterator()
+    while iter.%GetNext(.name, .n) { do f.%Set(name, $SYSTEM.License.GetFeature(n) = 1, "boolean") }
+    set exp = $SYSTEM.License.KeyExpirationDate()
+    set status = $SYSTEM.License.GetKeyStatus() // Valid | Troubled (expiring) | Invalid
+    set r = {
+        "product": ($SYSTEM.License.KeyProduct()),
+        "capacity": ($SYSTEM.License.KeyLicenseCapacity()),
+        "status": (status),
+        "expirationDate": ($case(exp, "": "", : $ZDATE(exp, 3))),
+        "features": (f)
+    }
+    do r.%Set("community", $SYSTEM.License.KeyLicenseCapacity() [ "Community", "boolean")
+    do r.%Set("valid", status '= "Invalid", "boolean")
+    quit r
+}
+
 /// Columns confirmed live from %Dictionary.CompiledQuery on %SYSTEM.License||ConnectionList:
 /// UserId, LicenseUnits, Connections, ServerIP, Instance.
 ClassMethod Connections() As %DynamicArray

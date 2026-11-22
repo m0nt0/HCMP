@@ -25,6 +25,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/csp-sessions" Method="GET" Call="CSPSessionsList"/>
 <Route Url="/csp-sessions/:id" Method="DELETE" Call="CSPSessionsEnd"/>
 
+<Route Url="/license/features" Method="GET" Call="LicenseFeatures"/>
 <Route Url="/licensing/key" Method="GET" Call="LicensingKey"/>
 <Route Url="/licensing/connections" Method="GET" Call="LicensingConnections"/>
 <Route Url="/licensing/servers" Method="GET" Call="LicensingServers"/>
@@ -261,6 +262,12 @@ ClassMethod CSPSessionsEnd(id As %String) As %Status
 {
     set result = ##class(IMPHC.Portal.CSPSessions).EndSession(id, .sc)
     do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicenseFeatures() As %Status
+{
+    write ##class(IMPHC.Portal.Licensing).Features().%ToJSON()
     quit $$$OK
 }
 
