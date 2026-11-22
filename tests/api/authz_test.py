@@ -53,7 +53,7 @@ WRITES = [
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]
 GETS_VIEW = ["/processes", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
-             "/licensing/key", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/system-logs"]
+             "/licensing/key", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs"]
 def NEEDS(p):
     return "IMPHC_Security" if p.startswith("/encryption") else "IMPHC_Mirror"
 

@@ -163,6 +163,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/config-singleton/:area" Method="GET" Call="ConfigSingletonGet"/>
 <Route Url="/config-singleton/:area" Method="PUT" Call="ConfigSingletonModify"/>
 
+<Route Url="/config-meta/:area" Method="GET" Call="ConfigMetaGet"/>
 <Route Url="/config-list/:area" Method="GET" Call="ConfigListList"/>
 <Route Url="/config-list/:area" Method="POST" Call="ConfigListCreate"/>
 <Route Url="/config-list/:area/detail" Method="GET" Call="ConfigListGet"/>
@@ -1195,6 +1196,14 @@ ClassMethod ConfigSingletonModify(area As %String) As %Status
     set payload = {}.%FromJSON(%request.Content)
     set result = ##class(IMPHC.Portal.ConfigSingleton).Modify(area, payload, .sc)
     do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigMetaGet(area As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.ConfigMeta).Get(area, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
     quit $$$OK
 }
 

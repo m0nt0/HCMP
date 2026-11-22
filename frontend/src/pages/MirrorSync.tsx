@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { PageHeader, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 
 // Mirror -> Config Sync (M4): the KeepMirrorConfigInSync toggle, and the baseline scan where the
@@ -121,7 +122,6 @@ function Err({ children }: { children: ReactNode }) {
   )
 }
 
-const statusColor = (s: Status) => (s === 'missing' ? 'var(--accent-text)' : s === 'different' ? 'var(--danger)' : 'var(--text-faint)')
 const select = {
   fontFamily: 'var(--sans)',
   fontSize: 13,
@@ -299,10 +299,11 @@ export function MirrorSyncPage() {
   }
 
   const header = (
-    <div>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>Mirror / Config Sync</div>
-      <h1 style={{ fontSize: 24 }}>Mirror Config Sync</h1>
-    </div>
+    <PageHeader
+      breadcrumb="Mirror / Config Sync"
+      title="Mirror Config Sync"
+      description="Copy users, roles, web applications, SSL configurations and more from the primary to the other members. Nothing is written until you confirm, and nothing is ever deleted on a member."
+    />
   )
   if (!settings) return <>{header}{error ? <Err>{error}</Err> : <div className="card" style={{ padding: 18, fontSize: 13 }}>Loading…</div>}</>
 
@@ -442,9 +443,10 @@ export function MirrorSyncPage() {
                 </b>
                 {n.ok ? (
                   <>
-                    <span style={{ color: statusColor('missing') }}>{counts[n.id].missing} missing</span>
-                    <span style={{ color: statusColor('different') }}>{counts[n.id].different} different</span>
-                    <span style={{ color: 'var(--text-faint)' }}>{counts[n.id].identical} identical</span>
+                    <StatusPill pill tone="success">{counts[n.id].missing} new</StatusPill>
+                    <StatusPill pill tone="warning">{counts[n.id].different} different</StatusPill>
+                    <StatusPill pill tone="neutral">{counts[n.id].identical} identical</StatusPill>
+                    {n.extra > 0 && <StatusPill pill tone="neutral">{n.extra} extra on target</StatusPill>}
                     <span>{perNode(n.id).length} selected</span>
                   </>
                 ) : (
@@ -534,16 +536,16 @@ export function MirrorSyncPage() {
                             return (
                               <td key={n.id} style={{ padding: '8px 14px' }}>
                                 {st === 'identical' ? (
-                                  <span style={{ color: 'var(--text-faint)' }}>identical</span>
+                                  <StatusPill tone="neutral">identical</StatusPill>
                                 ) : (
-                                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: statusColor(st) }}>
+                                  <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                     <input
                                       type="checkbox"
                                       checked={checked.has(k)}
                                       onChange={(e) => toggle(k, e.target.checked)}
                                       aria-label={`${st === 'missing' ? 'Create' : 'Overwrite'} ${it.key} on ${n.memberName || n.hostname}`}
                                     />
-                                    {st === 'missing' ? 'missing: will be created' : 'different: will be overwritten'}
+                                    {st === 'missing' ? <StatusPill tone="success">new: will be created</StatusPill> : <StatusPill tone="warning">different: will be overwritten</StatusPill>}
                                   </label>
                                 )}
                                 {it.actions?.[n.id] && (
@@ -609,17 +611,19 @@ export function MirrorSyncPage() {
         {audit.length === 0 ? (
           <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>No sync activity yet.</span>
         ) : (
+          <div className="table-scroll">
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <tbody>
               {audit.map((a, i) => (
                 <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
-                  <td className="mono" style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}>{a.whenUTC}</td>
-                  <td style={{ padding: '5px 8px' }}>{a.actor}</td>
-                  <td style={{ padding: '5px 8px' }}>{a.message}</td>
+                  <td style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}><RelTime value={a.whenUTC} /></td>
+                  <td style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}>{a.actor}</td>
+                  <td style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}>{a.message}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

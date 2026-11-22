@@ -1,4 +1,5 @@
 import { InfoIcon, MirrorIcon } from '../components/icons'
+import { PageHeader, StatusPill, type Tone } from '../components/ui'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 
 /// Mirror → Status (doc/plan.md §7). This page genuinely reflects live data from
@@ -9,16 +10,11 @@ export function MirrorStatusPage() {
 
   return (
     <>
-      <div>
-        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>
-          Mirror / Status
-        </div>
-        <h1 style={{ fontSize: 24 }}>Mirror Status</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>
-          Quick view of this instance's mirror membership and its other members. Manage the mirror under Monitor and Setup. Nothing on
-          this page is ever changed by IMPHC's config-sync feature.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb="Mirror / Status"
+        title="Mirror Status"
+        description="Quick view of this instance's mirror membership and its other members. Manage the mirror under Monitor and Setup. Nothing on this page is ever changed by IMPHC's config-sync feature."
+      />
 
       {mirror.status === 'loading' && (
         <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
@@ -54,17 +50,17 @@ export function MirrorStatusPage() {
 
       {mirror.status === 'ready' && mirror.data.isMember && (
         <>
-          <div className="card" style={{ padding: 18, display: 'flex', gap: 32, alignItems: 'center' }}>
+          <div className="card" style={{ padding: 18, display: 'flex', gap: 32, alignItems: 'center', flexWrap: 'wrap' }}>
             <Field label="Mirror name" value={mirror.data.mirrorName} mono />
-            <Field label="Encryption" value={mirror.data.useSSL ? 'SSL/TLS' : 'None'} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '.04em' }}>Encryption</span>
+              {mirror.data.useSSL ? <StatusPill tone="success">SSL/TLS</StatusPill> : <StatusPill tone="warning">Traffic not encrypted</StatusPill>}
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '.04em' }}>
                 This node's role
               </span>
-              <span className="badge badge-accent" style={{ width: 'fit-content' }}>
-                <span className="dot" />
-                {mirror.data.role.toUpperCase()}
-              </span>
+              <span className="badge badge-accent" style={{ width: 'fit-content' }}>{mirror.data.role}</span>
             </div>
           </div>
 
@@ -87,7 +83,7 @@ export function MirrorStatusPage() {
                     <td className="mono">{m.name}</td>
                     <td>{m.role}</td>
                     <td>
-                      <span className="badge">{m.status}</span>
+                      <StatusPill tone={tone(m.status)}>{m.status}</StatusPill>
                     </td>
                     <td className="mono">{m.journalLatency}</td>
                     <td className="mono">{m.databaseLatency}</td>
@@ -102,6 +98,8 @@ export function MirrorStatusPage() {
     </>
   )
 }
+
+const tone = (s: string): Tone => (/down|stop|not |disconnect|lost|unknown|error|fail/i.test(s) ? 'danger' : /active|connected|async|primary|backup/i.test(s) ? 'success' : 'warning')
 
 function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (

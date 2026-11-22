@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { InfoIcon } from '../components/icons'
+import { PageHeader, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 
 // M5 self-install (doc/plan.md §15.11): probe another IRIS node and push IMPHC onto it through its
@@ -56,10 +57,11 @@ export function InstallRemotePage() {
 
   return (
     <>
-      <div>
-        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>Mirror / Install</div>
-        <h1 style={{ fontSize: 24 }}>Install IMPHC on a node</h1>
-      </div>
+      <PageHeader
+        breadcrumb="Mirror / Install"
+        title="Install IMPHC on a node"
+        description="Push IMPHC onto another IRIS instance (for example a new mirror member). Probe first to see what is there, then install."
+      />
       <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 560 }}>
         <div className="callout">
           <InfoIcon />
@@ -86,10 +88,12 @@ export function InstallRemotePage() {
           </div>
         )}
         {info && (
-          <div style={{ fontSize: 13 }}>
-            {info.iris}
-            <br />
-            Atelier: {info.atelier ? 'available' : 'not available'} · IMPHC: {info.installed ? `installed (v${info.version})` : 'not installed'}
+          <div style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span>{info.iris}</span>
+            <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <StatusPill pill tone={info.atelier ? 'success' : 'danger'}>Atelier {info.atelier ? 'available' : 'not available'}</StatusPill>
+              <StatusPill pill tone={info.installed ? 'success' : 'neutral'}>IMPHC {info.installed ? `installed (v${info.version})` : 'not installed'}</StatusPill>
+            </span>
           </div>
         )}
         {log.length > 0 && (
