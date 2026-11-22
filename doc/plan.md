@@ -652,7 +652,25 @@ Caveat: the target must have `/api/atelier` enabled; fall back to "install manua
    UI tells the admin to install manually.
 4. Licensing: **no new keys** — do the licensed work before 2026-11-30, then continue on Community.
 
-### 15.7 M16 status — full mirror management (2026-11-22)
+### 15.7 License-gated menu (status: done, 2026-11-22)
+
+`GET /license/features` (`IMPHC.Portal.Licensing.Features`, the one feature-name → check map: `%LMF.inc`
+bits via `GetFeature(n)`; `mirror` = `NetworkEnabled()`, `ecp` = `MaxECPServers()>0`, since mirroring has
+no bit) is fetched once after login (`lib/license.tsx`). Nav leaves carry `requires?: FeatureName`
+(`components/Sidebar.tsx`); unlicensed leaves render disabled (`aria-disabled`, focusable, tooltip "Non
+incluso nella licenza: <feature>") and `AppShell` shows a "not licensed" callout on a direct URL. Gated
+today: Mirror → Status (`mirror`), ECP App/Data Servers (`ecp`). New entries (M16 mirror management, M15
+IntegratedML, sharding, interoperability, health/FHIR) only need a `requires` value. Top bar shows
+product + expiry, red when the key is invalid or expires in ≤14 days. Verified on Enterprise (crud 48/48)
+and Community (mirror/ecp/sharding/fhir off, crud 48/48); gating logic unit-checked by
+`frontend/scripts/license-gate.test.mjs`; API by `tests/api/license_test.py`. Not browser-tested.
+
+**Review note (2026-11-22):** bit 5 `healthShare` is *false* on the IRIS for Health Enterprise key and *true*
+on Community — it means the HealthShare product, not "IRIS for Health". Gate the future Health/FHIR menu
+(M18) on `fhir` + presence of the `HSLIB` namespace, never on `healthShare`. UI rendering of the disabled
+entries/badge verified in Chrome on both editions (2026-11-22); search and the Home mirror card are gated too.
+
+### 15.8 M16 status — full mirror management (2026-11-22)
 
 **Built.** Backend `IMPHC.Portal.Mirror` (read: `Monitor`, `Settings`, `Databases`) + new `IMPHC.Portal.MirrorAdmin`
 (write); REST block `<!-- M16 mirror management -->` in `IMPHC.REST.Dispatch`:

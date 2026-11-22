@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../lib/apiClient'
+import { useLicense } from '../lib/license'
+import { daysToExpiry, EXPIRY_WARN_DAYS, isEnabled, type FeatureName } from '../lib/licenseGate'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 import { useTheme } from '../lib/theme'
 import { MoonIcon, SearchIcon, SunIcon } from './icons'
@@ -15,13 +17,14 @@ interface SearchEntry {
   label: string
   to: string
   group: string
+  requires?: FeatureName
 }
 
 /// Flattened once from Sidebar's own `groups` — one source of truth for "what pages exist" instead
 /// of a second hand-maintained list. Entries with no route (not built yet) aren't searchable.
 const searchIndex: SearchEntry[] = [
   { label: 'Home', to: '/', group: '' },
-  ...groups.flatMap((g) => g.leaves.filter((leaf) => leaf.to).map((leaf) => ({ label: leaf.label, to: leaf.to as string, group: g.label }))),
+  ...groups.flatMap((g) => g.leaves.filter((leaf) => leaf.to).map((leaf) => ({ label: leaf.label, to: leaf.to as string, group: g.label, requires: leaf.requires }))),
 ]
 
 /// System Mode badge color follows the real portal's own convention: Live is the one you can break
@@ -38,6 +41,9 @@ export function TopBar() {
   const mirror = useMirrorStatus()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
+  const license = useLicense()
+  const days = daysToExpiry(license)
+  const expiring = days !== null && days <= EXPIRY_WARN_DAYS
   const [health, setHealth] = useState<HealthInfo | null>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -53,8 +59,11 @@ export function TopBar() {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return searchIndex.filter((e) => e.label.toLowerCase().includes(q) || e.group.toLowerCase().includes(q)).slice(0, 8)
-  }, [query])
+    return searchIndex
+      .filter((e) => isEnabled(license, e.requires)) // unlicensed pages are not offered
+      .filter((e) => e.label.toLowerCase().includes(q) || e.group.toLowerCase().includes(q))
+      .slice(0, 8)
+  }, [query, license])
 
   const go = (entry: SearchEntry) => {
     navigate(entry.to)
@@ -151,6 +160,13 @@ export function TopBar() {
         )}
       </div>
       <div className="topbar-right" style={{ justifySelf: 'end' }}>
+        {license && (
+          <span className={`badge${expiring || !license.valid ? ' badge-danger' : ''}`} title={license.capacity}>
+            {license.community ? 'Community' : license.product}
+            {license.expirationDate && ` · scade ${license.expirationDate}`}
+            {!license.valid ? ' · licenza non valida' : days !== null && days < 0 ? ' · scaduta' : expiring ? ` · scade tra ${days} gg` : ''}
+          </span>
+        )}
         {mirror.status === 'ready' && mirror.data.isMember && (
           <span className="badge badge-accent">
             <span className="dot" />

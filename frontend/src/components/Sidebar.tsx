@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useLicense } from '../lib/license'
+import { isEnabled, type FeatureName } from '../lib/licenseGate'
 import {
   BracketsIcon,
   ChevronIcon,
@@ -15,7 +17,11 @@ import {
 export interface Leaf {
   label: string
   to?: string // omitted = not built yet, rendered as inert text (matches the mockup convention)
+  requires?: FeatureName // license feature (GET /license/features); unlicensed = disabled + route guarded. Add it here for new entries.
 }
+
+/// The leaf that owns a route, for AppShell's route guard.
+export const leafForPath = (path: string) => groups.flatMap((g) => g.leaves).find((l) => l.to === path)
 
 interface Group {
   key: string
@@ -89,7 +95,7 @@ export const groups: Group[] = [
       { label: 'Mappings', to: '/mappings' },
       { label: 'Memory and Startup', to: '/config/Startup' },
       { label: 'ECP', to: '/config/ECP' },
-      { label: 'ECP App/Data Servers', to: '/config-list/ECPServers' },
+      { label: 'ECP App/Data Servers', to: '/config-list/ECPServers', requires: 'ecp' },
       { label: 'External Language Servers', to: '/config-list/Gateways' },
       { label: 'Journal', to: '/config/Journal' },
       { label: 'Work Queue Manager', to: '/config-list/WorkQueues' },
@@ -115,9 +121,9 @@ export const groups: Group[] = [
     icon: <MirrorIcon />,
     defaultOpen: true,
     leaves: [
-      { label: 'Status', to: '/mirror' },
-      { label: 'Monitor', to: '/mirror/monitor' },
-      { label: 'Setup', to: '/mirror/setup' },
+      { label: 'Status', to: '/mirror', requires: 'mirror' },
+      { label: 'Monitor', to: '/mirror/monitor', requires: 'mirror' },
+      { label: 'Setup', to: '/mirror/setup', requires: 'mirror' },
       { label: 'Nodes' },
     ],
   },
@@ -133,6 +139,7 @@ export const groups: Group[] = [
 export function Sidebar() {
   const location = useLocation()
   const { credentials, logout } = useAuth()
+  const license = useLicense()
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(groups.map((g) => [g.key, g.defaultOpen])),
   )
@@ -169,7 +176,19 @@ export function Sidebar() {
           </button>
           {open[group.key] &&
             group.leaves.map((leaf) =>
-              leaf.to ? (
+              leaf.to && !isEnabled(license, leaf.requires) ? (
+                // span, not Link: not clickable, but tabIndex keeps it keyboard-reachable so the reason can be read
+                <span
+                  key={leaf.label}
+                  className="navleaf disabled"
+                  tabIndex={0}
+                  aria-disabled="true"
+                  title={`Non incluso nella licenza: ${leaf.requires}`}
+                  aria-description={`Non incluso nella licenza: ${leaf.requires}`}
+                >
+                  {leaf.label}
+                </span>
+              ) : leaf.to ? (
                 <Link
                   key={leaf.label}
                   to={leaf.to}

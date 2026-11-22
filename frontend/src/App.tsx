@@ -2,6 +2,7 @@ import { HashRouter, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { LoginGate } from './components/LoginGate'
 import { AuthProvider } from './lib/auth'
+import { LicenseProvider } from './lib/license'
 import { ThemeProvider } from './lib/theme'
 import { HomePage } from './pages/Home'
 import {
@@ -47,6 +48,7 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <LoginGate>
+          <LicenseProvider>
           <HashRouter>
             <AppShell>
               <Routes>
@@ -129,6 +131,7 @@ function App() {
               </Routes>
             </AppShell>
           </HashRouter>
+          </LicenseProvider>
         </LoginGate>
       </AuthProvider>
     </ThemeProvider>

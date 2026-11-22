@@ -71,6 +71,11 @@ a.navleaf {
   background: var(--surface-tint);
 }
 
+.navleaf.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .navleaf.active {
   background: var(--accent-soft);
   color: var(--accent-text);

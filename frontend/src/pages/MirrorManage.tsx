@@ -182,7 +182,8 @@ export function MirrorMonitorPage() {
       <div className="card" style={{ padding: 18, display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className="mono">{mon.mirrorName}</span>
         <span className="badge badge-accent"><span className="dot" />{mon.role?.toUpperCase()}</span>
-        <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{mon.info}</span>
+        <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{/* $SYSTEM.Mirror.GetStatus flags come as ",DEFINED,ACTIVE,PRIMARY," */}
+          {String(mon.info ?? '').split(',').filter(Boolean).join(' · ')}</span>
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={load}>Refresh</button>
         {isAsync && (
