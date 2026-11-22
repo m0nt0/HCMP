@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../lib/apiClient'
+import { useLicense } from '../lib/license'
+import { daysToExpiry, EXPIRY_WARN_DAYS } from '../lib/licenseGate'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 import { useTheme } from '../lib/theme'
 import { MoonIcon, SearchIcon, SunIcon } from './icons'
@@ -38,6 +40,9 @@ export function TopBar() {
   const mirror = useMirrorStatus()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
+  const license = useLicense()
+  const days = daysToExpiry(license)
+  const expiring = days !== null && days <= EXPIRY_WARN_DAYS
   const [health, setHealth] = useState<HealthInfo | null>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -151,6 +156,13 @@ export function TopBar() {
         )}
       </div>
       <div className="topbar-right" style={{ justifySelf: 'end' }}>
+        {license && (
+          <span className={`badge${expiring || !license.valid ? ' badge-danger' : ''}`} title={license.capacity}>
+            {license.community ? 'Community' : license.product}
+            {license.expirationDate && ` · scade ${license.expirationDate}`}
+            {!license.valid ? ' · licenza non valida' : expiring ? ` · scade tra ${days} gg` : ''}
+          </span>
+        )}
         {mirror.status === 'ready' && mirror.data.isMember && (
           <span className="badge badge-accent">
             <span className="dot" />
