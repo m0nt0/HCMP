@@ -32,6 +32,8 @@ ClassMethod Setup(verbose As %Boolean = 0) As %Status
     set:$$$ISOK(sc) sc = ..SetupFrontend(.log)
     set:$$$ISOK(sc) sc = ..SetupFiles(.log)
     set:$$$ISOK(sc) sc = ##class(IMPHC.Data.Settings).Get().%Save()
+    // auto-sync task follows the (kept) flag: created/resumed if on, suspended if off - no-op on a fresh install
+    set:$$$ISOK(sc) sc = ##class(IMPHC.Portal.AutoSync).EnsureTask()
     if $$$ISOK(sc) {
         set ^IMPHC.Install("runs") = $increment(^IMPHC.Install("runs")), ^IMPHC.Install("version") = ..#Version
         do ..Note(.log, "settings and data globals kept as they were")

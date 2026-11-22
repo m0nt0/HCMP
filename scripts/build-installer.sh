@@ -15,8 +15,11 @@ trap 'docker rm -f "$C" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
 if [ -z "${SKIP_FRONTEND:-}" ]; then (cd "$REPO_ROOT/frontend" && npm run build); fi
 python3 "$REPO_ROOT/scripts/gen-assets.py" "$REPO_ROOT/frontend/dist" "$TMP/IMPHC.Web.Assets.cls"
 
+[ -f "$KEY_DIR/iris.key" ] || { echo "missing $KEY_DIR/iris.key (set IMPHC_KEY_DIR)" >&2; exit 1; }
 docker run -d --name "$C" -v "$KEY_DIR:/external/key" "$IMG" --key /external/key/iris.key >/dev/null
-until docker exec "$C" iris qlist 2>/dev/null | grep -q running; do sleep 3; done
+# bounded wait: if IRIS dies (bad key, image) fail instead of looping forever
+for i in $(seq 100); do docker exec "$C" iris qlist 2>/dev/null | grep -q running && break; [ "$(docker inspect -f '{{.State.Running}}' "$C")" = true ] || { docker logs "$C" 2>&1 | tail -3 >&2; exit 1; }; sleep 3; done
+docker exec "$C" iris qlist | grep -q running
 docker exec -u root "$C" mkdir -p /tmp/b/src /tmp/b/out
 docker cp "$REPO_ROOT/src/IMPHC/." "$C:/tmp/b/src"
 docker cp "$TMP/IMPHC.Web.Assets.cls" "$C:/tmp/b/src/"
