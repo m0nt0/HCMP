@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface TaskRow {
@@ -150,6 +151,7 @@ function buildPayload(form: FormState) {
 /// off another task) and MonthlySpecial ("2nd Saturday of the month") are deliberately left out
 /// of this form (real but niche modes; would need a task picker / week+day picker respectively).
 export function TasksPage() {
+  const lockOperate = useLock('IMPHC_Security')
   const [rows, setRows] = useState<TaskRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [taskTypes, setTaskTypes] = useState<string[]>([])
@@ -243,7 +245,7 @@ export function TasksPage() {
             The form's fields change based on the selected task type, same as the stock Management Portal.
           </p>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}>
+        <button className="btn btn-primary" onClick={openCreate} {...lockOperate}>
           + New Task
         </button>
       </div>
@@ -273,10 +275,10 @@ export function TasksPage() {
           rowKey={(r) => r.id}
           renderActions={(row) => (
             <>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)}>
+              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)} {...lockOperate}>
                 Edit
               </button>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)}>
+              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)} {...lockOperate}>
                 Delete
               </button>
             </>

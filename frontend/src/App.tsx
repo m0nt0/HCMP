@@ -2,6 +2,7 @@ import { HashRouter, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { LoginGate } from './components/LoginGate'
 import { AuthProvider } from './lib/auth'
+import { MeProvider } from './lib/authz'
 import { LicenseProvider } from './lib/license'
 import { ThemeProvider } from './lib/theme'
 import { HomePage } from './pages/Home'
@@ -54,6 +55,7 @@ function App() {
       <AuthProvider>
         <LoginGate>
           <LicenseProvider>
+          <MeProvider>
           <HashRouter>
             <AppShell>
               <Routes>
@@ -144,6 +146,7 @@ function App() {
               </Routes>
             </AppShell>
           </HashRouter>
+          </MeProvider>
           </LicenseProvider>
         </LoginGate>
       </AuthProvider>

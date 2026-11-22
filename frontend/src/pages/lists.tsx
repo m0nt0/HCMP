@@ -1,6 +1,7 @@
 import { CrudListPage } from '../components/CrudListPage'
 import { ListPage } from '../components/ListPage'
 import { apiFetch } from '../lib/apiClient'
+import { useLock } from '../lib/authz'
 import { applicationsCrud, editOnlyCrud, noCreateCrud, restCrud, serversCrud } from '../lib/crudApis'
 
 // --- Read-only areas (no sensible Create/Edit/Delete semantics — see the areas' Portal
@@ -48,6 +49,7 @@ interface User {
 export function UsersPage() {
   return (
     <CrudListPage<User>
+      needs="IMPHC_Security"
       breadcrumb="Security / Users"
       title="Users"
       api={restCrud<User>('/users')}
@@ -97,6 +99,7 @@ interface Role {
 export function RolesPage() {
   return (
     <CrudListPage<Role>
+      needs="IMPHC_Security"
       breadcrumb="Security / Roles"
       title="Roles"
       api={restCrud<Role>('/roles')}
@@ -126,6 +129,7 @@ interface Resource {
 export function ResourcesPage() {
   return (
     <CrudListPage<Resource>
+      needs="IMPHC_Security"
       breadcrumb="Security / Resources"
       title="Resources"
       api={restCrud<Resource>('/resources')}
@@ -157,6 +161,7 @@ interface Application {
 export function ApplicationsPage() {
   return (
     <CrudListPage<Application>
+      needs="IMPHC_Security"
       breadcrumb="Security / Applications"
       title="Applications"
       // Field set covers the general-purpose CSP/REST settings from the real ~45-field form
@@ -206,6 +211,7 @@ interface SSLConfig {
 export function SSLConfigsPage() {
   return (
     <CrudListPage<SSLConfig>
+      needs="IMPHC_Security"
       breadcrumb="Security / SSL/TLS Configs"
       title="SSL/TLS Configurations"
       api={restCrud<SSLConfig>('/ssl-configs')}
@@ -238,6 +244,7 @@ interface Database {
   mountRequired: string
   mountAtStartup: string
   mounted: string
+  system?: boolean // IRIS system / product database: no Delete button (the backend refuses it too)
 }
 
 /// Rendered both under Configuration (create/edit/delete the registration) and under System
@@ -247,8 +254,10 @@ interface Database {
 /// Configuration): day-to-day operators taking a database offline/online live under Operations,
 /// while provisioning a new one lives under Configuration. One page, two doors in the sidebar.
 export function DatabasesPage() {
+  const lockOperate = useLock('IMPHC_Operate')
   return (
     <CrudListPage<Database>
+      needs="IMPHC_Config"
       breadcrumb="Configuration / Databases"
       title="Databases"
       description="Local databases: Create registers the CPF entry and physically creates the directory + database file. Remote (ECP) databases: set Server to an existing ECP App/Data Server instead of a directory."
@@ -260,6 +269,7 @@ export function DatabasesPage() {
             body: deleteFile ? JSON.stringify({ deleteFile: true }) : undefined,
           }),
       }}
+      canDelete={(r) => !r.system}
       deleteOption={{
         label:
           'Also permanently delete the database file (IRIS.DAT) from disk. Leave unchecked to only remove the configuration entry and keep the file. Refused for mirrored, system or namespace-used databases.',
@@ -287,11 +297,11 @@ export function DatabasesPage() {
           }
         }
         return String(row.mounted) === '1' ? (
-          <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => setMount(false)}>
+          <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => setMount(false)} {...lockOperate}>
             Dismount
           </button>
         ) : (
-          <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => setMount(true)}>
+          <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => setMount(true)} {...lockOperate}>
             Mount
           </button>
         )
@@ -320,6 +330,7 @@ interface Namespace {
 export function NamespacesPage() {
   return (
     <CrudListPage<Namespace>
+      needs="IMPHC_Config"
       breadcrumb="System Administration / Configuration / Namespaces"
       title="Namespaces"
       description="Logical groupings of globals and routines on this instance."
@@ -349,6 +360,7 @@ interface Service {
 export function ServicesPage() {
   return (
     <CrudListPage<Service>
+      needs="IMPHC_Security"
       breadcrumb="Security / Services"
       title="Services"
       description="Fixed set of built-in services — enable/disable and configure, no create or delete (includes %Service_Mirror)."
@@ -379,6 +391,7 @@ interface PhoneProvider {
 export function PhoneProvidersPage() {
   return (
     <CrudListPage<PhoneProvider>
+      needs="IMPHC_Security"
       breadcrumb="Security / Two-Factor Phone Providers"
       title="Two-Factor Phone Providers"
       description="SMS gateways used to deliver two-factor codes via text message."
@@ -407,6 +420,7 @@ interface X509Credential {
 export function X509CredentialsPage() {
   return (
     <CrudListPage<X509Credential>
+      needs="IMPHC_Security"
       breadcrumb="Security / X.509 Credentials"
       title="X.509 Credentials"
       description="Certificate/key pairs used for SSL client auth, JWT signing and document signing. Upload a certificate (and optionally its private key — if both are given they're checked for a match before saving)."
@@ -442,6 +456,7 @@ interface LDAPConfig {
 export function LDAPConfigsPage() {
   return (
     <CrudListPage<LDAPConfig>
+      needs="IMPHC_Security"
       breadcrumb="Security / LDAP"
       title="LDAP Configurations"
       description="Per-connection LDAP configurations for LDAP authentication. System-wide LDAP defaults live under System Security Settings."
@@ -477,6 +492,7 @@ interface OAuth2Client {
 export function OAuth2ClientsPage() {
   return (
     <CrudListPage<OAuth2Client>
+      needs="IMPHC_Security"
       breadcrumb="Security / OAuth 2.0"
       title="OAuth 2.0 / OpenID Connect Clients"
       description="Client-role OAuth2 configurations (this instance acting as a client of another authorization server). New clients require a paired Server Definition, created via the InterSystems terminal for now — edit or delete existing clients here."
@@ -511,6 +527,7 @@ interface ReportServer {
 export function ReportServersPage() {
   return (
     <CrudListPage<ReportServer>
+      needs="IMPHC_Config"
       breadcrumb="Configuration / Report Servers"
       title="Report Servers"
       description="Zen Reports rendering back-ends (PDF/print generation)."
@@ -542,6 +559,7 @@ interface ServerListener {
 export function ServersPage() {
   return (
     <CrudListPage<ServerListener>
+      needs="IMPHC_Config"
       breadcrumb="Connectivity / Servers"
       title="Servers"
       description="SuperServer listener configurations — which protocols (ECP, Mirror, CSP, Sharding…) each port accepts. Editing the port this session is connected through can disconnect you."

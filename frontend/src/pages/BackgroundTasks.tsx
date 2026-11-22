@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface BackgroundTask {
@@ -28,6 +29,7 @@ interface DatabaseOption {
 /// calls %CSP.UI.System.BackgroundTask:RunTask directly — confirmed live, doc/plan.md M9);
 /// Truncate runs synchronously, matching the real portal's own Truncate dialog.
 export function BackgroundTasksPage() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [rows, setRows] = useState<BackgroundTask[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [databases, setDatabases] = useState<DatabaseOption[]>([])
@@ -99,17 +101,17 @@ export function BackgroundTasksPage() {
             <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>Compact target % free</label>
             <input value={targetPercent} onChange={(e) => setTargetPercent(e.target.value)} style={{ ...inputStyle, width: 80 }} />
           </div>
-          <button className="btn btn-primary" disabled={busy !== null} onClick={() => run('compact')}>
+          <button className="btn btn-primary" disabled={busy !== null} onClick={() => run('compact')} {...lockOperate}>
             {busy === 'compact' ? 'Starting…' : 'Compact'}
           </button>
-          <button className="btn" disabled={busy !== null} onClick={() => run('defragment')}>
+          <button className="btn" disabled={busy !== null} onClick={() => run('defragment')} {...lockOperate}>
             {busy === 'defragment' ? 'Starting…' : 'Defragment'}
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>Truncate target size (MB)</label>
             <input value={targetSize} onChange={(e) => setTargetSize(e.target.value)} style={{ ...inputStyle, width: 100 }} />
           </div>
-          <button className="btn" disabled={busy !== null} onClick={() => run('truncate')}>
+          <button className="btn" disabled={busy !== null} onClick={() => run('truncate')} {...lockOperate}>
             {busy === 'truncate' ? 'Running…' : 'Truncate'}
           </button>
         </div>

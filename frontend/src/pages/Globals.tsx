@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface GlobalRow {
@@ -111,6 +112,7 @@ export function GlobalsPage() {
 }
 
 function GlobalBrowseModal({ namespace, globalName, onClose }: { namespace: string; globalName: string; onClose: () => void }) {
+  const lockOperate = useLock('IMPHC_Operate')
   const [nodes, setNodes] = useState<GlobalNode[]>([])
   const [lastNode, setLastNode] = useState('')
   const [atEnd, setAtEnd] = useState(false)
@@ -169,10 +171,10 @@ function GlobalBrowseModal({ namespace, globalName, onClose }: { namespace: stri
           >
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.ref} = {n.value}</span>
             <span style={{ flexShrink: 0, display: 'flex', gap: 6 }}>
-              <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setEditing({ ref: n.ref, value: n.value })}>
+              <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setEditing({ ref: n.ref, value: n.value })} {...lockOperate}>
                 Edit
               </button>
-              <button className="btn" style={{ padding: '2px 8px', fontSize: 11, color: 'var(--danger)' }} onClick={() => kill(n.ref)}>
+              <button className="btn" style={{ padding: '2px 8px', fontSize: 11, color: 'var(--danger)' }} onClick={() => kill(n.ref)} {...lockOperate}>
                 Kill
               </button>
             </span>
@@ -199,7 +201,7 @@ function GlobalBrowseModal({ namespace, globalName, onClose }: { namespace: stri
             <button className="btn" onClick={() => setEditing(null)}>
               Cancel
             </button>
-            <button className="btn btn-primary" onClick={save}>
+            <button className="btn btn-primary" onClick={save} {...lockOperate}>
               Save
             </button>
           </div>
