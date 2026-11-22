@@ -6,3 +6,4 @@ lic/
 .DS_Store
 .claude/
 __pycache__/
+*.key
