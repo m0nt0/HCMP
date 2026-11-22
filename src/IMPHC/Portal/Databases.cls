@@ -29,7 +29,8 @@ ClassMethod List() As %DynamicArray
             "server": (resultset.%Get("Server")),
             "mountRequired": (resultset.%Get("MountRequired")),
             "mountAtStartup": (resultset.%Get("MountAtStartup")),
-            "mounted": (mounted)
+            "mounted": (mounted),
+            "system": (..IsSystem(resultset.%Get("Name"), directory))
         })
     }
     quit result
@@ -92,7 +93,8 @@ ClassMethod Get(name As %String, Output sc As %Status) As %DynamicObject
         "name": (name),
         "directory": (props("Directory")),
         "server": (props("Server")),
-        "mountAtStartup": (props("MountAtStartup"))
+        "mountAtStartup": (props("MountAtStartup")),
+        "system": (..IsSystem(name, props("Directory")))
     }
     if (props("Directory") '= "") && (##class(SYS.Database).%ExistsId(props("Directory"))) {
         set db = ##class(SYS.Database).%OpenId(props("Directory"))
@@ -141,13 +143,15 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
 ClassMethod Delete(name As %String, deleteFile As %Boolean = 0, Output sc As %Status) As %DynamicObject
 {
     set sc = $$$OK
+    set directory = ##class(Config.Databases).GetDirectory(name)
+    if ..IsSystem(name, directory) {
+        set sc = $$$ERROR($$$GeneralError, "Database " _ name _ " is a system database")
+        quit {"name": (name), "ok": 0}
+    }
     if deleteFile {
-        set directory = ##class(Config.Databases).GetDirectory(name)
         set reason = ""
         if directory = "" {
             set reason = "has no local directory (remote database?), there is no file to delete"
-        } elseif $LISTFIND($LISTFROMSTRING("IRISAUDIT,IRISSYS,IRISLIB,IRISLOCALDATA,IRISTEMP,IRISMETRICS,IRISSECURITY"), name) {
-            set reason = "is a system database"
         } elseif ##class(SYS.Database).%ExistsId(directory), ##class(SYS.Database).%OpenId(directory).Mirrored {
             set reason = "is mirrored, remove it from the mirror first"
         } else {
@@ -167,8 +171,46 @@ ClassMethod Delete(name As %String, deleteFile As %Boolean = 0, Output sc As %St
     set sc = ##class(Config.Databases).Delete(name)
     if $$$ISOK(sc), deleteFile {
         set sc = ##class(SYS.Database).DeleteDatabase(directory)
+        if $$$ISOK(sc) {
+            set kept = ..RemoveEmptyDirectory(directory)
+            quit:(kept '= "") {"name": (name), "ok": 1, "directoryKept": (kept)}
+        }
     }
     quit {"name": (name), "ok": ($$$ISOK(sc))}
+}
+
+/// IRIS's own flag (SYS.Database.IsSystemDB, what the portal's database page uses) covers the seven IRIS*
+/// databases only; the product databases are not flagged, hence the second list.
+/// shortcut: ENSLIB/HS* names are hardcoded because IRIS exposes no flag for them, revisit if one appears.
+ClassMethod IsSystem(name As %String, directory As %String = "") As %Boolean
+{
+    quit:$LISTFIND($LISTFROMSTRING("ENSLIB,HSLIB,HSSYS,HSCUSTOM,HSSYSLOCALTEMP"), name) 1
+    quit:(directory = "") 0
+    quit +##class(SYS.Database).IsSystemDB(directory)
+}
+
+/// DeleteDatabase leaves the directory holding an empty stream/ subdirectory (confirmed live). Remove the
+/// directory when that is all it holds; otherwise keep it and return why ("" = removed).
+ClassMethod RemoveEmptyDirectory(directory As %String) As %String
+{
+    set directory = ##class(%File).NormalizeDirectory(directory)
+    quit:'##class(%File).DirectoryExists(directory) ""
+    set stream = ##class(%File).NormalizeDirectory(directory _ "stream")
+    set rs = ##class(%File).FileSetFunc(directory, "*", , 1)
+    while rs.%Next() {
+        set path = rs.%Get("Name")
+        continue:((rs.%Get("Type") = "D") && (##class(%File).NormalizeDirectory(path) = stream))
+        set other = path
+        quit
+    }
+    quit:($GET(other) '= "") "directory still contains " _ other
+    if ##class(%File).DirectoryExists(stream) {
+        set inner = ##class(%File).FileSetFunc(stream, "*", , 1)
+        quit:inner.%Next() "stream/ is not empty"
+        quit:'##class(%File).RemoveDirectory(stream) "could not remove " _ stream
+    }
+    quit:'##class(%File).RemoveDirectory(directory) "could not remove " _ directory
+    quit ""
 }
 
 /// System Operations → Local Databases (operational view) — real portal keeps this separate from

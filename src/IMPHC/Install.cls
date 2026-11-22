@@ -23,6 +23,9 @@ ClassMethod Setup() As %Status
     set sc = ..SetupFrontend()
     quit:$$$ISERR(sc) sc
 
+    set sc = ..SetupSecurity()
+    quit:$$$ISERR(sc) sc
+
     quit ##class(IMPHC.Data.Settings).Get().%Save()
 }
 
@@ -79,6 +82,48 @@ ClassMethod SetupFrontend() As %Status
         quit ##class(Security.Applications).Modify(..#FrontendWebAppPath, .properties)
     }
     quit ##class(Security.Applications).Create(..#FrontendWebAppPath, .properties)
+}
+
+/// IMPHC's authorization resources and roles (doc/authorization.md). Idempotent: existing ones are
+/// modified back to the definition below, nothing else is touched. User-defined names starting with "%"
+/// are accepted by IRIS (confirmed live) but IMPHC_* keeps them clearly apart from the system ones.
+/// Roles carry the IMPHC resource AND the IRIS resources the underlying calls need (Security.*, Config.*,
+/// SYS.* check the caller's own privileges), so a role can really do what its IMPHC resources allow.
+ClassMethod SetupSecurity() As %Status
+{
+    set resources = $LISTBUILD("IMPHC_View|Read any IMPHC page", "IMPHC_Operate|IMPHC runtime operations: processes, locks, sessions, tasks, mount/dismount, SQL, globals", "IMPHC_Security|IMPHC security administration: users, roles, applications, SSL, encryption, licence", "IMPHC_Config|IMPHC system configuration: namespaces, databases, mappings, Config areas", "IMPHC_Mirror|IMPHC mirror topology, node registry, config sync, remote install, sharding")
+    for i = 1:1:$LISTLENGTH(resources) {
+        set name = $PIECE($LIST(resources, i), "|"), desc = $PIECE($LIST(resources, i), "|", 2)
+        if ##class(Security.Resources).Exists(name) {
+            kill props
+            set props("Description") = desc
+            set sc = ##class(Security.Resources).Modify(name, .props)
+        } else {
+            set sc = ##class(Security.Resources).Create(name, desc, "")
+        }
+        quit:$$$ISERR(sc)
+    }
+    quit:$$$ISERR(sc) sc
+
+    set roles = $LISTBUILD("IMPHC_Viewer|Read-only IMPHC access|IMPHC_View:U,%DB_IRISSYS:R", "IMPHC_Operator|IMPHC viewer plus runtime operations|IMPHC_View:U,IMPHC_Operate:U,%DB_IRISSYS:RW,%Admin_Operate:U")
+    // the administrator also reads/writes the code+data databases of every namespace (config sync reads e.g.
+    // HSCUSTOM): one %DB_<name>:RW per database resource that exists now (shortcut: re-run Setup after adding databases)
+    set dbRes = "%DB_%DEFAULT:RW"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Resources WHERE Name %STARTSWITH '%DB_' AND Name NOT IN ('%DB_IRISSECURITY','%DB_IRISAUDIT','%DB_IRISMETRICS','%DB_%DEFAULT')")
+    while rs.%Next() { set dbRes = dbRes _ "," _ rs.%Get("Name") _ ":RW" }
+    set roles = roles _ $LISTBUILD("IMPHC_Administrator|All IMPHC permissions|IMPHC_View:U,IMPHC_Operate:U,IMPHC_Security:U,IMPHC_Config:U,IMPHC_Mirror:U,%Admin_Operate:U,%Admin_Manage:U,%Admin_Secure:U,%Development:U," _ dbRes)
+    for i = 1:1:$LISTLENGTH(roles) {
+        set name = $PIECE($LIST(roles, i), "|"), desc = $PIECE($LIST(roles, i), "|", 2), res = $PIECE($LIST(roles, i), "|", 3)
+        if ##class(Security.Roles).Exists(name) {
+            kill props
+            set props("Description") = desc, props("Resources") = res
+            set sc = ##class(Security.Roles).Modify(name, .props)
+        } else {
+            set sc = ##class(Security.Roles).Create(name, desc, res)
+        }
+        quit:$$$ISERR(sc)
+    }
+    quit sc
 }
 
 /// Same as Setup, exposed as a SQL function so IMPHC.Install.Remote can invoke it through Atelier's

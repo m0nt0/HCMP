@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface MappingRow {
@@ -66,6 +67,7 @@ function MappingSection({
   namespace: string
   section: { type: MapType; label: string; endpoint: string; placeholder: string }
 }) {
+  const lockConfig = useLock('IMPHC_Config')
   const [rows, setRows] = useState<MappingRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -135,7 +137,7 @@ function MappingSection({
                 <td className="mono">{r.name}</td>
                 <td className="mono">{r.database}</td>
                 <td style={{ textAlign: 'right' }}>
-                  <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(r)}>
+                  <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(r)} {...lockConfig}>
                     Delete
                   </button>
                 </td>
@@ -161,7 +163,7 @@ function MappingSection({
           className="mono"
           style={{ ...inputStyle, width: 160 }}
         />
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy} {...lockConfig}>
           Add
         </button>
       </form>

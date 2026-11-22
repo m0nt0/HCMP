@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface RunningStatement {
@@ -53,6 +54,7 @@ export function SqlAdminPage() {
 }
 
 function RunningTab() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [rows, setRows] = useState<RunningStatement[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -102,7 +104,7 @@ function RunningTab() {
           rows={rows}
           rowKey={(r) => `${r.processId}-${r.sqlStatementId}`}
           renderActions={(row) => (
-            <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => cancel(row)}>
+            <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => cancel(row)} {...lockOperate}>
               Cancel
             </button>
           )}
@@ -113,6 +115,7 @@ function RunningTab() {
 }
 
 function CacheTab() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')
   const [rows, setRows] = useState<CachedQuery[] | null>(null)
@@ -161,7 +164,7 @@ function CacheTab() {
         <button className="btn" onClick={load}>
           Refresh
         </button>
-        <button className="btn" style={{ color: 'var(--danger)' }} onClick={purge}>
+        <button className="btn" style={{ color: 'var(--danger)' }} onClick={purge} {...lockOperate}>
           Purge Cache
         </button>
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface Settings {
@@ -27,6 +28,7 @@ interface Settings {
 /// singleton shape as IMPHC's own settings), so this isn't a CrudListPage list, just a form that
 /// GETs once and PUTs the whole object back on save.
 export function SecuritySettingsPage() {
+  const lockSecurity = useLock('IMPHC_Security')
   const [values, setValues] = useState<Settings | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -68,7 +70,7 @@ export function SecuritySettingsPage() {
             connection details live under Security / LDAP.
           </p>
         </div>
-        <button className="btn btn-primary" disabled={!values || busy} onClick={save}>
+        <button className="btn btn-primary" disabled={!values || busy} onClick={save} {...lockSecurity}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>

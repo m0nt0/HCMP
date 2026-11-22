@@ -56,6 +56,8 @@ ClassMethod QueryRows(class As %String, query As %String, args...) As %DynamicAr
     set statement = ##class(%SQL.Statement).%New()
     quit:$$$ISERR(statement.%PrepareClassQuery(class, query)) rows
     set resultset = statement.%Execute(args...)
+    // a member whose mirror config was removed by the primary (orphaned, role "Unknown") has queries that fail: no rows, not a 500
+    quit:(('$ISOBJECT(resultset)) || (resultset.%SQLCODE < 0)) rows
     set columns = resultset.%GetMetadata().columns
     while resultset.%Next() {
         set row = {}

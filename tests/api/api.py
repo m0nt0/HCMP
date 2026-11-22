@@ -6,10 +6,12 @@ BASE = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
 AUTH = "Basic " + base64.b64encode(b"_SYSTEM:sys").decode()
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, user=None, headers=None):
+    """user = (name, password) to act as someone else than _SYSTEM; headers = extra request headers."""
     data = None if body is None else json.dumps(body).encode()
+    auth = AUTH if user is None else "Basic " + base64.b64encode(("%s:%s" % user).encode()).decode()
     req = urllib.request.Request(BASE + path, data=data, method=method,
-                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+                                 headers={"Authorization": auth, "Content-Type": "application/json", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read().decode("utf-8", "replace")

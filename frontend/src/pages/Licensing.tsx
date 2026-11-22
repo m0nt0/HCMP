@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch, uploadFile } from '../lib/apiClient'
 
 interface LicenseKey {
@@ -34,6 +35,7 @@ interface LicenseServer {
 /// System Operations → Licensing. Key details + live connection/server lists from $SYSTEM.License
 /// (doc/plan.md M9), plus key activation (M15: upload → validate → activate).
 export function LicensingPage() {
+  const lockSecurity = useLock('IMPHC_Security')
   const [key, setKey] = useState<LicenseKey | null>(null)
   const [connections, setConnections] = useState<Connection[] | null>(null)
   const [servers, setServers] = useState<LicenseServer[] | null>(null)
@@ -121,7 +123,7 @@ export function LicensingPage() {
         {upload && (
           <div style={{ fontSize: 13, marginTop: 10 }}>
             <div>{upload.filename}: valid key file.{upload.validation.reductions.length > 0 && ` Would reduce: ${upload.validation.reductions.join('; ')}.`}{upload.validation.restartReason && ` Restart required: ${upload.validation.restartReason}`}</div>
-            <button className="btn btn-primary" style={{ marginTop: 8 }} onClick={activate}>Activate</button>
+            <button className="btn btn-primary" style={{ marginTop: 8 }} onClick={activate} {...lockSecurity}>Activate</button>
           </div>
         )}
         {note && <div style={{ fontSize: 13, marginTop: 10 }}>{note}</div>}

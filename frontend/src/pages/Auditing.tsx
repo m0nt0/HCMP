@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface EventRow {
@@ -49,6 +50,7 @@ export function AuditingPage() {
 }
 
 function EventsEditor() {
+  const lockSecurity = useLock('IMPHC_Security')
   const [rows, setRows] = useState<EventRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -100,7 +102,7 @@ function EventsEditor() {
       rows={rows}
       rowKey={(r) => `${r.source}/${r.type}/${r.name}`}
       renderActions={(row) => (
-        <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => toggle(row)}>
+        <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => toggle(row)} {...lockSecurity}>
           {row.enabled ? 'Disable' : 'Enable'}
         </button>
       )}

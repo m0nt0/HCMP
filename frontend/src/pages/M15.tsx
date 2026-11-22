@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CrudListPage } from '../components/CrudListPage'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 import { restCrud } from '../lib/crudApis'
 
@@ -33,6 +34,7 @@ interface MFT { name: string; service: string; authorized: string }
 export function MFTPage() {
   return (
     <CrudListPage<MFT>
+      needs="IMPHC_Config"
       breadcrumb="Security / Managed File Transfer Connections"
       title="Managed File Transfer Connections"
       description="Box, Dropbox and Kiteworks connections. The client secret is write-only: it is never shown, and leaving it blank on edit keeps the stored one."
@@ -66,6 +68,7 @@ interface MLConfig { name: string; type: string; description: string; owner: str
 export function MLConfigsPage() {
   return (
     <CrudListPage<MLConfig>
+      needs="IMPHC_Config"
       breadcrumb="Configuration / Machine Learning Configurations"
       title="IntegratedML Configurations"
       description="Provider configurations (AutoML, H2O, DataRobot, PMML). The system default cannot be deleted. The DataRobot API token is write-only."
@@ -108,6 +111,7 @@ export function MLConfigsPage() {
 // ---- xDBC Error Log ----
 interface XErr { dateTime: string; processId: string; sqlCode: string; error: string; location: string; message: string; connectionInfo: string; protocol: string }
 export function XdbcErrorsPage() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [namespaces, setNamespaces] = useState<string[] | null>(null)
   const [ns, setNs] = useState('')
   const [rows, setRows] = useState<XErr[]>([])
@@ -139,7 +143,7 @@ export function XdbcErrorsPage() {
           <select value={ns} onChange={(e) => setNs(e.target.value)} style={input}>
             {namespaces.map((n) => <option key={n}>{n}</option>)}
           </select>
-          <button className="btn" style={{ color: 'var(--danger)' }} onClick={() => purge()}>Delete all in namespace</button>
+          <button className="btn" style={{ color: 'var(--danger)' }} onClick={() => purge()} {...lockOperate}>Delete all in namespace</button>
         </div>
       )}
       {rows.length > 0 && (
@@ -154,7 +158,7 @@ export function XdbcErrorsPage() {
           ]}
           rows={rows}
           rowKey={(r) => r.processId}
-          renderActions={(r) => <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => purge(r.processId)}>Delete</button>}
+          renderActions={(r) => <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => purge(r.processId)} {...lockOperate}>Delete</button>}
         />
       )}
     </>
