@@ -108,6 +108,7 @@ export const groups: Group[] = [
       { label: 'Additional Settings: MagTapes', to: '/config-list/MagTapes' },
       { label: 'Additional Settings: Devices', to: '/config-list/Devices' },
       { label: 'National Language Support', to: '/config-list/NLS.Locales' },
+      { label: 'Sharding', to: '/sharding', requires: 'sharding' }, // M17
       { label: 'Report Servers', to: '/report-servers' },
     ],
   },
