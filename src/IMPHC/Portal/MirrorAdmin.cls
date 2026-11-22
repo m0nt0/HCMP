@@ -113,14 +113,21 @@ ClassMethod Modify(payload As %DynamicObject, Output sc As %Status) As %DynamicO
 /// MirrorAddDatabases task does). Backup/async: the DB must already be mirrored on the primary; create the
 /// empty local mirrored copy (SYS.Database.CreateDatabase with MirrorDBName/MirrorSetName, same as
 /// %Api.Admin SysCRUD.RunPost) and catch it up (SYS.Mirror.CatchupDB) — confirmed live on the backup.
-/// payload: {directory, mirrorDBName, name (config name, non-primary only), size}
+/// payload: {directory, mirrorDBName, copy ("auto" = initial copy job, primary only), name (config name, non-primary only), size}
 ClassMethod AddDatabase(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     set directory = payload.directory
     set:$extract(directory, *)'="/" directory = directory _ "/"
     if $SYSTEM.Mirror.IsPrimary() {
         set sc = ##class(SYS.MirrorConfiguration).AddDatabaseToMirrorSet(directory, payload.mirrorDBName)
-        quit {"directory": (directory), "ok": ($$$ISOK(sc))}
+        set result = {"directory": (directory), "ok": ($$$ISOK(sc))}
+        // copy "auto" starts the background initial copy to the other members (IMPHC.Portal.MirrorCopy); anything else = manual
+        if $$$ISOK(sc), payload.copy = "auto" {
+            set payload.directory = directory
+            set job = ##class(IMPHC.Portal.MirrorCopy).Start(payload, .csc)
+            if $$$ISOK(csc) { set result.copyId = job.copyId } else { set result.copyError = $SYSTEM.Status.GetErrorText(csc) }
+        }
+        quit result
     }
     set sc = $$$OK
     // a pre-existing non-mirrored DB here cannot become a mirror copy (CatchupDB would silently do nothing)

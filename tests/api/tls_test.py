@@ -1,5 +1,5 @@
-"""TLS lab tests (doc/plan.md 15.18): SSL mirror via the IMPHC API, nodes over https with a verifying client SSL config,
-reinstall over https, auto-sync over https, SSL config + X.509 credential sync. NOT YET RUN (see 15.18: the Docker VM ran out of disk).
+"""TLS lab tests (doc/plan.md 15.19): SSL mirror via the IMPHC API, nodes over https with a verifying client SSL config,
+reinstall over https, auto-sync over https, SSL config + X.509 credential sync. Verified live, see 15.19.
 Usage: bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py      (fresh lab: no mirror yet; ~15 min incl. failover)
 Env: IMPHC_T1/T2/T3 (http API bases, default :52801/2/3), TLS_NO_FAILOVER=1 to skip the failover/failback phase,
 IMPHC_CA (default <repo>/.tls/ca.pem). Containers imphc-t1/2/3, gateways imphc-tN-gw (https :443 inside the docker network)."""

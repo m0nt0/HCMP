@@ -56,5 +56,5 @@ runs it explicitly if the compile did not (checked through `IMPHC.Install.Runs()
 A registered node (Mirror / Nodes) can use `useHttps` with the port of its HTTPS Web Gateway (443 in the TLS lab) and the name of an IRIS
 client SSL/TLS configuration (Security / SSL, type client). Turn `VerifyPeer` on and give it the CA file that signed the gateway
 certificate (its subject alt name must contain the host name you registered); a configuration without a usable CA fails "Test connection".
-`POST /nodes/:id/install` then installs IMPHC over https too. The lab for this is `scripts/tls/lab-up.sh` (doc/plan.md 15.18); certificates
+`POST /nodes/:id/install` then installs IMPHC over https too. The lab for this is `scripts/tls/lab-up.sh` (doc/plan.md 15.19); certificates
 come from `scripts/tls/gen-certs.sh` into `.tls/`, which is gitignored and must never be committed.

@@ -122,9 +122,11 @@ ClassMethod Databases() As %DynamicArray
     set iter = ##class(IMPHC.Portal.Databases).List().%GetIterator()
     while iter.%GetNext(, .db) {
         continue:'##class(SYS.Database).%ExistsId(db.directory)
+        continue:db.system  // IRISSYS, IRISLIB, IRISTEMP... can never be mirrored
         set sys = ##class(SYS.Database).%OpenId(db.directory)
         set db.mirrored = +sys.Mirrored
         set db.mirrorDBName = sys.MirrorDBName
+        set db.size = sys.Size
         do result.%Push(db)
     }
     quit result

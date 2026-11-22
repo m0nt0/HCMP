@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 3-node TLS lab (doc/plan.md 15.18): imphc-t1 / t2 / t3, each IRIS + Web Gateway (imphc-tN-gw) on docker net `imphc`.
+# 3-node TLS lab (doc/plan.md 15.19): imphc-t1 / t2 / t3, each IRIS + Web Gateway (imphc-tN-gw) on docker net `imphc`.
 # Gateway http 5280N, https 5281N (host ports); https is Apache mod_ssl with the node cert from .tls/ (scripts/tls/gen-certs.sh).
 # Certs/keys are copied into each instance at <mgr>/certs (node.pem / node.key = that node's cert, ca.pem).
 # The mirror is NOT created here: tests/api/tls_test.py does that through the IMPHC API (SSL create/join).
