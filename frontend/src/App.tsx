@@ -32,6 +32,7 @@ import { LicensingPage } from './pages/Licensing'
 import { MappingsPage } from './pages/Mappings'
 import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
 import { MirrorStatusPage } from './pages/MirrorStatus'
+import { InstallRemotePage } from './pages/InstallRemote'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
 import { SqlAdminPage } from './pages/SqlAdmin'
@@ -58,6 +59,7 @@ function App() {
                 <Route path="/mirror" element={<MirrorStatusPage />} />
                 <Route path="/mirror/monitor" element={<MirrorMonitorPage />} />
                 <Route path="/mirror/setup" element={<MirrorSetupPage />} />
+                <Route path="/mirror/install" element={<InstallRemotePage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />

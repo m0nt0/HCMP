@@ -1,8 +1,7 @@
 /// One-time (and idempotent) local setup: registers the IMPHC REST API and the IMPHC frontend
-/// as real IRIS web applications (doc/plan.md §4 — the SPA is served as static assets from IRIS
-/// itself, not from a separate dev server). Run manually for now
-/// (`do ##class(IMPHC.Install).Setup()`); the self-install flow onto other mirror nodes
-/// (doc/plan.md §9) will call the equivalent of this remotely once M5 starts.
+/// as real IRIS web applications (doc/plan.md section 4 - the SPA is served from IRIS itself).
+/// Run manually (do ##class(IMPHC.Install).Setup()); IMPHC.Install.Remote runs it on other nodes
+/// through the Atelier REST API (via the SQL procedure SetupProc).
 Class IMPHC.Install Extends %RegisteredObject
 {
 
@@ -10,10 +9,11 @@ Parameter ApiWebAppPath = "/api/imphc";
 
 Parameter FrontendWebAppPath = "/imphc";
 
-/// Physical directory the frontend's production build (`frontend/dist`) is copied into —
-/// see scripts/deploy-frontend.sh. Follows the same convention as IRIS's own CSP apps
-/// (csp/sys, csp/broker, ...).
-Parameter FrontendPhysicalPath = "/usr/irissys/csp/imphc/";
+/// Reported by /api/imphc/health; compared by IMPHC.Install.Remote.Probe.
+Parameter Version = "0.5.0";
+
+/// Role the unauthenticated /imphc app escalates to: %DB_IRISSYS:R only (see SetupFrontend).
+Parameter StaticRole = "IMPHCStatic";
 
 ClassMethod Setup() As %Status
 {
@@ -48,20 +48,10 @@ ClassMethod SetupApi() As %Status
     quit ##class(Security.Applications).Create(..#ApiWebAppPath, .properties)
 }
 
-/// Serves frontend/dist as plain static files. Deliberately NO DispatchClass and
-/// AutheEnabled=Unauthenticated — the static shell (HTML/JS/CSS) has no sensitive content, and
-/// the real security boundary is the API (SetupApi, Password auth + the SPA's own login gate).
-///
-/// This is the end of a long investigation (full postmortem: git history / project memory) —
-/// short version: every combination involving a DispatchClass (whether %CSP.Page or %CSP.REST)
-/// broke unauthenticated access in a different way — a login-page crash, a bare 403, or a
-/// <PROTECT> error tied to whatever database the class's compiled code lives in, regardless of
-/// which namespace or permissions were granted. The one config that actually works cleanly,
-/// confirmed live: ServeFiles=1 with NO DispatchClass at all — IRIS's documented "ignore CSP
-/// security setting for this path for static files" behavior for ServeFiles=1 only holds when
-/// there's no class in the picture. The cost is losing the DispatchClass fallback for the empty
-/// path ("/imphc/" 404s; the canonical URL is "/imphc/index.html"), which is a minor, acceptable
-/// rough edge next to everything that was broken before.
+/// Serves the SPA from IRIS itself: DispatchClass IMPHC.REST.Static reads the assets out of the
+/// generated class IMPHC.Web.Assets (scripts/deploy-frontend.sh). AutheEnabled=Unauthenticated -
+/// the static shell has no sensitive content; the real boundary is the API (SetupApi) plus the
+/// SPA's own login gate.
 ClassMethod SetupFrontend() As %Status
 {
     kill properties
@@ -69,14 +59,35 @@ ClassMethod SetupFrontend() As %Status
     set properties("Enabled") = 1
     set properties("IsNameSpaceDefault") = 0
     set properties("AutheEnabled") = 64
-    set properties("ServeFiles") = 1
-    set properties("Path") = ..#FrontendPhysicalPath
-    set properties("Description") = "IMPHC frontend (static)"
+    set properties("DispatchClass") = "IMPHC.REST.Static"
+    // the unauthenticated user must run code stored in the %SYS database: grant READ only
+    // (a dedicated role), not the %DB_IRISSYS role, which would also give write access
+    set roleProps("Description") = "IMPHC: read-only %SYS code for the static frontend app"
+    set roleProps("Resources") = "%DB_IRISSYS:R"
+    if ##class(Security.Roles).Exists(..#StaticRole) {
+        set roleSC = ##class(Security.Roles).Modify(..#StaticRole, .roleProps)
+    } else {
+        set roleSC = ##class(Security.Roles).Create(..#StaticRole, roleProps("Description"), roleProps("Resources"))
+    }
+    quit:$$$ISERR(roleSC) roleSC
+    set properties("MatchRoles") = ":" _ ..#StaticRole
+    set properties("ServeFiles") = 0
+    set properties("Path") = ""
+    set properties("Description") = "IMPHC frontend (served from IRIS)"
 
     if ##class(Security.Applications).Exists(..#FrontendWebAppPath) {
         quit ##class(Security.Applications).Modify(..#FrontendWebAppPath, .properties)
     }
     quit ##class(Security.Applications).Create(..#FrontendWebAppPath, .properties)
+}
+
+/// Same as Setup, exposed as a SQL function so IMPHC.Install.Remote can invoke it through Atelier's
+/// action/query (the only "run something" call Atelier offers): SELECT IMPHC.Install_SetupProc().
+/// Returns "OK" or the error text.
+ClassMethod SetupProc() As %String [ SqlProc ]
+{
+    set sc = ..Setup()
+    quit $select($$$ISOK(sc): "OK", 1: $system.Status.GetErrorText(sc))
 }
 
 }

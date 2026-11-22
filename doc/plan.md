@@ -731,3 +731,35 @@ mirror + IntegratedML leaves gated. Open follow-ups:
 - System databases still show a Delete button (refused server-side, but should be hidden/disabled).
 - No IMPHC-specific authorization yet (§10 `%IMPHC_Admin`): any IRIS login with portal rights can
   run mirror topology / encryption / license actions.
+
+### 15.11 M5 status - self-install via Atelier (2026-11-22)
+
+Done, verified live on two fresh 2026.3 containers (`imphc-m5a` source, `imphc-m5b` bare target, each behind its own Web Gateway).
+- **SPA served from IRIS.** `scripts/deploy-frontend.sh` builds `frontend/dist`, `scripts/gen-assets.py` turns it into the generated class
+  `IMPHC.Web.Assets` (a `Manifest` XData + one base64 XData per file; chosen because a class is the only thing Atelier can push, it
+  compiles into the code database, and needs no installer global), and loads it with `iris session`. `IMPHC.REST.Static`
+  (`%CSP.REST`, DispatchClass of the `/imphc` web app) decodes and serves it: Content-Type by extension, `immutable` 1-year cache for
+  `assets/*`, `no-cache` for everything else, `index.html` fallback (so `/imphc/` and `/imphc/index.html` both work). Byte-identical to
+  `dist` (md5 checked). The app is `AutheEnabled=64` with `MatchRoles=":%DB_IRISSYS"` - without that role the unauthenticated user gets
+  a bare 403 (the old "DispatchClass breaks unauthenticated access" problem was exactly that). No csp-directory files any more.
+- **`IMPHC.Install.Remote`**: `Probe(baseUrl,user,password,.info)` and `Install(baseUrl,user,password,.log)` (stable signatures for M4).
+  Calls used: `GET /api/atelier/`, `GET /api/imphc/health`, `PUT /api/atelier/v1/%25SYS/doc/<class>.cls?ignoreConflict=1`
+  (`{"enc":false,"content":[lines]}`), `POST .../%25SYS/action/compile` (all names), `POST .../%25SYS/action/query`
+  `SELECT IMPHC.Install_SetupProc()` (Atelier has no execute call; `IMPHC.Install.SetupProc` is a `[SqlProc]` wrapper of `Setup()`),
+  then polls `/health` (60 s). Class source comes from the local instance (`%Compiler.UDL.TextServices.GetTextAsStream`), every
+  `IMPHC.*` class incl. `IMPHC.Web.Assets` if generated. Auth is a proactive Basic header (the gateway sends no challenge). Install of
+  48 classes takes ~2 s; re-install = upgrade. `/health` now also returns `imphcVersion` (`IMPHC.Install` `Version` parameter).
+- **Privileges actually required on the target** (tested with throwaway users): `%Developer` alone -> upload refused ("mapped from a
+  database that you do not have write permission on"); `%Developer` + `%DB_IRISSYS` -> upload+compile OK but `Setup` fails with
+  `#822 Access Denied`; `%Developer` + `%Admin_Secure` -> full install OK; `%Admin_Secure` alone -> 401 on `/api/atelier`.
+  So: `%Developer` + `%Admin_Secure`.
+- **Errors**: Atelier app disabled -> "install IMPHC manually"; wrong password / no Atelier access -> "Authentication failed ...";
+  missing privileges -> "Missing privileges ... needs %Developer, %Admin_Secure"; compile errors surface the first `ERROR #` line.
+- **REST**: `POST /api/imphc/install/probe` -> `{info:{reachable,authenticated,atelier,installed,version,instance,iris}}`;
+  `POST /api/imphc/install/remote` -> `{log:[...]}` (400 + `error` on failure). Body `{baseUrl,user,password}`; password is never
+  echoed or logged. SPA: Mirror > "Install on node" (`/mirror/install`, `requires: 'mirror'`).
+- Tests: `python3 -I tests/api/install_test.py` 13/13 (needs `imphc-m5a` :52792 + `imphc-m5b` :52793); `crud_test.py` 48/48 on both the
+  source (after the new deploy script) and the freshly installed target.
+- Not verified: the SPA panel in a browser (only `npm run build`); https targets (a default `IMPHC.Client` SSL config is created
+  but never exercised); a very large install through a gateway with a short response timeout (the call is synchronous, ~2 s here);
+  the UI shows only the error on failure, not the partial step log.
