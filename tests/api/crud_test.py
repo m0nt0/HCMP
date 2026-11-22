@@ -74,6 +74,19 @@ step("wqm create", "POST", "/config-list/WorkQueues", {"Name": "ZTstWQ", "Defaul
 c, r = call("GET", "/config-list/WorkQueues/detail?name=ZTstWQ"); check("wqm get", c == 200, r)
 step("wqm delete", "DELETE", "/config-list/WorkQueues/detail?name=ZTstWQ")
 
+# Config metadata (typed forms) + partial PUT round trip (changed value put back)
+c, r = call("GET", "/config-meta/Startup")
+pr = (r or {}).get("props", {}) if isinstance(r, dict) else {}
+check("config-meta Startup types", c == 200 and pr.get("ZSTU", {}).get("type") == "boolean" and pr.get("ShutdownTimeout", {}).get("type") == "integer"
+      and pr["ShutdownTimeout"].get("min") == 120 and pr.get("WebServerProtocol", {}).get("values") == ["http", "https"], r)
+check("config-meta help is plain text, restart is boolean", all("<" not in v["help"] and isinstance(v["restart"], bool) for v in pr.values()) and pr["MaxIRISTempSizeAtStart"]["restart"] is True, "")
+c, r = call("GET", "/config-meta/SecuritySettings"); check("config-meta SecuritySettings", c == 200 and "PasswordPattern" in r["props"], r)
+c, r = call("GET", "/config-meta/Bogus"); check("config-meta unknown area 404", c == 404, (c, r))
+c, orig = call("GET", "/config-singleton/Startup")
+step("startup partial PUT (only changed field)", "PUT", "/config-singleton/Startup", {"ErrorPurge": orig["ErrorPurge"] + 1})
+c, r = call("GET", "/config-singleton/Startup"); check("startup partial PUT applied, rest untouched", r["ErrorPurge"] == orig["ErrorPurge"] + 1 and r["ShutdownTimeout"] == orig["ShutdownTimeout"], r)
+step("startup restore", "PUT", "/config-singleton/Startup", {"ErrorPurge": orig["ErrorPurge"]})
+
 # Phone provider / report server / LDAP
 step("phone provider create", "POST", "/phone-providers", {"Name": "ZTstPP", "SMSGateway": "sms.example.com"})
 step("phone provider delete", "DELETE", "/phone-providers/ZTstPP")

@@ -1106,6 +1106,27 @@ no mobile layout. After (all in shared code; pages only configure):
   Databases use them. `lib/relativeTime.ts` has a test (`node scripts/relative-time.test.mjs`).
 - Not done: the Users status segmented control from the mockup; a "Disable" menu entry (no API call for it).
 
+## UI redesign wave B1 (configuration forms)
+
+Config singleton pages (`/config/Startup|ECP|Journal|Miscellaneous|Cluster|Telnet`), the `/config-list/*` edit modals and
+System Security Settings now use typed controls instead of text boxes.
+
+- **Metadata endpoint**: `GET /config-meta/:area` (`IMPHC.Portal.ConfigMeta`, IMPHC_View via the default GET rule, no Authz
+  change). `area` is whitelisted (the ConfigSingleton + ConfigList areas, plus `SecuritySettings` = `Security.System`).
+  Reads `%Dictionary.CompiledProperty` (present on every instance, offline): `{"area","class","props":{Name:{type:
+  boolean|integer|enum|string, min, max, values[], labels[], help, restart}}}`. `help` = first sentence of the class
+  Description with tags stripped; `restart` is true only when the Description contains "restart" (IRIS's own wording).
+  Part of the IMPHC package, so `build-installer.sh` and `IMPHC.Install.Remote` (both work by package prefix) carry it.
+- **Frontend**: `components/ConfigForm.tsx` (Field, FieldList, ConfigForm with sticky dirty bar, Advanced `<details>`,
+  leave-guard), `pages/configMaps.ts` (groups/labels/units/bool overrides for the six pages and Security). Labels: map or
+  CamelCase split, raw key in mono; changed fields are highlighted; Save PUTs only changed fields (still compatible with
+  full-object PUTs); errors show the API text. Keys IRIS types as string/integer but that are flags (Security.System,
+  Journal.FreezeOnError...) are listed in `bool`. Units only where the IRIS description states them.
+- Leave-guard: `beforeunload` plus a capture-phase click guard on in-app `#` links (HashRouter has no blocker API); the
+  browser Back button is not guarded.
+- Security.System: only the fields in the map are shown (the record also holds SMTP/KMIP passwords and JWKS).
+- Not done: no "restart" markers beyond what IRIS descriptions say; enum labels for `Undefined`/`OpenMode` (IRIS gives no DISPLAYLIST).
+
 ## UI redesign wave B2 (mirror area, dialogs, instance chip)
 
 - **Modal** (`components/Modal.tsx`): Escape closes, Tab/Shift+Tab trapped, focus returns to the opener, `role=dialog`
