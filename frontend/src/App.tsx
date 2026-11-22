@@ -38,6 +38,7 @@ import { MirrorStatusPage } from './pages/MirrorStatus'
 import { InstallRemotePage } from './pages/InstallRemote'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
+import { ShardingPage } from './pages/Sharding'
 import { SqlAdminPage } from './pages/SqlAdmin'
 import { SystemLogsPage } from './pages/SystemLogs'
 import { SecuritySettingsPage } from './pages/SecuritySettings'
@@ -66,6 +67,7 @@ function App() {
                 <Route path="/mirror/nodes" element={<MirrorNodesPage />} />
                 <Route path="/mirror/sync" element={<MirrorSyncPage />} />
                 <Route path="/mirror/install" element={<InstallRemotePage />} />
+                <Route path="/sharding" element={<ShardingPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />

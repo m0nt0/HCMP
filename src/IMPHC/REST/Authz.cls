@@ -21,6 +21,7 @@ GET  /license/features     -
 *    /nodes*               IMPHC_Mirror
 *    /sync/*               IMPHC_Mirror
 *    /install/*            IMPHC_Mirror
+W    /sharding/*           IMPHC_Mirror
 W    /mirror/*             IMPHC_Mirror
 W    /databases/*/mount    IMPHC_Operate
 W    /databases/*/dismount IMPHC_Operate

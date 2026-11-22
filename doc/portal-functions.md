@@ -816,9 +816,9 @@ Ground truth for this document: **live introspection of the compiled Management 
   - Actions: Browse...
 - **ReportsRenderServers** (List) — backing: `%ZEN.Report.RenderServer:ByServer`
 
-### ❌ Sharding
+### ✅ Sharding
 
-*IMHC status: Own topology model — doc/plan.md §6 explicitly excludes from mirror-sync scope.*
+*IMHC status: node-level sharding built (M17, doc/plan.md §15.13) - `IMPHC.Portal.Sharding`, SPA System Administration > Configuration > Sharding, license-gated (`sharding`). Namespace-level wizard (`Configuration`, `Dialog.Assign`), mirrored clusters and compute nodes are not built.*
 
 - **Sharding.Configuration** (List) — backing: `%SQL.Manager.Catalog:ListShards/ShardedTables`
   - Fields: `selNamespace`

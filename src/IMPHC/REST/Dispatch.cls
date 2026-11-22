@@ -245,6 +245,18 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <!-- M5 self-install -->
 <Route Url="/install/probe" Method="POST" Call="InstallProbe"/>
 <Route Url="/install/remote" Method="POST" Call="InstallRemote"/>
+<!-- M17 sharding -->
+<Route Url="/sharding/status" Method="GET" Call="ShardingStatus"/>
+<Route Url="/sharding/enable" Method="POST" Call="ShardingEnable"/>
+<Route Url="/sharding/initialize" Method="POST" Call="ShardingInitialize"/>
+<Route Url="/sharding/attach" Method="POST" Call="ShardingAttach"/>
+<Route Url="/sharding/detach" Method="POST" Call="ShardingDetach"/>
+<Route Url="/sharding/verify" Method="POST" Call="ShardingVerify"/>
+<Route Url="/sharding/rebalance" Method="POST" Call="ShardingRebalance"/>
+<Route Url="/sharding/settings" Method="GET" Call="ShardingSettings"/>
+<Route Url="/sharding/settings" Method="PUT" Call="ShardingSetSettings"/>
+<Route Url="/sharding/tables" Method="GET" Call="ShardingTables"/>
+<Route Url="/sharding/table-details" Method="GET" Call="ShardingTableDetails"/>
 </Routes>
 }
 
@@ -1695,6 +1707,72 @@ ClassMethod SyncImport() As %Status
 ClassMethod SyncAudit() As %Status
 {
     write ##class(IMPHC.Portal.Sync).Audit(+%request.Get("limit", 200)).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ShardingStatus() As %Status
+{
+    write ##class(IMPHC.Portal.Sharding).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ShardingEnable() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Enable(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingInitialize() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Initialize(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingAttach() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Attach(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingDetach() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Detach(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingVerify() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Verify(.sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingRebalance() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Rebalance(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingSettings() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Settings(.sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingSetSettings() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).SetSettings(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingTables() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).Tables(.sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingTableDetails() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.Sharding).TableDetails(%request.Get("name"), .sc), sc, "200 OK")
     quit $$$OK
 }
 
