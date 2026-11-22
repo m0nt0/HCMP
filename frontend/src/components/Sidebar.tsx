@@ -126,6 +126,7 @@ export const groups: Group[] = [
       { label: 'Setup', to: '/mirror/setup', requires: 'mirror' },
       { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror' }, // M4
       { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror' },
+      { label: 'Install on node', to: '/mirror/install', requires: 'mirror' },
     ],
   },
   // M15 unblocked parity

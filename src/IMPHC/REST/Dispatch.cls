@@ -233,6 +233,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/nodes/:id" Method="PUT" Call="NodesModify"/>
 <Route Url="/nodes/:id" Method="DELETE" Call="NodesDelete"/>
 <Route Url="/nodes/:id/test" Method="POST" Call="NodesTest"/>
+<Route Url="/nodes/:id/install" Method="POST" Call="NodesInstall"/>
 <Route Url="/sync/settings" Method="GET" Call="SyncSettings"/>
 <Route Url="/sync/settings" Method="PUT" Call="SyncSetKeep"/>
 <Route Url="/sync/inventory" Method="GET" Call="SyncInventory"/>
@@ -240,6 +241,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sync/apply" Method="POST" Call="SyncApply"/>
 <Route Url="/sync/import" Method="POST" Call="SyncImport"/>
 <Route Url="/sync/audit" Method="GET" Call="SyncAudit"/>
+<!-- M5 self-install -->
+<Route Url="/install/probe" Method="POST" Call="InstallProbe"/>
+<Route Url="/install/remote" Method="POST" Call="InstallRemote"/>
 </Routes>
 }
 
@@ -253,6 +257,7 @@ ClassMethod Health() As %Status
     write {
         "status": "ok",
         "app": "IMPHC",
+        "imphcVersion": (##class(IMPHC.Install).#Version),
         "version": ($SYSTEM.Version.GetVersion()),
         "instanceName": ($PIECE($ZU(86), "*", 2)),
         "systemMode": ($S($$$ISOK(sc): props("SystemMode"), 1: ""))
@@ -1244,6 +1249,29 @@ ClassMethod MirrorStatus() As %Status
     quit $$$OK
 }
 
+// ---- M5 self-install (IMPHC.Install.Remote); the password is only passed through, never echoed ----
+
+ClassMethod InstallProbe() As %Status
+{
+    set b = ..Body()
+    set sc = ##class(IMPHC.Install.Remote).Probe(b.baseUrl, b.user, b.password, .info)
+    set r = {"info": {}}
+    set k = ""
+    for { set k = $order(info(k)) quit:k=""  do r.info.%Set(k, info(k)) }
+    do ..Reply(r, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod InstallRemote() As %Status
+{
+    set b = ..Body()
+    set sc = ##class(IMPHC.Install.Remote).Install(b.baseUrl, b.user, b.password, .log)
+    set r = {"log": []}
+    for i = 1:1:+$get(log) { do r.log.%Push(log(i)) }
+    do ..Reply(r, sc, "200 OK")
+    quit $$$OK
+}
+
 // ---- M15 unblocked parity ----
 
 ClassMethod EncryptionStatus() As %Status
@@ -1583,6 +1611,14 @@ ClassMethod NodesDelete(id As %String) As %Status
 {
     quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Delete(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesInstall(id As %String) As %Status
+{
+    quit:'..SyncAllowed() $$$OK
+    set result = ##class(IMPHC.Portal.Nodes).Install(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

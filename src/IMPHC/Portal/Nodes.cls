@@ -30,11 +30,23 @@ ClassMethod State(node As IMPHC.Data.Node) As %String
     quit $SELECT(node.IMPHCInstalled: "Ready", node.LastSeenUTC '= "": "NeedsInstall", 1: "Unknown")
 }
 
-/// M5 hook: installing IMPHC on a node in state NeedsInstall. Intentionally a no-op in M4
-/// (installation is a separate milestone); callers treat OK as "nothing to do / not installed here".
-ClassMethod InstallHook(node As IMPHC.Data.Node) As %Status
+/// Installs (or upgrades) IMPHC on a registered node through its Atelier API (IMPHC.Install.Remote, M5),
+/// with the node's stored credentials, then re-tests it so its state/role are refreshed.
+ClassMethod Install(id As %String, Output sc As %Status) As %DynamicObject
 {
-    quit $$$OK
+    set node = ##class(IMPHC.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) {
+        set sc = $$$ERROR($$$GeneralError, "Node " _ id _ " not found")
+        quit {"ok": 0}
+    }
+    set baseUrl = $SELECT(node.UseHTTPS: "https", 1: "http") _ "://" _ node.Hostname _ ":" _ node.WebServerPort
+    set sc = ##class(IMPHC.Install.Remote).Install(baseUrl, node.IRISUsername, ##class(IMPHC.Util.Secrets).Decrypt(node.IRISPasswordEncrypted), .log)
+    set steps = []
+    for i = 1:1:+$GET(log) { do steps.%Push(log(i)) }
+    do ##class(IMPHC.Data.AuditLog).Record($USERNAME, "install", "Install IMPHC: " _ $SELECT($$$ISOK(sc): "OK", 1: $SYSTEM.Status.GetErrorText(sc)), node.Hostname)
+    set result = {"ok": ($$$ISOK(sc)), "log": (steps)}
+    if $$$ISOK(sc) set result.node = ..Test(id, .testSC)
+    quit result
 }
 
 ClassMethod List() As %DynamicArray

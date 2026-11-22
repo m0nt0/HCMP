@@ -59,7 +59,8 @@ function AddFromSuggestion({ s, onClose, onDone }: { s: Suggestion; onClose: () 
   const field = (key: keyof typeof v, label: string, type = 'text') => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 500, color: 'var(--text-dim)' }}>
       {label}
-      <input type={type} value={v[key]} onChange={(e) => setV({ ...v, [key]: e.target.value })} style={input} />
+      {/* the node's credentials, not the admin's own saved login */}
+      <input type={type} autoComplete={type === 'password' ? 'new-password' : 'off'} value={v[key]} onChange={(e) => setV({ ...v, [key]: e.target.value })} style={input} />
     </label>
   )
   return (
@@ -141,6 +142,25 @@ export function MirrorNodesPage() {
           { key: 'password', label: 'IRIS password (leave blank on edit to keep the stored one)', type: 'password' },
         ]}
         extraRowActions={(row, reload) => (
+          <>
+          {row.state === 'NeedsInstall' && (
+            <button
+              className="btn btn-primary"
+              style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }}
+              onClick={async () => {
+                try {
+                  // installs through the node's Atelier API with its stored credentials (IMPHC.Install.Remote)
+                  const r = await apiFetch<{ ok: boolean; log: string[] }>(`/nodes/${row.id}/install`, { method: 'POST' })
+                  alert(`IMPHC installed on ${row.hostname}:\n` + r.log.join('\n'))
+                } catch (e) {
+                  alert(e instanceof Error ? e.message : String(e))
+                }
+                reload()
+              }}
+            >
+              Install IMPHC
+            </button>
+          )}
           <button
             className="btn"
             style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }}
@@ -156,6 +176,7 @@ export function MirrorNodesPage() {
           >
             Test
           </button>
+          </>
         )}
       />
       {adding && (
