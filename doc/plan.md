@@ -787,3 +787,72 @@ Done, verified live on two fresh 2026.3 containers (`imphc-m5a` source, `imphc-m
 - Not verified: the SPA panel in a browser (only `npm run build`); https targets (a default `IMPHC.Client` SSL config is created
   but never exercised); a very large install through a gateway with a short response timeout (the call is synchronous, ~2 s here);
   the UI shows only the error on failure, not the partial step log.
+
+### 15.12 M6 status - ongoing auto-sync + SSL file replication + sync edge cases (2026-11-22)
+
+**Built.** `IMPHC.Portal.AutoSync` (engine, status, push hook target, settings/registry replication), `IMPHC.Task.AutoSync`
+(`%SYS.Task.Definition`), extensions in `IMPHC.Portal.Sync`, one `OnPostHTTP` hook in `IMPHC.REST.Dispatch`, SPA panel in
+Mirror -> Config Sync. New routes (all `%Admin_Secure:USE`): `GET /sync/auto/status`, `PUT /sync/auto/interval {seconds}`,
+`POST /sync/auto/run` (Sync now, 202, background), `POST /sync/imphc-config` (node-to-node). `GET /sync/settings` now carries `autoSync`.
+
+**Auto-sync rules (decisions).**
+- While `KeepMirrorConfigInSync` is on, the PRIMARY re-runs the M4 preview against every registered node in state Ready and applies every
+  *missing or different* item **without confirmation** (the confirmation is the one-off Modal when the flag is switched on).
+  Enabling also starts a first run immediately. Nodes that are not Ready are re-tested (quietly) at the start of each run.
+- **Never deletes.** Objects that exist on a member but no longer on the primary are only reported ("extra on member", per node, in the
+  status and in the preview). This is the safe reading of the spec ("replicated" = created/updated); deletion would be one wrong click
+  or one mis-scoped primary away from data loss on a member.
+- **Task.** Task `IMPHC Auto Sync` (class `IMPHC.Task.AutoSync`, `%SYS`, RunAsUser `_SYSTEM`) is created when the flag is enabled, suspended
+  when disabled; it exists on **every** member and does nothing unless the local role is Primary and the flag is on. Task Manager's floor is
+  one minute, so it fires every minute and loops inside the minute; the interval (`IMPHC.Data.Settings.AutoSyncIntervalSeconds`, default 60,
+  minimum 10, editable in the UI) is honoured by a due-check on the last start. The task is excluded from the sync inventory (`TaskClass NOT LIKE 'IMPHC.%'`).
+- **Push hook.** `IMPHC.REST.Dispatch:OnPostHTTP` (one method): after a non-GET request with a 2xx status whose first path segment is
+  users, roles, resources, applications, ssl-configs, certificates, x509-credentials, namespaces, databases, mappings or tasks it calls
+  `AutoSync.Kick()`. Kick is a no-op unless flag on + primary, sets `^IMPHC.AutoSync("pending")` and `JOB`s `Worker()` unless one is alive
+  (lock `^IMPHC.AutoSync("worker")`). The worker waits 2 s (a burst of writes = one run), clears `pending`, runs, and loops while `pending` is set
+  again; if a run is already in progress it retries (max 12 x 5 s). Never blocks or throws into the HTTP request. Measured: push to both members within ~20 s end to end.
+- **Concurrency.** `Run()` takes `^IMPHC.AutoSync("run")` with timeout 0: two runs never overlap (task vs worker vs Sync now). Each run stores
+  `{startUTC,endUTC,trigger,ok,applied,failed,nodes[{applied,failed,extra,extraItems,errors}],errors}` in `Settings.LastAutoRun` (node-local) and writes an
+  audit row (`category=sync`) when something was applied or failed. A "different" item that still differs right after our own apply (host-specific field) is remembered
+  in `^IMPHC.AutoSync("noop")` and not re-applied every cycle until the primary's hash changes.
+- **Failover / who follows whom.** `%SYS` is not mirrored, so IMPHC's own settings are replicated as part of each run (`PushConfig`, only when a signature changed;
+  forced when the flag is switched off, so a stale "on" cannot wake a member up after a later failover): the flag, the interval, and the **node registry**
+  (hostname, port, https, SSL config, user, member name, password). Registry passwords are decrypted on the primary and sent inside the same authenticated
+  node-to-node request as every other payload; the member **re-encrypts them with its own `<mgr>/imphc-node.key`**; the key never leaves a node. (Use an https node
+  entry in production: on plain http that password crosses the wire in clear, exactly like the Basic credentials of the channel itself.) A member never registers itself
+  (row with its own `MirrorMemberName` skipped) and keeps rows it already had. Not replicated: last-run summary, bookkeeping, node state. After a failover the new
+  primary's task (already created and enabled by the replicated flag) starts acting as soon as its role is Primary. Limitation: the registry the old primary shipped has no row
+  for the old primary itself (a node does not register itself), so the new primary does not push to it until that node is registered on it (Mirror -> Nodes).
+- Excluded as in M4: mirror topology, journal/startup/memory, encryption keys, license; plus `IMPHC.*` tasks and `IRIS*`/mirrored databases.
+
+**SSL/TLS files.** For an `sslconfig` item the primary adds `files[]` = `{field, path, name, exists, sha1, inCerts, data(base64)}` for CertificateFile / PrivateKeyFile / CAFile
+(<= 2 MB each) plus `needsPassword`. That is everything that crosses the wire for the files, inside `/sync/import` (authenticated, same channel as the other payloads); contents are never logged
+or audited (the audit/result text only has file names, "copied ... to mgr/certs", and the original path when it was outside `mgr/certs`). The member: creates `<mgr>/certs`, restricts the name to
+`[A-Za-z0-9._-]` (no directory part; a hostile name is refused), writes the bytes, **re-hashes** and fails the item on mismatch, `chmod 600` the private key / `644` the others, rewrites the
+paths in the imported config to `<mgr>/certs/<name>`, imports. A different file of the same name already in `mgr/certs` is **kept** as `<name>.replaced-<UTC>` (mode 600) before being replaced.
+Content hash = config XML with paths reduced to file names + the files' SHA-1s, so a changed certificate counts as "different" (found by the poll even when changed outside IMPHC).
+Private-key passwords are still never exported; if the config has one the result warns "re-enter it on this member".
+
+**Edge-case rules (baseline apply and auto-sync use the same code).**
+- **Tasks by ID.** `ExportTasks/ImportTasks` do not carry the task ID; `ImportTasks` always takes the next ID (confirmed live). The primary's ID wins: the item carries `taskId`, the ID is part of the
+  task hash, and the member places the task with the system counter `^SYS("Task","TaskD")` set to `id-1` for the import (restored to max(old,id)), under a lock. A *different* task sitting on that ID is moved
+  (export, delete, re-import -> fresh ID; schedule, suspended flag and settings travel in the export) and the result says `member task #12 'X' moved to new ID #N`. A task with the same name on another
+  ID is replaced and re-created on the primary's ID. Product-internal `HS.*` tasks are never moved (item fails). On any failure everything is put back at the original IDs (backup exports) and the item fails with the error.
+- **Databases by name.** Same name, **different directory** and the item differs -> the member's database is renamed `NAME_LOCAL` (next free `_LOCAL2`...) with `Config.Databases.Rename`, which also re-points the
+  namespaces and mappings that used it (confirmed live); directory and data are untouched; then the primary's database is created under the original name at the primary's directory (M4 rule). Same name and same directory = same
+  database (config updated in place). Refused with a conflict error, nothing touched: `IRIS*` system databases, mirrored databases, and a primary directory already used by a *different* member database (any name). A rename is rolled back if the create fails.
+  Decision: a same-name database whose config *hash is identical* is left alone even if its directory differs (directory is excluded from the hash because hosts differ); the rename only happens when the item would be applied anyway.
+- **Preview** shows explicit `actions` per item x node (task moves, database rename with the namespaces/mappings list, different-case twins); the apply result carries `info`; both sides audit it (`sent`/`received` rows include the info text).
+- **Case.** IRIS names are case-insensitive: primary and member objects are matched case-insensitively (resource, role, user, SSL, X.509, database, namespace, web app). A different-case twin is "different"; IRIS refuses
+  `Security.*.Import` over it ("already exists with a different case"), so the item fails with that message and nothing is duplicated or touched: rename one side.
+- **References.** Web app whose namespace is missing on the member: refused with "namespace X does not exist ... sync the namespace first". Role->missing resource, namespace->missing DB, mapping->missing DB: IRIS itself refuses with a clear error (verified live); the full chain in apply order works.
+  Web app existing with another namespace: overwritten with the primary's namespace, the member keeps its own physical `Path`. User with different roles: roles replaced by the primary's (password hash is not compared).
+- **Partial failure.** Items are independent and applied in dependency order; each result is reported per item; earlier items are not rolled back (no cross-item transaction), only the in-item rollbacks above (task, database rename). A failed item leaves the member as it was.
+- **Node unreachable / not Ready:** preview marks it skipped with the reason; apply fails its items at once ("node is not Ready") instead of waiting on a dead host; auto-sync re-tests non-Ready nodes each run.
+- **Target becomes primary / two primaries.** Members refuse `/sync/import` and `/sync/imphc-config` while they are the primary; the primary re-checks its own role before each node and aborts the rest with per-item errors if demoted. Mirror arbitration guarantees one primary; the old primary coming back is a Backup and does nothing.
+
+**Tests (3-node lab).** `python3 -I tests/api/autosync_test.py` 55 checks incl. a real failover (stop NODE1 -> NODE2 primary, its auto-sync pushes a new object to NODE3, NODE1 back as Backup and caught up, stop NODE2 -> NODE1 primary again, NODE2 back as Backup;
+`AUTOSYNC_NO_FAILOVER=1` = 44 checks, 44/44; the full run was 53/55 twice, the only failures being a stale last-run on NODE2 from the previous run's failover, fixed in the test), `python3 -I tests/api/sync_edge_test.py` 47/47,
+`sync_test.py` 69/69, `crud_test.py` 48/48, `mirror_test.py` 39/39, `npm run build` OK. Lab left as: NODE1 primary, NODE2 Backup, NODE3 Async, flag off, task `IMPHC Auto Sync` suspended on all three, no ZAuto* objects/files/registry rows.
+**Incident to remember:** a test cleanup that `rm -rf`'d the directory of a still-mounted (config-deleted) database froze all three Write Daemons ("Error opening volume to write block 2"); recovery needed container restarts and, on NODE2, `^STURECOV` (dismount the zauto DBs, reset journal restore). Tests now delete databases with `deleteFile=1` and only remove directories that hold no `IRIS.DAT`.
+**Not verified:** the SPA panel in a browser (build + deploy only); https registry nodes; concurrent task creation by another process during the task-ID counter trick (guarded by a lock only against IMPHC itself); a primary demoted in the middle of an apply (code path present, not provoked); X.509 and Interoperability items.

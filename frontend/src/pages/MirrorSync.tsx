@@ -8,7 +8,43 @@ import { apiFetch } from '../lib/apiClient'
 // admin ticks items and confirms; "missing" items start ticked, "different" ones (an overwrite) do not.
 
 type Status = 'missing' | 'different' | 'identical'
+interface AutoNode {
+  id: string
+  hostname: string
+  memberName: string
+  role: string
+  ok: boolean
+  applied: number
+  failed: number
+  extra: number
+  extraItems?: { category: string; key: string }[]
+  errors: string[]
+}
+interface AutoRun {
+  ran?: boolean
+  trigger?: string
+  startUTC?: string
+  endUTC?: string
+  ok?: boolean
+  applied?: number
+  failed?: number
+  nodes?: AutoNode[]
+  errors?: string[]
+}
+interface AutoStatus {
+  enabled: boolean
+  role: string
+  activeHere: boolean
+  intervalSeconds: number
+  minIntervalSeconds: number
+  taskExists: boolean
+  taskSuspended: boolean | ''
+  running: boolean
+  lastRun: AutoRun
+  nextRunUTC: string
+}
 interface SyncSettings {
+  autoSync?: AutoStatus
   keepMirrorConfigInSync: number
   isMirrorMember: number
   role: string
@@ -24,12 +60,14 @@ interface PreviewNode {
   ok: number
   error?: string
   extra: number
+  extraItems?: { category: string; key: string }[]
 }
 interface PreviewItem {
   category: string
   key: string
   nodes: Record<string, Status>
   warnings: Record<string, string>
+  actions?: Record<string, string>
 }
 interface Preview {
   primary: { memberName: string; role: string }
@@ -45,6 +83,7 @@ interface ApplyResult {
   ok: number
   error?: string
   warning?: string
+  info?: string
 }
 interface AuditRow {
   whenUTC: string
@@ -107,6 +146,9 @@ export function MirrorSyncPage() {
   const [applying, setApplying] = useState(false)
   const [results, setResults] = useState<ApplyResult[] | null>(null)
   const [audit, setAudit] = useState<AuditRow[]>([])
+  const [auto, setAuto] = useState<AutoStatus | null>(null)
+  const [intervalInput, setIntervalInput] = useState('')
+  const [syncingNow, setSyncingNow] = useState(false)
 
   const loadSettings = useCallback(() => {
     apiFetch<SyncSettings>('/sync/settings')
@@ -116,10 +158,50 @@ export function MirrorSyncPage() {
   const loadAudit = useCallback(() => {
     apiFetch<AuditRow[]>('/sync/audit?limit=50').then(setAudit).catch(() => undefined)
   }, [])
+  const loadAuto = useCallback(() => {
+    apiFetch<AutoStatus>('/sync/auto/status')
+      .then((a) => {
+        setAuto(a)
+        setIntervalInput((cur) => (cur === '' ? String(a.intervalSeconds) : cur))
+      })
+      .catch(() => undefined)
+  }, [])
   useEffect(() => {
     loadSettings()
     loadAudit()
-  }, [loadSettings, loadAudit])
+    loadAuto()
+  }, [loadSettings, loadAudit, loadAuto])
+  // the automatic run happens on the server: keep the status panel fresh while the flag is on
+  const keepOn = Boolean(settings?.keepMirrorConfigInSync)
+  useEffect(() => {
+    if (!keepOn) return
+    const t = setInterval(() => {
+      loadAuto()
+      loadAudit()
+    }, 5000)
+    return () => clearInterval(t)
+  }, [keepOn, loadAuto, loadAudit])
+
+  const saveInterval = async () => {
+    try {
+      setAuto(await apiFetch<AutoStatus>('/sync/auto/interval', { method: 'PUT', body: JSON.stringify({ seconds: Number(intervalInput) }) }))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const syncNow = async () => {
+    setSyncingNow(true)
+    try {
+      await apiFetch('/sync/auto/run', { method: 'POST', body: '{}' })
+      setError(null)
+      setTimeout(loadAuto, 1500)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSyncingNow(false)
+    }
+  }
 
   const scan = useCallback(async () => {
     setScanning(true)
@@ -145,7 +227,7 @@ export function MirrorSyncPage() {
       setSettings(await apiFetch<SyncSettings>('/sync/settings', { method: 'PUT', body: JSON.stringify({ keepMirrorConfigInSync: on, confirm: on }) }))
       setConfirmEnable(false)
       loadAudit()
-      if (on) scan()
+      loadAuto()
     } catch (e) {
       setConfirmEnable(false)
       setError(e instanceof Error ? e.message : String(e))
@@ -246,10 +328,93 @@ export function MirrorSyncPage() {
           Keep mirror member configuration up to date
         </label>
         <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-          Off by default. Turning it on starts with a scan and a preview where you choose what is copied; ongoing automatic replication arrives with a later milestone.
+          Off by default. While it is on, the primary copies every new or changed item (users, roles, resources, web applications, SSL/TLS configurations with their certificate files, X.509, namespaces, databases configuration, mappings, tasks) to the other members automatically, without asking again. Nothing is ever deleted on a member.
           {!isPrimary && ` This member is ${settings.role || 'not a mirror member'}: the setting can only be enabled on the mirror primary.`}
         </span>
       </div>
+
+      {settings.keepMirrorConfigInSync ? (
+        <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 500 }}>Automatic sync</div>
+          {auto && !auto.activeHere && (
+            <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+              This member is {auto.role || 'not a mirror member'}: automatic sync only runs on the mirror primary (it takes over here after a failover).
+            </span>
+          )}
+          {auto && (
+            <>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+                <span>
+                  Task: {auto.taskExists ? (auto.taskSuspended ? 'suspended' : 'scheduled') : 'not created'}
+                  {auto.running && <b> · running now</b>}
+                </span>
+                <span>Last run: {auto.lastRun.startUTC ? `${auto.lastRun.startUTC} UTC (${auto.lastRun.trigger})` : 'never'}</span>
+                <span>Next run: {auto.nextRunUTC ? `${auto.nextRunUTC} UTC` : '-'}</span>
+                {auto.lastRun.startUTC && (
+                  <span style={{ color: auto.lastRun.ok ? 'var(--accent-text)' : 'var(--danger)' }}>
+                    {auto.lastRun.applied} applied, {auto.lastRun.failed} failed
+                  </span>
+                )}
+                <span style={{ flex: 1 }} />
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  Every
+                  <input
+                    aria-label="Interval in seconds"
+                    type="number"
+                    min={auto.minIntervalSeconds}
+                    value={intervalInput}
+                    onChange={(e) => setIntervalInput(e.target.value)}
+                    style={{ ...select, width: 80 }}
+                  />
+                  s
+                </label>
+                <button className="btn" onClick={saveInterval} disabled={Number(intervalInput) === auto.intervalSeconds}>
+                  Save interval
+                </button>
+                <button className="btn btn-primary" onClick={syncNow} disabled={!auto.activeHere || syncingNow || auto.running}>
+                  Sync now
+                </button>
+              </div>
+              {(auto.lastRun.errors ?? []).map((er, i) => (
+                <Err key={i}>{er}</Err>
+              ))}
+              {(auto.lastRun.nodes ?? []).length > 0 && (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--text-dim)' }}>
+                      <th style={{ padding: '4px 8px' }}>Member</th>
+                      <th style={{ padding: '4px 8px' }}>Last result</th>
+                      <th style={{ padding: '4px 8px' }}>Extra on member (not deleted)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(auto.lastRun.nodes ?? []).map((n) => (
+                      <tr key={n.id} style={{ borderTop: '1px solid var(--border)', verticalAlign: 'top' }}>
+                        <td style={{ padding: '5px 8px' }}>
+                          {n.memberName || n.hostname} {n.role && `(${n.role})`}
+                        </td>
+                        <td style={{ padding: '5px 8px', color: n.ok && n.failed === 0 ? 'var(--accent-text)' : 'var(--danger)' }}>
+                          {n.ok ? `${n.applied} applied, ${n.failed} failed` : 'skipped'}
+                          {n.errors.map((er, i) => (
+                            <div key={i} style={{ color: 'var(--danger)' }}>
+                              {er}
+                            </div>
+                          ))}
+                        </td>
+                        <td className="mono" style={{ padding: '5px 8px', wordBreak: 'break-all' }}>
+                          {(n.extraItems ?? []).length === 0
+                            ? '-'
+                            : (n.extraItems ?? []).slice(0, 30).map((x) => `${CATEGORY[x.category] ?? x.category}: ${x.key.replace('|', ' › ')}`).join('; ') + ((n.extraItems ?? []).length > 30 ? ` … (+${(n.extraItems ?? []).length - 30})` : '')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </div>
+      ) : null}
 
       {isPrimary && (
         <div className="card" style={{ padding: 18, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -381,9 +546,14 @@ export function MirrorSyncPage() {
                                     {st === 'missing' ? 'missing: will be created' : 'different: will be overwritten'}
                                   </label>
                                 )}
+                                {it.actions?.[n.id] && (
+                                  <div style={{ fontSize: 11.5, color: 'var(--danger)' }} title={it.actions[n.id]}>
+                                    Action: {it.actions[n.id]}
+                                  </div>
+                                )}
                                 {it.warnings[n.id] && (
                                   <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }} title={it.warnings[n.id]}>
-                                    Warning: certificate/key files differ or are missing (not copied)
+                                    Certificate/key/CA files differ or are missing: they are copied with the configuration
                                   </div>
                                 )}
                               </td>
@@ -426,7 +596,7 @@ export function MirrorSyncPage() {
                   <td style={{ padding: '5px 8px' }}>{r.hostname}</td>
                   <td style={{ padding: '5px 8px' }}>{CATEGORY[r.category] ?? r.category}</td>
                   <td className="mono" style={{ padding: '5px 8px' }}>{r.key}</td>
-                  <td style={{ padding: '5px 8px', color: 'var(--text-dim)' }}>{r.error ?? r.warning ?? ''}</td>
+                  <td style={{ padding: '5px 8px', color: 'var(--text-dim)' }}>{r.error ?? ([r.info, r.warning].filter(Boolean).join(' · ') || '')}</td>
                 </tr>
               ))}
             </tbody>

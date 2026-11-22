@@ -136,7 +136,7 @@ ClassMethod Call(node As IMPHC.Data.Node, method As %String, path As %String, bo
 
 /// Test connection: GET /health with the node's credentials, then /sync/settings for its mirror role
 /// (a node whose IMPHC predates M4 still counts as installed, role stays Unknown).
-ClassMethod Test(id As %String, Output sc As %Status) As %DynamicObject
+ClassMethod Test(id As %String, Output sc As %Status, quiet As %Boolean = 0) As %DynamicObject
 {
     set node = ##class(IMPHC.Data.Node).%OpenId(id)
     if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
@@ -157,7 +157,7 @@ ClassMethod Test(id As %String, Output sc As %Status) As %DynamicObject
         set node.LastSyncStatus = "Connection failed"
     }
     do node.%Save()
-    do ##class(IMPHC.Data.AuditLog).Record($USERNAME, "nodes", "test connection " _ node.Hostname _ ": " _ $SELECT(node.IMPHCInstalled: "ok, role " _ node.MirrorRole, 1: "failed " _ $SYSTEM.Status.GetOneErrorText($GET(hsc), 1)), node.Hostname)
+    do:'quiet ##class(IMPHC.Data.AuditLog).Record($USERNAME, "nodes", "test connection " _ node.Hostname _ ": " _ $SELECT(node.IMPHCInstalled: "ok, role " _ node.MirrorRole, 1: "failed " _ $SYSTEM.Status.GetOneErrorText($GET(hsc), 1)), node.Hostname)
     set result = ..Project(node)
     do result.%Set("ok", node.IMPHCInstalled = 1, "boolean")
     if 'node.IMPHCInstalled do result.%Set("error", $SYSTEM.Status.GetErrorText($GET(hsc)))
