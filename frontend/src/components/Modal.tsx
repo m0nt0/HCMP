@@ -1,6 +1,41 @@
-import type { ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useNarrow } from '../lib/useNarrow'
 
+const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'
+
+/// Accessible dialog: Escape closes, Tab is trapped inside, focus returns to the opener, aria-modal + labelledby,
+/// full-screen under 900px. Initial focus goes to the first field/button in the body (not the close button).
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const titleId = useId()
+  const narrow = useNarrow()
+  const box = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    ;(body.current?.querySelector<HTMLElement>(FOCUSABLE) ?? box.current)?.focus()
+    return () => opener?.focus?.()
+  }, [])
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      onClose()
+    } else if (e.key === 'Tab') {
+      const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
+      if (items.length === 0) return e.preventDefault()
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+  }
+
   return (
     <div
       style={{
@@ -8,24 +43,33 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         inset: 0,
         background: 'rgba(20,20,19,0.45)',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: narrow ? 'stretch' : 'center',
         justifyContent: 'center',
         zIndex: 100,
       }}
-      onClick={onClose}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
         className="card"
-        style={{ width: 'min(440px, calc(100vw - 32px))', maxHeight: '85vh', overflow: 'auto', padding: 24, boxShadow: '0 12px 32px rgba(20,20,19,0.18)' }}
-        onClick={(e) => e.stopPropagation()}
+        style={
+          narrow
+            ? { width: '100%', height: '100%', overflow: 'auto', padding: 16, borderRadius: 0, border: 0 }
+            : { width: 'min(440px, calc(100vw - 32px))', maxHeight: '85vh', overflow: 'auto', padding: 24, boxShadow: '0 12px 32px rgba(20,20,19,0.18)' }
+        }
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h2 style={{ fontSize: 17 }}>{title}</h2>
-          <button onClick={onClose} className="iconbtn" aria-label="Close" style={{ border: 'none' }}>
+          <h2 id={titleId} style={{ fontSize: 17 }}>{title}</h2>
+          <button type="button" onClick={onClose} className="iconbtn" aria-label="Close" style={{ border: 'none' }}>
             ×
           </button>
         </div>
-        {children}
+        <div ref={body}>{children}</div>
       </div>
     </div>
   )

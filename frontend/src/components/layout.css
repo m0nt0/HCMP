@@ -282,6 +282,11 @@ a.pill:hover {
   gap: 20px;
 }
 
+/* the column scrolls; its children must keep their height instead of shrinking (overflow:hidden cards collapsed) */
+.content > * {
+  flex-shrink: 0;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

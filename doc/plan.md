@@ -1126,3 +1126,27 @@ System Security Settings now use typed controls instead of text boxes.
   browser Back button is not guarded.
 - Security.System: only the fields in the map are shown (the record also holds SMTP/KMIP passwords and JWKS).
 - Not done: no "restart" markers beyond what IRIS descriptions say; enum labels for `Undefined`/`OpenMode` (IRIS gives no DISPLAYLIST).
+
+## UI redesign wave B2 (mirror area, dialogs, instance chip)
+
+- **Modal** (`components/Modal.tsx`): Escape closes, Tab/Shift+Tab trapped, focus returns to the opener, `role=dialog`
+  `aria-modal` `aria-labelledby`, full-screen under 900 px. Every dialog in the app gets this.
+- **ConfirmDialog** (`components/ConfirmDialog.tsx`): consequence text + Cancel/confirm; `typeToConfirm` keeps the button
+  disabled until the exact name is typed. Used by the mirror actions and Sharding "Detach this node".
+- **Mirror Monitor**: header with the mirror name, health pill ("Healthy - N of N members connected", warning/danger
+  otherwise), SSL pill ("Traffic not encrypted" as a warning), "You are on NODE1 (primary)", Refresh with "updated N s ago".
+  One card per member (journal/database latency as pills: caught up/active = success, behind = warning, N/A = neutral).
+  Member actions live in a `RowMenu`. Pending SSL members: warning banner with Authorize. Mirrored databases has an
+  empty state explaining the initial copy. The old Members table was dropped (the cards carry the same data); async and
+  tracked-mirror tables, missing/needs-activation tables and the initial-copy job card stay.
+- **Danger zone**: Demote / Promote, Remove mirror configuration (type the mirror name). Remove member (type the member
+  name) is in the member card menu; Remove database from mirror is in the row menu. API calls and `confirm:true`
+  payloads unchanged.
+- **Other pages**: Status, Nodes (state pills, relative "last seen"), Config Sync (activity log nowrap with relative
+  time + exact tooltip; preview uses new/different/extra/identical pills), Setup (numbered steps), Install, Sharding
+  use `PageHeader`/`StatusPill`/button classes.
+- **Instance chip**: shows the mirror member name (from `/sync/settings` memberName, fetched by `useMirrorStatus`)
+  and role, else the instance name.
+- Offline: no external URL added; the built `dist/` was grepped for `http(s)://` (only library error-message strings and
+  placeholders). Not done: member host (not in the monitor data); the shell's `.content` lets `overflow:hidden` cards
+  shrink, worked around with `flexShrink: 0` in these pages (a shared `.content > * { flex-shrink: 0 }` would be cleaner).

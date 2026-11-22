@@ -184,7 +184,9 @@ export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTM
               aria-hidden="true"
               style={{ background: mirror.status === 'ready' && mirror.data.isMember ? roleDot(mirror.data.role) : 'var(--text-faint)' }}
             />
-            <span className="mono" style={{ fontSize: 13 }}>{health.instanceName}</span>
+            <span className="mono" style={{ fontSize: 13 }}>
+              {mirror.status === 'ready' && mirror.data.isMember && mirror.data.memberName ? mirror.data.memberName : health.instanceName}
+            </span>
             {mirror.status === 'ready' && mirror.data.isMember && <span>· {mirror.data.role}</span>}
           </span>
         )}
