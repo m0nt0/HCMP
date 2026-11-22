@@ -1,8 +1,10 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
+import { PageHeader, RelTime, StatusPill, type Tone } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { Confirm, ErrorBox, Field, H2, Loading, type Ask } from './pageBits'
+import { errText } from './pageUtil'
 
 interface BackgroundTask {
   id: string
@@ -24,6 +26,8 @@ interface DatabaseOption {
   directory: string
 }
 
+const stateTone = (s: string): Tone => (/run/i.test(s) ? 'success' : /error|fail|abort/i.test(s) ? 'danger' : 'neutral')
+
 /// System Operations → Background Tasks. Compact/Defragment run as real async background jobs
 /// through the same launcher the stock portal's wizards use (IMPHC.Portal.BackgroundTasks, which
 /// calls %CSP.UI.System.BackgroundTask:RunTask directly — confirmed live, doc/plan.md M9);
@@ -37,7 +41,8 @@ export function BackgroundTasksPage() {
   const [targetPercent, setTargetPercent] = useState('90')
   const [targetSize, setTargetSize] = useState('0')
   const [busy, setBusy] = useState<string | null>(null)
-  const [result, setResult] = useState<string | null>(null)
+  const [result, setResult] = useState<{ text: string; bad: boolean } | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = () => {
     apiFetch<BackgroundTask[]>('/background-tasks')
@@ -46,10 +51,12 @@ export function BackgroundTasksPage() {
   }
   useEffect(load, [])
   useEffect(() => {
-    apiFetch<DatabaseOption[]>('/databases').then((dbs) => {
-      setDatabases(dbs)
-      if (dbs[0]) setDirectory(dbs[0].directory)
-    })
+    apiFetch<DatabaseOption[]>('/databases')
+      .then((dbs) => {
+        setDatabases(dbs)
+        if (dbs[0]) setDirectory(dbs[0].directory)
+      })
+      .catch((e) => setError(errText(e)))
   }, [])
 
   const run = async (action: 'compact' | 'defragment' | 'truncate') => {
@@ -67,90 +74,88 @@ export function BackgroundTasksPage() {
         method: 'POST',
         body: JSON.stringify(body),
       })
-      setResult(JSON.stringify(res))
+      setResult({ text: JSON.stringify(res), bad: false })
       load()
     } catch (err) {
-      setResult(err instanceof Error ? err.message : String(err))
+      setResult({ text: errText(err), bad: true })
     } finally {
       setBusy(null)
     }
   }
 
+  const dbName = databases.find((d) => d.directory === directory)?.name ?? directory
+  const truncate = () =>
+    setAsk({
+      title: `Truncate ${dbName}?`,
+      body: <>Free space at the end of <span className="mono">{dbName}</span> is returned to the file system, shrinking it toward {targetSize} MB. This runs now and the database is busy while it does.</>,
+      label: 'Truncate',
+      run: () => run('truncate'),
+    })
+
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Operations / Background Tasks</div>
-      <h1 style={{ fontSize: 24, marginBottom: 6 }}>Background Tasks</h1>
-      <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>
-        Database maintenance wizards (Compact/Defragment run in the background; Truncate runs immediately) plus a live
-        view of running and recently-finished background jobs of any kind.
-      </p>
+      <PageHeader
+        breadcrumb="System Operations / Background Tasks"
+        title="Background Tasks"
+        description="Database maintenance (compact, defragment, truncate) and a live view of background jobs."
+        actions={
+          <button className="btn" onClick={load}>
+            Refresh
+          </button>
+        }
+      />
 
-      <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>Database</label>
-            <select value={directory} onChange={(e) => setDirectory(e.target.value)} style={inputStyle}>
+      <form className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }} onSubmit={(e) => e.preventDefault()}>
+        <H2>Maintain a database</H2>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <Field label="Database" id="bt-db" grow>
+            <select id="bt-db" className="input" value={directory} onChange={(e) => setDirectory(e.target.value)}>
               {databases.map((db) => (
                 <option key={db.directory} value={db.directory}>
                   {db.name}
                 </option>
               ))}
             </select>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>Compact target % free</label>
-            <input value={targetPercent} onChange={(e) => setTargetPercent(e.target.value)} style={{ ...inputStyle, width: 80 }} />
-          </div>
+          </Field>
+          <Field label="Compact: target % free" id="bt-pct">
+            <input id="bt-pct" className="input mono" inputMode="numeric" style={{ width: 120 }} value={targetPercent} onChange={(e) => setTargetPercent(e.target.value)} />
+          </Field>
+          <Field label="Truncate: target size (MB)" id="bt-size">
+            <input id="bt-size" className="input mono" inputMode="numeric" style={{ width: 140 }} value={targetSize} onChange={(e) => setTargetSize(e.target.value)} />
+          </Field>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" disabled={busy !== null} onClick={() => run('compact')} {...lockOperate}>
             {busy === 'compact' ? 'Starting…' : 'Compact'}
           </button>
           <button className="btn" disabled={busy !== null} onClick={() => run('defragment')} {...lockOperate}>
             {busy === 'defragment' ? 'Starting…' : 'Defragment'}
           </button>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>Truncate target size (MB)</label>
-            <input value={targetSize} onChange={(e) => setTargetSize(e.target.value)} style={{ ...inputStyle, width: 100 }} />
-          </div>
-          <button className="btn" disabled={busy !== null} onClick={() => run('truncate')} {...lockOperate}>
-            {busy === 'truncate' ? 'Running…' : 'Truncate'}
+          <button className="btn btn-danger" disabled={busy !== null} onClick={truncate} {...lockOperate}>
+            {busy === 'truncate' ? 'Running…' : 'Truncate…'}
           </button>
         </div>
-        {result && (
-          <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-dim)', fontFamily: 'var(--mono)' }}>{result}</div>
-        )}
-      </div>
+        {result && (result.bad ? <ErrorBox text={result.text} /> : <div className="mono dim" role="status" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{result.text}</div>)}
+      </form>
 
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>{error}</span>
-        </div>
-      )}
+      <ErrorBox text={error} />
+      {!rows && !error && <Loading />}
       {rows && (
         <DataTable
           columns={[
             { key: 'displayType', label: 'Task' },
-            { key: 'namespace', label: 'Namespace' },
+            { key: 'namespace', label: 'Namespace', mono: true },
             { key: 'pid', label: 'PID', mono: true },
-            { key: 'runningState', label: 'State' },
-            { key: 'progressCurrent', label: 'Progress' },
+            { key: 'runningState', label: 'State', render: (r) => <StatusPill tone={stateTone(r.runningState)}>{r.runningState || '—'}</StatusPill> },
+            { key: 'progressCurrent', label: 'Progress', mono: true },
             { key: 'progressUnits', label: 'Units' },
-            { key: 'startTime', label: 'Started' },
+            { key: 'startTime', label: 'Started', render: (r) => <RelTime value={r.startTime} /> },
           ]}
           rows={rows}
           rowKey={(r) => r.id}
         />
       )}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
     </>
   )
-}
-
-const inputStyle: CSSProperties = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '7px 9px',
-  color: 'var(--text)',
 }

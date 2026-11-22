@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
+import { PageHeader, RowMenu } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
 
 interface CSPSession {
   id: string
@@ -22,63 +23,64 @@ export function CSPSessionsPage() {
   const lockOperate = useLock('IMPHC_Operate')
   const [rows, setRows] = useState<CSPSession[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = () => {
     apiFetch<CSPSession[]>('/csp-sessions')
-      .then(setRows)
+      .then((r) => {
+        setRows(r)
+        setError(null)
+      })
       .catch((err: Error) => setError(err.message))
   }
   useEffect(load, [])
 
-  const end = async (row: CSPSession) => {
-    if (!confirm(`End session for "${row.username || 'unauthenticated'}"?`)) return
-    try {
-      await apiFetch(`/csp-sessions/${encodeURIComponent(row.id)}`, { method: 'DELETE' })
-      load()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const end = (row: CSPSession) =>
+    setAsk({
+      title: 'End this session?',
+      body: <>The session of {row.username || 'an unauthenticated user'} in <span className="mono">{row.application || 'unknown application'}</span> is closed and that user has to sign in again.</>,
+      label: 'End session',
+      run: async () => {
+        await apiFetch(`/csp-sessions/${encodeURIComponent(row.id)}`, { method: 'DELETE' })
+        load()
+      },
+    })
 
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Operations / Web Sessions</div>
-      <h1 style={{ fontSize: 24, marginBottom: 16 }}>Web Sessions</h1>
-
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>{error}</span>
-        </div>
-      )}
-      {!rows && !error && (
-        <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-          Loading…
-        </div>
-      )}
+      <PageHeader
+        breadcrumb="System Operations / Web Sessions"
+        title="Web Sessions"
+        description={rows ? `${rows.length} open web sessions. End a session from its row menu.` : 'Open CSP / web application sessions.'}
+        actions={
+          <button className="btn" onClick={load}>
+            Refresh
+          </button>
+        }
+      />
+      <ErrorBox text={error} />
+      {!rows && !error && <Loading />}
       {rows && (
         <DataTable
           columns={[
             { key: 'id', label: 'Session ID', mono: true },
             { key: 'username', label: 'Username' },
-            { key: 'application', label: 'Application' },
-            { key: 'timeout', label: 'Timeout' },
-            { key: 'sesProcessId', label: 'Process' },
+            { key: 'application', label: 'Application', mono: true },
+            { key: 'timeout', label: 'Timeout', mono: true },
+            { key: 'sesProcessId', label: 'Process', mono: true },
           ]}
           rows={rows}
           rowKey={(r) => r.id}
           renderActions={(row) => (
-            <button
-              className="btn"
-              style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }}
-              disabled={row.allowEndSession === '0'}
-              onClick={() => end(row)} {...lockOperate}
-            >
-              End Session
-            </button>
+            <RowMenu label={`Actions for session ${row.id}`}>
+              <button role="menuitem" className="menu-danger" disabled={row.allowEndSession === '0'} onClick={() => end(row)} {...lockOperate}>
+                End session…
+              </button>
+            </RowMenu>
           )}
         />
       )}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
     </>
   )
 }

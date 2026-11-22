@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { PageHeader, RowMenu, StatusPill, type Tone } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
+import { errText } from './pageUtil'
 
 interface Process {
   job: string
@@ -27,6 +29,9 @@ interface ProcessDetail extends Process {
   canBeTerminated: string
 }
 
+/// RUN/RUNW = executing; HANG/EVTW/etc. = waiting (neutral); anything with an error-ish state stays neutral.
+const stateTone = (s: string): Tone => (/^RUN/.test(s) ? 'success' : /SUSP|ERR/.test(s) ? 'warning' : 'neutral')
+
 /// System Operations → Processes. List is live runtime state (read-only); Get/Terminate add the
 /// detail drill-down and kill action the stock portal has (doc/plan.md M9).
 export function ProcessesPage() {
@@ -34,10 +39,14 @@ export function ProcessesPage() {
   const [rows, setRows] = useState<Process[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<ProcessDetail | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = () => {
     apiFetch<Process[]>('/processes')
-      .then(setRows)
+      .then((r) => {
+        setRows(r)
+        setError(null)
+      })
       .catch((err: Error) => setError(err.message))
   }
   useEffect(load, [])
@@ -46,96 +55,115 @@ export function ProcessesPage() {
     try {
       setDetail(await apiFetch<ProcessDetail>(`/processes/${encodeURIComponent(row.job)}`))
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     }
   }
 
-  const terminate = async (row: Process) => {
-    if (!confirm(`Terminate job #${row.job} (PID ${row.pid})? This cannot be undone.`)) return
-    try {
-      await apiFetch(`/processes/${encodeURIComponent(row.job)}/terminate`, { method: 'POST' })
-      setDetail(null)
-      load()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
-    }
+  const terminate = (row: Process) => {
+    setDetail(null)
+    setAsk({
+      title: `Terminate job #${row.job}?`,
+      body: (
+        <>
+          Process <span className="mono">{row.pid}</span> ({row.username || 'no user'}, <span className="mono">{row.routine || 'no routine'}</span>) will be stopped
+          immediately and any work it is doing is lost. This cannot be undone.
+        </>
+      ),
+      label: 'Terminate process',
+      run: async () => {
+        await apiFetch(`/processes/${encodeURIComponent(row.job)}/terminate`, { method: 'POST' })
+        load()
+      },
+    })
   }
 
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Operations / Processes</div>
-      <h1 style={{ fontSize: 24, marginBottom: 16 }}>Processes</h1>
+      <PageHeader
+        breadcrumb="System Operations / Processes"
+        title="Processes"
+        description={rows ? `${rows.length} processes running on this instance. Select a job number for details.` : 'Live view of the jobs running on this instance.'}
+        actions={
+          <button className="btn" onClick={load}>
+            Refresh
+          </button>
+        }
+      />
 
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>Could not reach the IMPHC API: {error}</span>
-        </div>
-      )}
-      {!rows && !error && (
-        <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-          Loading…
-        </div>
-      )}
+      <ErrorBox text={error && `Could not reach the IMPHC API: ${error}`} />
+      {!rows && !error && <Loading />}
       {rows && (
         <DataTable
           columns={[
-            { key: 'job', label: 'Job#', mono: true },
+            {
+              key: 'job',
+              label: 'Job#',
+              mono: true,
+              render: (r) => (
+                <button className="btn btn-ghost mono" style={{ padding: '0 8px', minHeight: 32, height: 32 }} onClick={() => openDetail(r)} aria-label={`Details for job ${r.job}`}>
+                  {r.job}
+                </button>
+              ),
+              text: (r) => r.job,
+            },
             { key: 'pid', label: 'Pid', mono: true },
             { key: 'username', label: 'Username' },
             { key: 'namespace', label: 'Namespace', mono: true },
             { key: 'routine', label: 'Routine', mono: true },
-            { key: 'state', label: 'State' },
+            { key: 'state', label: 'State', render: (r) => <StatusPill tone={stateTone(r.state)}>{r.state}</StatusPill> },
             { key: 'elapsedTime', label: 'Elapsed', mono: true },
           ]}
           rows={rows}
           rowKey={(r) => r.job}
           renderActions={(row) => (
-            <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => openDetail(row)}>
-              Details
-            </button>
+            <RowMenu label={`Actions for job ${row.job}`}>
+              <button role="menuitem" onClick={() => openDetail(row)}>
+                Details
+              </button>
+              <button role="menuitem" className="menu-danger" onClick={() => terminate(row)} {...lockOperate}>
+                Terminate…
+              </button>
+            </RowMenu>
           )}
         />
       )}
 
       {detail && (
         <Modal title={`Process #${detail.job} (PID ${detail.pid})`} onClose={() => setDetail(null)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-            <Row label="Username" value={detail.username} />
-            <Row label="OS Username" value={detail.osUsername} />
-            <Row label="Namespace" value={detail.namespace} />
-            <Row label="Routine" value={detail.routine} />
-            <Row label="State" value={detail.state} />
-            <Row label="Client Name" value={detail.clientName} />
-            <Row label="Client IP" value={detail.clientIP} />
-            <Row label="EXE Name" value={detail.exeName} />
-            <Row label="Parent PID" value={detail.parentPid} />
-            <Row label="CPU Time" value={detail.cpuTime} />
-            <Row label="Elapsed" value={detail.elapsedTime} />
-            <Row label="Commands" value={detail.commands} />
-            <Row label="Globals" value={detail.globals} />
-          </div>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 16px', fontSize: 14, margin: 0 }}>
+            {(
+              [
+                ['Username', detail.username],
+                ['OS Username', detail.osUsername],
+                ['Namespace', detail.namespace],
+                ['Routine', detail.routine],
+                ['State', detail.state],
+                ['Client Name', detail.clientName],
+                ['Client IP', detail.clientIP],
+                ['EXE Name', detail.exeName],
+                ['Parent PID', detail.parentPid],
+                ['CPU Time', detail.cpuTime],
+                ['Elapsed', detail.elapsedTime],
+                ['Commands', detail.commands],
+                ['Globals', detail.globals],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} style={{ display: 'contents' }}>
+                <dt className="dim">{label}</dt>
+                <dd className="mono" style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {value || '—'}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-            <button
-              className="btn"
-              style={{ color: 'var(--danger)' }}
-              disabled={detail.canBeTerminated === '0'}
-              onClick={() => terminate(detail)} {...lockOperate}
-            >
-              Terminate
+            <button className="btn btn-danger" disabled={detail.canBeTerminated === '0'} onClick={() => terminate(detail)} {...lockOperate}>
+              Terminate…
             </button>
           </div>
         </Modal>
       )}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
     </>
-  )
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-      <span style={{ color: 'var(--text-dim)' }}>{label}</span>
-      <span className="mono">{value || '—'}</span>
-    </div>
   )
 }

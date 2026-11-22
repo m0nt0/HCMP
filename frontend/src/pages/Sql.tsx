@@ -1,5 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { InfoIcon } from '../components/icons'
+import { DataTable } from '../components/DataTable'
+import { PageHeader } from '../components/ui'
+import { ErrorBox, Field } from './pageBits'
+import { MONO } from './pageUtil'
 import { PlanView } from '../components/PlanView'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
@@ -80,98 +83,74 @@ export function SqlPage() {
     }
   }
 
+  const resultRows = result?.rows.map((r, i) => Object.fromEntries([['_i', String(i)], ...r.map((c, j) => [`c${j}`, c === null || c === undefined ? '' : String(c)])])) ?? []
+
   return (
     <>
-      <div>
-        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Explorer / SQL</div>
-        <h1 style={{ fontSize: 24 }}>SQL</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>
-          Runs any SQL statement in the given namespace as the logged-in user. Results capped at 200 rows.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb="System Explorer / SQL"
+        title="SQL"
+        description="Run an SQL statement in a namespace as the logged-in user. Results are capped at 200 rows."
+      />
 
-      <form onSubmit={run} className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: 200 }}>
-            <label htmlFor="ns" style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-dim)' }}>
-              Namespace
-            </label>
-            <select id="ns" value={namespace} onChange={(e) => setNamespace(e.target.value)} style={inputStyle} className="mono">
+      <form onSubmit={run} className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <Field label="Namespace" id="ns">
+            <select id="ns" value={namespace} onChange={(e) => setNamespace(e.target.value)} className="input mono" style={{ minWidth: 180 }}>
               {namespaces.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
           <button type="submit" className="btn btn-primary" disabled={busy !== null} {...lockOperate}>
             {busy === 'run' ? 'Running…' : 'Run'}
           </button>
           <button type="button" className="btn" disabled={busy !== null} onClick={showPlan} {...lockOperate}>
-            {busy === 'plan' ? 'Explaining…' : 'Show Plan'}
+            {busy === 'plan' ? 'Explaining…' : 'Show plan'}
           </button>
         </div>
-        <textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          rows={5}
-          className="mono"
-          style={{ ...inputStyle, resize: 'vertical' }}
-        />
+        <Field label="Statement" id="sql-query">
+          <textarea
+            id="sql-query"
+            value={query}
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run(e)
+            }}
+            rows={6}
+            className="input mono"
+            style={{ ...MONO, height: 'auto', padding: 12, resize: 'vertical', lineHeight: 1.5, fontSize: 14 }}
+          />
+          <span className="dim" style={{ fontSize: 13 }}>Ctrl/Cmd+Enter runs the statement.</span>
+        </Field>
       </form>
 
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span className="mono">{error}</span>
-        </div>
-      )}
+      <ErrorBox text={error} />
 
       {plan && (
         <div className="card" style={{ padding: 18 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 14 }}>Query Plan</div>
+          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 14 }}>Query plan</div>
           <PlanView plan={plan} />
         </div>
       )}
 
       {result && (
-        <div className="card" style={{ padding: 0, overflow: 'auto' }}>
-          <table>
-            <thead>
-              <tr>
-                {result.columns.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j} className="mono">
-                      {cell === null || cell === undefined || cell === '' ? '—' : String(cell)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ padding: '10px 14px', fontSize: 12, color: 'var(--text-faint)', borderTop: '0.5px solid var(--border)' }}>
+        <>
+          <div className="dim" role="status" style={{ fontSize: 14 }}>
             {result.rowCount} row{result.rowCount === 1 ? '' : 's'}
           </div>
-        </div>
+          {result.columns.length > 0 && (
+            <DataTable
+              columns={result.columns.map((c, j) => ({ key: `c${j}`, label: c, mono: true, primary: j === 0 }))}
+              rows={resultRows}
+              rowKey={(r) => r._i}
+            />
+          )}
+        </>
       )}
     </>
   )
-}
-
-const inputStyle = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '8px 10px',
-  color: 'var(--text)',
-  width: '100%',
 }

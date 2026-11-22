@@ -1,6 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
+import { PageHeader, RowMenu, StatusPill } from '../components/ui'
+import { Confirm, ErrorBox, Field, Loading, Tabs, type Ask } from './pageBits'
+import { errText, isYes } from './pageUtil'
 import { Modal } from '../components/Modal'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
@@ -34,16 +36,21 @@ export function AuditingPage() {
   const [tab, setTab] = useState<'events' | 'log'>('log')
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>Security / Auditing</div>
-      <h1 style={{ fontSize: 24, marginBottom: 6 }}>Auditing</h1>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <button className={tab === 'log' ? 'btn btn-primary' : 'btn'} onClick={() => setTab('log')}>
-          Audit Log
-        </button>
-        <button className={tab === 'events' ? 'btn btn-primary' : 'btn'} onClick={() => setTab('events')}>
-          Audited Events
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb="Security / Auditing"
+        title="Auditing"
+        description="Read the recorded audit events, and choose which events get audited."
+        actions={
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            items={[
+              ['log', 'Audit log'],
+              ['events', 'Audited events'],
+            ]}
+          />
+        }
+      />
       {tab === 'log' ? <LogViewer /> : <EventsEditor />}
     </>
   )
@@ -53,6 +60,7 @@ function EventsEditor() {
   const lockSecurity = useLock('IMPHC_Security')
   const [rows, setRows] = useState<EventRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = () => {
     apiFetch<EventRow[]>('/audit/events')
@@ -61,52 +69,55 @@ function EventsEditor() {
   }
   useEffect(load, [])
 
-  const toggle = async (row: EventRow) => {
+  const toggle = (row: EventRow) => {
     const params = new URLSearchParams({ source: row.source, type: row.type, name: row.name })
-    try {
+    const run = async () => {
       await apiFetch(`/audit/events/detail?${params}`, {
         method: 'PUT',
         body: JSON.stringify({ Enabled: row.enabled ? 0 : 1 }),
       })
       load()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
     }
+    if (row.enabled)
+      setAsk({
+        title: `Stop auditing ${row.source}/${row.type}/${row.name}?`,
+        body: 'This event will no longer be written to the audit log, so activity of this kind goes unrecorded until you enable it again.',
+        label: 'Disable auditing',
+        run,
+      })
+    else run().catch((err) => setError(errText(err)))
   }
 
-  if (error) {
-    return (
-      <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-        <InfoIcon />
-        <span>{error}</span>
-      </div>
-    )
-  }
-  if (!rows) {
-    return (
-      <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-        Loading…
-      </div>
-    )
-  }
+  if (error) return <ErrorBox text={error} />
+  if (!rows) return <Loading />
 
   return (
-    <DataTable
-      columns={[
-        { key: 'source', label: 'Source' },
-        { key: 'type', label: 'Type' },
-        { key: 'name', label: 'Event' },
-        { key: 'description', label: 'Description' },
-        { key: 'enabled', label: 'Audited' },
-      ]}
-      rows={rows}
-      rowKey={(r) => `${r.source}/${r.type}/${r.name}`}
-      renderActions={(row) => (
-        <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => toggle(row)} {...lockSecurity}>
-          {row.enabled ? 'Disable' : 'Enable'}
-        </button>
-      )}
-    />
+    <>
+      <DataTable
+        columns={[
+          { key: 'source', label: 'Source', mono: true },
+          { key: 'type', label: 'Type', mono: true },
+          { key: 'name', label: 'Event', mono: true },
+          { key: 'description', label: 'Description' },
+          {
+            key: 'enabled',
+            label: 'Audited',
+            text: (r) => (isYes(r.enabled) ? 'Audited' : 'Not audited'),
+            render: (r) => <StatusPill tone={isYes(r.enabled) ? 'success' : 'neutral'}>{isYes(r.enabled) ? 'Audited' : 'Not audited'}</StatusPill>,
+          },
+        ]}
+        rows={rows}
+        rowKey={(r) => `${r.source}/${r.type}/${r.name}`}
+        renderActions={(row) => (
+          <RowMenu label={`Actions for ${row.name}`}>
+            <button role="menuitem" className={row.enabled ? 'menu-danger' : undefined} onClick={() => toggle(row)} {...lockSecurity}>
+              {row.enabled ? 'Disable auditing…' : 'Enable auditing'}
+            </button>
+          </RowMenu>
+        )}
+      />
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
+    </>
   )
 }
 
@@ -129,82 +140,88 @@ function LogViewer() {
     try {
       setDetail(await apiFetch(`/audit/log/detail?${params}`))
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     }
   }
 
   return (
     <>
-      <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <FilterField label="Username" value={filters.username} onChange={(v) => setFilters((f) => ({ ...f, username: v }))} />
-        <FilterField label="Event Source" value={filters.source} onChange={(v) => setFilters((f) => ({ ...f, source: v }))} />
-        <FilterField label="Event Type" value={filters.type} onChange={(v) => setFilters((f) => ({ ...f, type: v }))} />
-        <FilterField label="Event" value={filters.event} onChange={(v) => setFilters((f) => ({ ...f, event: v }))} />
-        <FilterField label="Limit" value={filters.limit} onChange={(v) => setFilters((f) => ({ ...f, limit: v }))} />
-        <button className="btn btn-primary" onClick={load}>
+      <form
+        className="card"
+        style={{ padding: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          setError(null)
+          load()
+        }}
+      >
+        {(
+          [
+            ['username', 'Username'],
+            ['source', 'Event source'],
+            ['type', 'Event type'],
+            ['event', 'Event'],
+            ['limit', 'Limit'],
+          ] as const
+        ).map(([k, label]) => (
+          <Field key={k} label={label} id={`aud-${k}`}>
+            <input id={`aud-${k}`} className="input" style={{ width: k === 'limit' ? 100 : 160 }} value={filters[k]} onChange={(e) => setFilters((f) => ({ ...f, [k]: e.target.value }))} />
+          </Field>
+        ))}
+        <button type="submit" className="btn btn-primary">
           Search
         </button>
-      </div>
+      </form>
 
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>{error}</span>
-        </div>
-      )}
-      {!rows && !error && (
-        <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-          Loading…
-        </div>
-      )}
+      <ErrorBox text={error} />
+      {!rows && !error && <Loading />}
       {rows && (
         <DataTable
           columns={[
-            { key: 'utcTimeStamp', label: 'Timestamp (UTC)', mono: true },
-            { key: 'eventSource', label: 'Source' },
-            { key: 'eventType', label: 'Type' },
-            { key: 'event', label: 'Event' },
+            {
+              key: 'utcTimeStamp',
+              label: 'Timestamp (UTC)',
+              mono: true,
+              text: (r) => r.utcTimeStamp,
+              render: (r) => (
+                <button className="btn btn-ghost mono" style={{ padding: '0 8px', minHeight: 32, height: 32 }} onClick={() => openDetail(r)}>
+                  {r.utcTimeStamp}
+                </button>
+              ),
+            },
+            { key: 'eventSource', label: 'Source', mono: true },
+            { key: 'eventType', label: 'Type', mono: true },
+            { key: 'event', label: 'Event', mono: true },
             { key: 'username', label: 'User' },
-            { key: 'namespace', label: 'Namespace' },
-            { key: 'clientIPAddress', label: 'Client IP' },
+            { key: 'namespace', label: 'Namespace', mono: true },
+            { key: 'clientIPAddress', label: 'Client IP', mono: true },
           ]}
           rows={rows}
           rowKey={(r) => `${r.systemId}/${r.auditIndex}`}
           renderActions={(row) => (
-            <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => openDetail(row)}>
-              Details
-            </button>
+            <RowMenu label={`Actions for event ${row.auditIndex}`}>
+              <button role="menuitem" onClick={() => openDetail(row)}>
+                Details
+              </button>
+            </RowMenu>
           )}
         />
       )}
 
       {detail && (
-        <Modal title="Audit Event Detail" onClose={() => setDetail(null)}>
-          <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', fontFamily: 'var(--mono)', margin: 0 }}>
-            {JSON.stringify(detail, null, 2)}
-          </pre>
+        <Modal title="Audit event detail" onClose={() => setDetail(null)}>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 16px', fontSize: 14, margin: 0 }}>
+            {Object.entries(detail).map(([k, v]) => (
+              <div key={k} style={{ display: 'contents' }}>
+                <dt className="dim">{k}</dt>
+                <dd className="mono" style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+                  {v === null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </Modal>
       )}
     </>
   )
-}
-
-function FilterField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>{label}</label>
-      <input value={value} onChange={(e) => onChange(e.target.value)} style={inputStyle} />
-    </div>
-  )
-}
-
-const inputStyle: CSSProperties = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '7px 9px',
-  color: 'var(--text)',
-  width: 160,
 }

@@ -3,6 +3,8 @@ import { ListPage } from '../components/ListPage'
 import { ChipList, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
+import { YesNo } from './pageBits'
+import { isYes } from './pageUtil'
 import { applicationsCrud, editOnlyCrud, noCreateCrud, restCrud, serversCrud } from '../lib/crudApis'
 
 // --- Read-only areas (no sensible Create/Edit/Delete semantics — see the areas' Portal
@@ -23,14 +25,15 @@ export function LocksPage() {
     <ListPage<LockRow>
       breadcrumb="System Operations / Locks"
       title="Locks"
-      description="Locks currently held on this instance. Read-only — locks are transient runtime state."
+      description="Locks currently held on this instance (read-only, transient runtime state)."
       apiPath="/locks"
       rowKey={(r) => r.resource + r.owner}
       columns={[
         { key: 'resource', label: 'Resource', mono: true },
         { key: 'owner', label: 'Owner (PID)', mono: true },
-        { key: 'mode', label: 'Mode' },
-        { key: 'counts', label: 'Count' },
+        { key: 'mode', label: 'Mode', mono: true },
+        { key: 'counts', label: 'Count', mono: true },
+        { key: 'namespace', label: 'Namespace', mono: true },
       ]}
     />
   )
@@ -44,6 +47,12 @@ export function LocksPage() {
 const SYSTEM_USERS = new Set(['CSPSystem', 'SuperUser', 'Admin', 'UnknownUser', 'IAM', 'HS_Services', 'irisowner'])
 const isSystemUser = (u: { name: string }) => /^[_%]/.test(u.name) || SYSTEM_USERS.has(u.name)
 const isSystemPrefixed = (r: { name: string }) => r.name.startsWith('%')
+const yesNo = <T extends object>(key: keyof T & string, label: string) => ({
+  key: key as keyof T,
+  label,
+  text: (r: T) => (isYes(r[key as keyof T]) ? 'Yes' : 'No'),
+  render: (r: T) => <YesNo value={r[key as keyof T]} />,
+})
 
 interface User {
   name: string
@@ -118,13 +127,14 @@ export function RolesPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / Roles"
       title="Roles"
+      description="Named bundles of privileges that are granted to users and other roles. Built-in % roles are protected."
       api={restCrud<Role>('/roles')}
       rowKey={(r) => r.name}
       isProtected={isSystemPrefixed}
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'description', label: 'Description' },
-        { key: 'grantedRoles', label: 'Granted Roles', mono: true },
+        { key: 'grantedRoles', label: 'Granted Roles', render: (r) => <ChipList items={r.grantedRoles} empty="None" /> },
       ]}
       fields={[
         { key: 'Name', label: 'Name', onlyOnCreate: true },
@@ -149,13 +159,14 @@ export function ResourcesPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / Resources"
       title="Resources"
+      description="Securable assets (databases, services, applications) that roles grant access to. Built-in % resources are protected."
       api={restCrud<Resource>('/resources')}
       rowKey={(r) => r.name}
       isProtected={isSystemPrefixed}
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'description', label: 'Description' },
-        { key: 'publicPermission', label: 'Public Permission' },
+        { key: 'publicPermission', label: 'Public Permission', render: (r) => <ChipList items={r.publicPermission} empty="None" /> },
         { key: 'type', label: 'Type' },
       ]}
       fields={[
@@ -167,6 +178,9 @@ export function ResourcesPage() {
     />
   )
 }
+
+const BUILTIN_APP = /^\/(csp\/(sys|broker|documatic|docbook|bin)\b|api\/(atelier|mgmnt|deepsee|iknow|monitor|docdb|iam|sql)\b|isc\/|oauth2\b|csp\/healthshare\b)/i
+const isBuiltInApp = (r: { name: string }) => BUILTIN_APP.test(r.name)
 
 interface Application {
   name: string
@@ -182,6 +196,8 @@ export function ApplicationsPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / Applications"
       title="Applications"
+      description="Web applications and REST endpoints served by this instance. IRIS built-in applications are protected."
+      isProtected={isBuiltInApp}
       // Field set covers the general-purpose CSP/REST settings from the real ~45-field form
       // (doc/portal-functions.md); deliberately deferred: WSGI/ASGI (Python gateway) and
       // JWT/DeepSee-specific fields, which are their own narrower feature, not general parity.
@@ -190,7 +206,7 @@ export function ApplicationsPage() {
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'namespace', label: 'Namespace', mono: true },
-        { key: 'enabled', label: 'Enabled' },
+        yesNo<Application>('enabled', 'Enabled'),
         { key: 'type', label: 'Type' },
         { key: 'dispatchClass', label: 'Dispatch Class', mono: true },
       ]}
@@ -232,12 +248,13 @@ export function SSLConfigsPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / SSL/TLS Configs"
       title="SSL/TLS Configurations"
+      description="Named TLS settings (certificates, keys, protocols) referenced by servers and connections."
       api={restCrud<SSLConfig>('/ssl-configs')}
       rowKey={(r) => r.name}
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'description', label: 'Description' },
-        { key: 'enabled', label: 'Enabled' },
+        yesNo<SSLConfig>('enabled', 'Enabled'),
         { key: 'type', label: 'Type' },
       ]}
       fields={[
@@ -278,7 +295,7 @@ export function DatabasesPage() {
       needs="IMPHC_Config"
       breadcrumb="Configuration / Databases"
       title="Databases"
-      description="Local databases: Create registers the CPF entry and physically creates the directory + database file. Remote (ECP) databases: set Server to an existing ECP App/Data Server instead of a directory."
+      description="Local and remote (ECP) databases. Create registers the entry and the database file; mount or dismount from the row menu."
       api={{
         ...restCrud<Database>('/databases'),
         remove: (key, deleteFile) =>
@@ -296,10 +313,15 @@ export function DatabasesPage() {
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'directory', label: 'Directory', mono: true },
-        { key: 'server', label: 'ECP Server' },
-        { key: 'mounted', label: 'Mounted' },
-        { key: 'mountRequired', label: 'Mount Required' },
-        { key: 'mountAtStartup', label: 'Mount At Startup' },
+        { key: 'server', label: 'ECP Server', mono: true },
+        {
+          key: 'mounted',
+          label: 'Mounted',
+          text: (r) => (isYes(r.mounted) ? 'Mounted' : 'Dismounted'),
+          render: (r) => <StatusPill tone={isYes(r.mounted) ? 'success' : 'warning'}>{isYes(r.mounted) ? 'Mounted' : 'Dismounted'}</StatusPill>,
+        },
+        yesNo<Database>('mountRequired', 'Mount required'),
+        yesNo<Database>('mountAtStartup', 'Mount at startup'),
       ]}
       extraRowActions={(row, reload) => {
         if (row.server) return null
@@ -314,7 +336,7 @@ export function DatabasesPage() {
             alert(err instanceof Error ? err.message : String(err))
           }
         }
-        return String(row.mounted) === '1' ? (
+        return isYes(row.mounted) ? (
           <button role="menuitem" onClick={() => setMount(false)} {...lockOperate}>
             Dismount
           </button>
@@ -339,6 +361,8 @@ export function DatabasesPage() {
   )
 }
 
+const SYSTEM_NAMESPACES = new Set(['USER', 'HSLIB', 'HSCUSTOM', 'HSSYS', 'ENSLIB', 'DOCBOOK', 'SAMPLES'])
+
 interface Namespace {
   name: string
   globalsDatabase: string
@@ -351,9 +375,10 @@ export function NamespacesPage() {
       needs="IMPHC_Config"
       breadcrumb="System Administration / Configuration / Namespaces"
       title="Namespaces"
-      description="Logical groupings of globals and routines on this instance."
+      description="Logical groupings of globals and routines. Built-in namespaces are protected."
       api={restCrud<Namespace>('/namespaces')}
       rowKey={(r) => r.name}
+      isProtected={(r) => r.name.startsWith('%') || SYSTEM_NAMESPACES.has(r.name.toUpperCase())}
       columns={[
         { key: 'name', label: 'Namespace', mono: true },
         { key: 'globalsDatabase', label: 'Globals Database', mono: true },
@@ -381,13 +406,14 @@ export function ServicesPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / Services"
       title="Services"
-      description="Fixed set of built-in services — enable/disable and configure, no create or delete (includes %Service_Mirror)."
+      description="Fixed set of built-in services: enable and configure, but not create or delete."
       api={editOnlyCrud<Service>('/services')}
       rowKey={(r) => r.name}
+      isProtected={() => true}
       columns={[
         { key: 'name', label: 'Name', mono: true },
-        { key: 'enabled', label: 'Enabled' },
-        { key: 'public', label: 'Public' },
+        yesNo<Service>('enabled', 'Enabled'),
+        yesNo<Service>('public', 'Public'),
         { key: 'description', label: 'Description' },
       ]}
       fields={[
@@ -416,8 +442,8 @@ export function PhoneProvidersPage() {
       api={restCrud<PhoneProvider>('/phone-providers')}
       rowKey={(r) => r.name}
       columns={[
-        { key: 'name', label: 'Name' },
-        { key: 'smsGateway', label: 'SMS Gateway' },
+        { key: 'name', label: 'Name', mono: true },
+        { key: 'smsGateway', label: 'SMS Gateway', mono: true },
       ]}
       fields={[
         { key: 'Name', label: 'Name', onlyOnCreate: true },
@@ -441,15 +467,15 @@ export function X509CredentialsPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / X.509 Credentials"
       title="X.509 Credentials"
-      description="Certificate/key pairs used for SSL client auth, JWT signing and document signing. Upload a certificate (and optionally its private key — if both are given they're checked for a match before saving)."
+      description="Certificate and key pairs used for SSL client auth, JWT and document signing."
       api={restCrud<X509Credential>('/x509-credentials')}
       rowKey={(r) => r.alias}
       columns={[
         { key: 'alias', label: 'Alias', mono: true },
         { key: 'subjectDN', label: 'Subject DN' },
         { key: 'issuerDN', label: 'Issuer DN' },
-        { key: 'validityNotAfter', label: 'Expires' },
-        { key: 'hasPrivateKey', label: 'Has Private Key' },
+        { key: 'validityNotAfter', label: 'Expires', text: (r) => r.validityNotAfter || 'never', render: (r) => <RelTime value={r.validityNotAfter} /> },
+        yesNo<X509Credential>('hasPrivateKey', 'Private key'),
       ]}
       fields={[
         { key: 'Alias', label: 'Alias', onlyOnCreate: true },
@@ -477,13 +503,13 @@ export function LDAPConfigsPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / LDAP"
       title="LDAP Configurations"
-      description="Per-connection LDAP configurations for LDAP authentication. System-wide LDAP defaults live under System Security Settings."
+      description="Per-connection LDAP settings used for LDAP authentication."
       api={restCrud<LDAPConfig>('/ldap-configs')}
       rowKey={(r) => r.name}
       columns={[
-        { key: 'name', label: 'Name' },
-        { key: 'ldapHostNames', label: 'Host Names' },
-        { key: 'ldapBaseDN', label: 'Base DN' },
+        { key: 'name', label: 'Name', mono: true },
+        { key: 'ldapHostNames', label: 'Host Names', render: (r) => <ChipList items={r.ldapHostNames} empty="None" /> },
+        { key: 'ldapBaseDN', label: 'Base DN', mono: true },
         { key: 'description', label: 'Description' },
       ]}
       fields={[
@@ -513,14 +539,14 @@ export function OAuth2ClientsPage() {
       needs="IMPHC_Security"
       breadcrumb="Security / OAuth 2.0"
       title="OAuth 2.0 / OpenID Connect Clients"
-      description="Client-role OAuth2 configurations (this instance acting as a client of another authorization server). New clients require a paired Server Definition, created via the InterSystems terminal for now — edit or delete existing clients here."
+      description="OAuth 2.0 / OpenID Connect clients of this instance. Edit or delete existing ones; creating needs a server definition."
       api={noCreateCrud<OAuth2Client>('/oauth2-clients')}
       rowKey={(r) => r.applicationName}
       columns={[
-        { key: 'applicationName', label: 'Application' },
+        { key: 'applicationName', label: 'Application', mono: true },
         { key: 'clientId', label: 'Client ID', mono: true },
         { key: 'clientType', label: 'Type' },
-        { key: 'enabled', label: 'Enabled' },
+        yesNo<OAuth2Client>('enabled', 'Enabled'),
         { key: 'description', label: 'Description' },
       ]}
       fields={[
@@ -552,10 +578,10 @@ export function ReportServersPage() {
       api={restCrud<ReportServer>('/report-servers')}
       rowKey={(r) => r.name}
       columns={[
-        { key: 'name', label: 'Name' },
+        { key: 'name', label: 'Name', mono: true },
         { key: 'host', label: 'Host', mono: true },
-        { key: 'port', label: 'Port' },
-        { key: 'ssoEnabled', label: 'SSO Enabled' },
+        { key: 'port', label: 'Port', mono: true },
+        yesNo<ReportServer>('ssoEnabled', 'SSO'),
       ]}
       fields={[
         { key: 'Name', label: 'Name', onlyOnCreate: true },
@@ -580,14 +606,15 @@ export function ServersPage() {
       needs="IMPHC_Config"
       breadcrumb="Connectivity / Servers"
       title="Servers"
-      description="SuperServer listener configurations — which protocols (ECP, Mirror, CSP, Sharding…) each port accepts. Editing the port this session is connected through can disconnect you."
+      description="SuperServer listeners and the protocols each port accepts. Editing the port you are connected through can disconnect you."
       api={serversCrud<ServerListener>()}
       rowKey={(r) => `${r.port}|${r.bindAddress}`}
+      isProtected={(r) => isYes(r.systemDefault)}
       columns={[
         { key: 'port', label: 'Port', mono: true },
         { key: 'bindAddress', label: 'Bind Address', mono: true },
-        { key: 'enabled', label: 'Enabled' },
-        { key: 'systemDefault', label: 'System Default' },
+        yesNo<ServerListener>('enabled', 'Enabled'),
+        yesNo<ServerListener>('systemDefault', 'System default'),
       ]}
       fields={[
         { key: 'Port', label: 'Port', type: 'number', onlyOnCreate: true },

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
+import { PageHeader, RelTime, RowMenu } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
+import { ErrorBox, Loading } from './pageBits'
+import { errText } from './pageUtil'
 
 interface LogFile {
   name: string
@@ -16,6 +18,18 @@ interface LogContent {
   content: string
 }
 
+/// IRIS messages.log lines look like "11/22/26-10:00:00:000 (123) 2 text": severity 0 info, 1 warning, 2 severe, 3 fatal.
+/// Other logs fall back to keywords. The level is also written out (WARN/SEVERE/FATAL) so colour is never the only signal.
+function levelOf(line: string): '' | 'WARN' | 'SEVERE' | 'FATAL' {
+  const m = /^\S+ \(\d+\) ([0-3]) /.exec(line)
+  if (m) return (['', 'WARN', 'SEVERE', 'FATAL'] as const)[Number(m[1])]
+  if (/\b(FATAL|PANIC)\b/i.test(line)) return 'FATAL'
+  if (/\b(SEVERE|ERROR|FAILED)\b/i.test(line)) return 'SEVERE'
+  if (/\bWARN(ING)?\b/i.test(line)) return 'WARN'
+  return ''
+}
+const LEVEL_COLOR = { '': 'var(--text)', WARN: 'var(--warning)', SEVERE: 'var(--danger)', FATAL: 'var(--danger)' } as const
+
 /// System Operations → System Logs. No single real-portal page class covers this generically
 /// (only %CSP.UI.Portal.ViewLog, which is specifically "View System Monitor Log") — this
 /// generalizes the same tail-large-files behavior to every real log file under <mgr>
@@ -24,7 +38,6 @@ export function SystemLogsPage() {
   const [files, setFiles] = useState<LogFile[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<LogContent | null>(null)
-  const [viewError, setViewError] = useState<string | null>(null)
 
   useEffect(() => {
     apiFetch<LogFile[]>('/system-logs')
@@ -33,75 +46,88 @@ export function SystemLogsPage() {
   }, [])
 
   const view = async (name: string) => {
-    setViewError(null)
+    setError(null)
     try {
       setViewing(await apiFetch<LogContent>(`/system-logs/detail?name=${encodeURIComponent(name)}`))
     } catch (err) {
-      setViewError(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     }
   }
 
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Operations / System Logs</div>
-      <h1 style={{ fontSize: 24, marginBottom: 16 }}>System Logs</h1>
+      <PageHeader
+        breadcrumb="System Operations / System Logs"
+        title="System Logs"
+        description={viewing ? 'Warnings and errors are marked and coloured.' : 'Log files of this instance; large files show their last portion.'}
+        actions={
+          viewing && (
+            <button className="btn" onClick={() => setViewing(null)}>
+              Back to list
+            </button>
+          )
+        }
+      />
 
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>{error}</span>
-        </div>
-      )}
+      <ErrorBox text={error} />
+      {!files && !error && <Loading />}
       {!viewing && files && (
         <DataTable
           columns={[
-            { key: 'name', label: 'File', mono: true },
-            { key: 'size', label: 'Size (bytes)' },
-            { key: 'dateModified', label: 'Last Modified' },
+            {
+              key: 'name',
+              label: 'File',
+              mono: true,
+              render: (r) => (
+                <button className="btn btn-ghost mono" style={{ padding: '0 8px', minHeight: 32, height: 32 }} onClick={() => view(r.name)}>
+                  {r.name}
+                </button>
+              ),
+              text: (r) => r.name,
+            },
+            { key: 'size', label: 'Size (bytes)', mono: true },
+            { key: 'dateModified', label: 'Last modified', text: (r) => r.dateModified || 'never', render: (r) => <RelTime value={r.dateModified} /> },
           ]}
           rows={files}
           rowKey={(r) => r.name}
           renderActions={(row) => (
-            <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => view(row.name)}>
-              View
-            </button>
+            <RowMenu label={`Actions for ${row.name}`}>
+              <button role="menuitem" onClick={() => view(row.name)}>
+                View
+              </button>
+            </RowMenu>
           )}
         />
       )}
 
       {viewing && (
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <div>
-              <strong className="mono">{viewing.name}</strong>{' '}
-              <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                ({viewing.size} bytes{viewing.truncated ? ' — showing the last portion only' : ''})
-              </span>
-            </div>
-            <button className="btn" onClick={() => setViewing(null)}>
-              Back to list
-            </button>
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', fontSize: 14 }}>
+            <strong className="mono">{viewing.name}</strong>{' '}
+            <span className="dim">
+              ({viewing.size} bytes{viewing.truncated ? ', showing the last portion only' : ''})
+            </span>
           </div>
-          {viewError && (
-            <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-              {viewError}
-            </div>
-          )}
-          <pre
-            className="card mono"
-            style={{
-              padding: 14,
-              fontSize: 12,
-              whiteSpace: 'pre-wrap',
-              overflowWrap: 'anywhere',
-              maxHeight: '70vh',
-              overflow: 'auto',
-              margin: 0,
-            }}
+          <div
+            className="mono"
+            role="region"
+            aria-label={`Contents of ${viewing.name}`}
+            tabIndex={0}
+            style={{ padding: '10px 16px', fontSize: 13, lineHeight: 1.55, maxHeight: '68vh', overflow: 'auto' }}
           >
-            {viewing.content}
-          </pre>
-        </>
+            {viewing.content.split('\n').map((line, i) => {
+              const lv = levelOf(line)
+              return (
+                <div key={i} style={{ display: 'flex', gap: 10, color: LEVEL_COLOR[lv], fontWeight: lv ? 500 : undefined, minHeight: '1.55em' }}>
+                  <span aria-hidden={!lv} style={{ flex: 'none', width: 56, fontSize: 11, paddingTop: 2 }}>
+                    {lv}
+                  </span>
+                  <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: 0 }}>{line}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       )}
     </>
   )
