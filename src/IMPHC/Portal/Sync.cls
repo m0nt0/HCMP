@@ -521,8 +521,17 @@ ClassMethod ImportXML(category As %String, key As %String, xml As %String) [ Pri
         elseif category = "x509" { set sc = ##class(%SYS.X509Credentials).Import(file, .n, 0) }
         elseif category = "task" {
             set id = ..TaskId(key)
-            if id '= "" set sc = ##class(%SYS.Task).%DeleteId(id) // ImportTasks adds, it does not replace by name
+            // ImportTasks adds, it does not replace by name: delete the old task first, but keep an
+            // export of it so a failed import puts it back instead of losing it
+            set backup = ""
+            if id '= "" {
+                set backup = ##class(%File).TempFilename("xml")
+                set sc = ##class(%SYS.Task).ExportTasks($LISTBUILD(id), backup)
+                set:$$$ISOK(sc) sc = ##class(%SYS.Task).%DeleteId(id)
+            }
             set:$$$ISOK(sc) sc = ##class(%SYS.Task).ImportTasks(file), n = 1
+            if $$$ISERR(sc), backup '= "", '##class(%SYS.Task).%ExistsId(id) do ##class(%SYS.Task).ImportTasks(backup)
+            do:backup'="" ##class(%File).Delete(backup)
         } elseif category = "interop" {
             new $NAMESPACE
             set $NAMESPACE = key
