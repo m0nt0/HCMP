@@ -11,7 +11,7 @@ export interface MirrorMember {
 
 export type MirrorStatus =
   | { isMember: false }
-  | { isMember: true; mirrorName: string; role: string; useSSL: number; members: MirrorMember[] }
+  | { isMember: true; mirrorName: string; role: string; useSSL: number; members: MirrorMember[]; memberName?: string }
 
 type State =
   | { status: 'loading' }
@@ -27,7 +27,12 @@ export function useMirrorStatus(): State {
     let cancelled = false
     setState({ status: 'loading' })
     apiFetch<MirrorStatus>('/mirror/status')
-      .then((data) => {
+      .then(async (data) => {
+        // this instance's own member name (NODE1) is only exposed by /sync/settings; best effort
+        if (data.isMember) {
+          const s = await apiFetch<{ memberName?: string }>('/sync/settings').catch(() => null)
+          if (s?.memberName) data = { ...data, memberName: s.memberName }
+        }
         if (!cancelled) setState({ status: 'ready', data })
       })
       .catch((err: Error) => {
