@@ -17,7 +17,9 @@ docker network create hcmp >/dev/null 2>&1 || true
 start_node() { # container hostname superserver-port gateway-name gateway-port gateway-config-dir
   docker run -d --name "$1" --hostname "$2" --network hcmp $3 -v "$KEY_DIR:/external/key" \
     "$IMG" --key /external/key/iris.key >/dev/null
-  docker run -d --name "$4" --network hcmp -p "$5:80" -v "$REPO_ROOT/$6:/webgateway-config" \
+  # copy the gateway config out of the checkout: a lab started from a worktree must survive that worktree's removal
+  local cfg="${HCMP_LAB_DIR:-$HOME/.hcmp-lab}/$4"; rm -rf "$cfg"; mkdir -p "$cfg"; cp "$REPO_ROOT/$6/"* "$cfg/"
+  docker run -d --name "$4" --network hcmp -p "$5:80" -v "$cfg:/webgateway-config" \
     -e ISC_CSP_INI_FILE=/webgateway-config/CSP.ini -e ISC_CSP_CONF_FILE=/webgateway-config/CSP.conf "$GW" >/dev/null
 }
 start_node hcmp-discovery hcmp-discovery "-p 1972:1972" hcmp-webgateway 52773 scripts/webgateway
