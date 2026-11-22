@@ -21,8 +21,10 @@ start_node() { # container hostname superserver-port gateway-name gateway-port g
 }
 start_node imphc-discovery imphc-discovery "-p 1972:1972" imphc-webgateway 52773 scripts/webgateway
 start_node imphc-node2 imphc-node2 "" imphc-webgateway2 52774 scripts/webgateway-node2
+# Spare, deliberately NOT mirrored: target for async join/promote tests (M16, tests/api/mirror_test.py)
+start_node imphc-node3 imphc-node3 "" imphc-webgateway3 52775 scripts/webgateway-node3
 
-for c in imphc-discovery imphc-node2; do
+for c in imphc-discovery imphc-node2 imphc-node3; do
   until docker exec "$c" iris qlist 2>/dev/null | grep -q running; do sleep 3; done
   # local lab credentials: _SYSTEM / sys, mirror service on
   docker exec -i "$c" iris session iris -U %SYS <<'EOF'

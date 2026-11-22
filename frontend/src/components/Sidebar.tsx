@@ -116,6 +116,8 @@ export const groups: Group[] = [
     defaultOpen: true,
     leaves: [
       { label: 'Status', to: '/mirror' },
+      { label: 'Monitor', to: '/mirror/monitor' },
+      { label: 'Setup', to: '/mirror/setup' },
       { label: 'Nodes' },
     ],
   },

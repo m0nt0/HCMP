@@ -180,6 +180,20 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/servers/detail" Method="DELETE" Call="ServersDelete"/>
 
 <Route Url="/mirror/status" Method="GET" Call="MirrorStatus"/>
+<!-- M16 mirror management -->
+<Route Url="/mirror/monitor" Method="GET" Call="MirrorMonitor"/>
+<Route Url="/mirror/config" Method="GET" Call="MirrorSettings"/>
+<Route Url="/mirror/config" Method="PUT" Call="MirrorModify"/>
+<Route Url="/mirror/databases" Method="GET" Call="MirrorDatabases"/>
+<Route Url="/mirror/databases" Method="POST" Call="MirrorAddDatabase"/>
+<Route Url="/mirror/databases/remove" Method="POST" Call="MirrorRemoveDatabase"/>
+<Route Url="/mirror/create" Method="POST" Call="MirrorCreate"/>
+<Route Url="/mirror/join/failover" Method="POST" Call="MirrorJoinFailover"/>
+<Route Url="/mirror/join/async" Method="POST" Call="MirrorJoinAsync"/>
+<Route Url="/mirror/promote" Method="POST" Call="MirrorPromote"/>
+<Route Url="/mirror/demote" Method="POST" Call="MirrorDemote"/>
+<Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
+<Route Url="/mirror/remove" Method="POST" Call="MirrorRemoveConfig"/>
 </Routes>
 }
 
@@ -1174,6 +1188,93 @@ ClassMethod MirrorStatus() As %Status
 {
     write ##class(IMPHC.Portal.Mirror).Status().%ToJSON()
     quit $$$OK
+}
+
+ClassMethod MirrorMonitor() As %Status
+{
+    write ##class(IMPHC.Portal.Mirror).Monitor().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorSettings() As %Status
+{
+    set result = ##class(IMPHC.Portal.Mirror).Settings(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorDatabases() As %Status
+{
+    write ##class(IMPHC.Portal.Mirror).Databases().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCreate() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).Create(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorJoinFailover() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).JoinFailover(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorJoinAsync() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).JoinAsync(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorModify() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).Modify(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorAddDatabase() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).AddDatabase(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorRemoveDatabase() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).RemoveDatabase(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorPromote() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).Promote(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorDemote() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).Demote(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorRemoveMember() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).RemoveMember(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorRemoveConfig() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).RemoveConfig(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+/// JSON request body, or {} when there is none (mirror actions are POSTs that may carry nothing).
+ClassMethod Body() As %DynamicObject [ Private ]
+{
+    quit:'$isobject(%request.Content) {}
+    quit:'%request.Content.Size {}
+    quit {}.%FromJSON(%request.Content)
 }
 
 /// Maps a %Status to an HTTP status line: okStatus if sc succeeded, errStatus (default
