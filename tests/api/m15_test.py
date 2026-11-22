@@ -1,15 +1,15 @@
 """M15 (unblocked parity) round-trip tests: DB delete + file, Encryption, MFT, IntegratedML, xDBC errors,
 license key activation. Needs `docker exec` access to the IRIS container (to prove the .DAT is really gone
 and to make a JDBC client raise an xDBC error).
-Usage: IMPHC_BASE=<gateway>/api/imphc IMPHC_CONTAINER=<iris container of that gateway> python3 -I tests/api/m15_test.py
-License activation only re-activates the key file already active (IMPHC_KEY_FILE) so the instance never loses its license."""
+Usage: HCMP_BASE=<gateway>/api/hcmp HCMP_CONTAINER=<iris container of that gateway> python3 -I tests/api/m15_test.py
+License activation only re-activates the key file already active (HCMP_KEY_FILE) so the instance never loses its license."""
 import base64, json, os, subprocess, sys, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from api import AUTH, BASE, call
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONTAINER = os.environ.get("IMPHC_CONTAINER", "imphc-m15")
-KEY_FILE = os.environ.get("IMPHC_KEY_FILE")  # default: the key file the instance already runs on
+CONTAINER = os.environ.get("HCMP_CONTAINER", "hcmp-m15")
+KEY_FILE = os.environ.get("HCMP_KEY_FILE")  # default: the key file the instance already runs on
 results = []
 secrets = ["ZtPw-123456", "ZtPw-654321", "ZtSecret-9", "ZtToken-9"]  # must never appear in any response
 seen = []
@@ -134,14 +134,14 @@ sh("rm", "-f", "/usr/irissys/mgr/encryption/" + KF)
 call("DELETE", "/mft-connections/ZM15Box"); call("DELETE", "/ssl-configs/ZM15Ssl")
 step("ssl config for MFT", "POST", "/ssl-configs", {"Name": "ZM15Ssl", "Enabled": 1})
 step("mft create (Box)", "POST", "/mft-connections", {"name": "ZM15Box", "service": "Box", "sslConfiguration": "ZM15Ssl", "username": "u1",
-     "url": "https://api.box.com/", "clientId": "cid", "clientSecret": secrets[2], "useSSL": True, "addr": "localhost", "port": 52780, "prefix": "imphc-m15"})
+     "url": "https://api.box.com/", "clientId": "cid", "clientSecret": secrets[2], "useSSL": True, "addr": "localhost", "port": 52780, "prefix": "hcmp-m15"})
 fails("mft create duplicate", "POST", "/mft-connections", {"name": "ZM15Box", "service": "Box"}, "already exists")
 fails("mft create bad service", "POST", "/mft-connections", {"name": "ZM15X", "service": "Nope"}, "service")
 c, r = req("GET", "/mft-connections"); check("mft listed", any(x["name"] == "ZM15Box" and x["service"] == "Box" for x in r), r)
 c, r = step("mft get", "GET", "/mft-connections/ZM15Box")
 check("mft fields round-trip, secret write-only", r.get("clientId") == "cid" and r.get("clientSecretSet") in (1, True) and "clientSecret" not in r and r.get("username") == "u1", r)
 step("mft modify (blank secret keeps it)", "PUT", "/mft-connections/ZM15Box", {"sslConfiguration": "ZM15Ssl", "username": "u2",
-     "url": "https://api.box.com/", "clientId": "cid2", "clientSecret": "", "useSSL": True, "addr": "localhost", "port": 52780, "prefix": "imphc-m15"})
+     "url": "https://api.box.com/", "clientId": "cid2", "clientSecret": "", "useSSL": True, "addr": "localhost", "port": 52780, "prefix": "hcmp-m15"})
 c, r = req("GET", "/mft-connections/ZM15Box"); check("mft modify persisted", r.get("username") == "u2" and r.get("clientId") == "cid2" and r.get("clientSecretSet") in (1, True), r)
 step("mft delete", "DELETE", "/mft-connections/ZM15Box")
 c, r = req("GET", "/mft-connections"); check("mft gone", not any(x["name"] == "ZM15Box" for x in r), r)

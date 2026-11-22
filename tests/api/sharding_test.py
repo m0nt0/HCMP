@@ -1,6 +1,6 @@
-"""M17 sharding tests (doc/plan.md section 15.13). Needs the 2-container lab on docker network `imphc`:
-imphc-sh1 (gateway :52794, node 1 / cluster master) and imphc-sh2 (gateway :52795), both with IMPHC installed.
-Usage: python3 -I tests/api/sharding_test.py     (IMPHC_BASE = sh1, IMPHC_SH2 = sh2)
+"""M17 sharding tests (doc/plan.md section 15.13). Needs the 2-container lab on docker network `hcmp`:
+hcmp-sh1 (gateway :52794, node 1 / cluster master) and hcmp-sh2 (gateway :52795), both with HCMP installed.
+Usage: python3 -I tests/api/sharding_test.py     (HCMP_BASE = sh1, HCMP_SH2 = sh2)
 Needs `docker` on PATH: enabling sharding requires an instance restart, so a fresh lab is restarted once.
 Flow: status -> enable -> (restart) -> initialize on sh1 -> attach sh2 -> sharded table + rows on both
 shards -> rebalance -> verify -> detach sh2 (refused without confirm, then with) -> rebalance completes the removal."""
@@ -8,10 +8,10 @@ import sys, os, subprocess, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-SH1 = os.environ.get("IMPHC_BASE", "http://localhost:52794/api/imphc")
-SH2 = os.environ.get("IMPHC_SH2", "http://localhost:52795/api/imphc")
+SH1 = os.environ.get("HCMP_BASE", "http://localhost:52794/api/hcmp")
+SH2 = os.environ.get("HCMP_SH2", "http://localhost:52795/api/hcmp")
 NS = "IRISCLUSTER"
-URL = "IRIS://imphc-sh1:1972/" + NS
+URL = "IRIS://hcmp-sh1:1972/" + NS
 results = []
 
 
@@ -77,7 +77,7 @@ for base in (SH1, SH2):
 c, r = call(SH1, "POST", "/sharding/enable", {"maxConn": 999})
 check("enable: maxConn out of range refused", c == 400 and "maxConn" in r.get("error", ""), (c, r))
 if need_restart:
-    subprocess.run(["docker", "restart", "imphc-sh1", "imphc-sh2"], check=True, capture_output=True)
+    subprocess.run(["docker", "restart", "hcmp-sh1", "hcmp-sh2"], check=True, capture_output=True)
     check("instances back after restart", wait_health(SH1) and wait_health(SH2))
 c, st1 = call(SH1, "GET", "/sharding/status")
 check("status: enabled", st1.get("enabled") is True, st1)
@@ -100,12 +100,12 @@ if not call(SH2, "GET", "/sharding/status")[1].get("clusterNamespace"):
     check("attach sh2 as data node", ok(c, r), (c, r))
     restart = restart or bool(r.get("restartRequired"))
 if restart:
-    subprocess.run(["docker", "restart", "imphc-sh1", "imphc-sh2"], check=True, capture_output=True)
+    subprocess.run(["docker", "restart", "hcmp-sh1", "hcmp-sh2"], check=True, capture_output=True)
     check("instances back after the second restart", wait_health(SH1) and wait_health(SH2))
 c, st1 = call(SH1, "GET", "/sharding/status")
 c, st2 = call(SH2, "GET", "/sharding/status")
 check("sh1 lists 2 data nodes, healthy", len(st1["nodes"]) == 2 and all(n["nodeType"] == "Data" and n["active"] and not n["pendingRemoval"] for n in st1["nodes"]), st1.get("nodes"))
-check("sh2 sees the same cluster; its own node is local", st2.get("clusterNamespace") == NS and [n["host"] for n in st2["nodes"] if n["local"]] == ["imphc-sh2"], st2.get("nodes"))
+check("sh2 sees the same cluster; its own node is local", st2.get("clusterNamespace") == NS and [n["host"] for n in st2["nodes"] if n["local"]] == ["hcmp-sh2"], st2.get("nodes"))
 c, r = call(SH1, "POST", "/sharding/verify")
 check("verify shards", ok(c, r), (c, r))
 

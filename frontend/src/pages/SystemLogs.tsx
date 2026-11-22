@@ -33,7 +33,7 @@ const LEVEL_COLOR = { '': 'var(--text)', WARN: 'var(--warning)', SEVERE: 'var(--
 /// System Operations → System Logs. No single real-portal page class covers this generically
 /// (only %CSP.UI.Portal.ViewLog, which is specifically "View System Monitor Log") — this
 /// generalizes the same tail-large-files behavior to every real log file under <mgr>
-/// (IMPHC.Portal.SystemLogs, a fixed whitelist, never an arbitrary path).
+/// (HCMP.Portal.SystemLogs, a fixed whitelist, never an arbitrary path).
 export function SystemLogsPage() {
   const [files, setFiles] = useState<LogFile[] | null>(null)
   const [error, setError] = useState<string | null>(null)

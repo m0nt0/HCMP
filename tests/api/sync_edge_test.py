@@ -1,16 +1,16 @@
 """M6 sync edge cases (task-ID conflicts, database-name conflicts, case, references, partial failure, unreachable node).
-Usage: python3 -I tests/api/sync_edge_test.py     (3-node lab, IMPHC_BASE = the PRIMARY; flag may be on or off - uses preview/apply)
-Only ZAuto* objects / zauto* files; everything is removed from all three nodes. Containers: IMPHC_C1/C2/C3."""
+Usage: python3 -I tests/api/sync_edge_test.py     (3-node lab, HCMP_BASE = the PRIMARY; flag may be on or off - uses preview/apply)
+Only ZAuto* objects / zauto* files; everything is removed from all three nodes. Containers: HCMP_C1/C2/C3."""
 import sys, os, json, subprocess, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-N1 = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
-N2 = os.environ.get("IMPHC_BACKUP", "http://localhost:52774/api/imphc")
-N3 = os.environ.get("IMPHC_ASYNC", "http://localhost:52775/api/imphc")
-HOST2 = os.environ.get("IMPHC_NODE2_HOST", "imphc-webgateway2")
-HOST3 = os.environ.get("IMPHC_NODE3_HOST", "imphc-webgateway3")
-C1, C2, C3 = (os.environ.get("IMPHC_C1", "imphc-discovery"), os.environ.get("IMPHC_C2", "imphc-node2"), os.environ.get("IMPHC_C3", "imphc-node3"))
+N1 = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
+N2 = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
+N3 = os.environ.get("HCMP_ASYNC", "http://localhost:52775/api/hcmp")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
+HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-webgateway3")
+C1, C2, C3 = (os.environ.get("HCMP_C1", "hcmp-discovery"), os.environ.get("HCMP_C2", "hcmp-node2"), os.environ.get("HCMP_C3", "hcmp-node3"))
 MGR = "/usr/irissys/mgr/"
 q = urllib.parse.quote
 results = []
@@ -117,7 +117,7 @@ I2, I3 = ids["NODE2"], ids["NODE3"]
 # ===================================================== 1. tasks by ID
 P = mktask(N1, "ZAutoTask", 30)
 check("primary task created", P, P)
-occ_code = ('set ctr=$NAME(^SYS("Task","TaskD")) set old=+$GET(@ctr) set @ctr=%s-1 set r=##class(IMPHC.Portal.Tasks).Create({}.%%FromJSON("%s")) set @ctr=$SELECT(old>%s:old,1:%s)'
+occ_code = ('set ctr=$NAME(^SYS("Task","TaskD")) set old=+$GET(@ctr) set @ctr=%s-1 set r=##class(HCMP.Portal.Tasks).Create({}.%%FromJSON("%s")) set @ctr=$SELECT(old>%s:old,1:%s)'
             % (P, json.dumps(dict(TASK_BODY, name="ZAutoOcc", typeSettings={"KeepDays": 33})).replace('"', '""'), P, P))
 iris(C2, occ_code)
 occ = task_named(N2, "ZAutoOcc")

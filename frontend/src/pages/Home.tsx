@@ -11,7 +11,7 @@ interface Health {
   status: string
   app: string
   version: string
-  imphcVersion?: string
+  hcmpVersion?: string
   instanceName?: string
 }
 
@@ -65,7 +65,7 @@ export function HomePage() {
     <>
       <PageHeader
         breadcrumb="Overview"
-        title={health === 'loading' ? 'Connecting…' : ok ? health.app : 'IMPHC'}
+        title={health === 'loading' ? 'Connecting…' : ok ? health.app : 'HCMP'}
         description="Status of this InterSystems IRIS instance and shortcuts to common tasks."
       />
 
@@ -78,7 +78,7 @@ export function HomePage() {
               <StatusPill tone={ok ? 'success' : 'neutral'}>{ok ? 'API reachable' : 'Connecting'}</StatusPill>
               {ok && <Big>{health.instanceName || 'IRIS'}</Big>}
               {ok && <span style={{ fontSize: 14 }}>{/\d{4}\.\d+ \(Build \w+\)/.exec(health.version)?.[0] ?? health.version}</span>}
-              {ok && health.imphcVersion && <span className="dim" style={{ fontSize: 14 }}>IMPHC {health.imphcVersion}</span>}
+              {ok && health.hcmpVersion && <span className="dim" style={{ fontSize: 14 }}>HCMP {health.hcmpVersion}</span>}
               <span className="dim mono" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{location.host}</span>
             </>
           )}

@@ -117,7 +117,7 @@ export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTM
       <button ref={menuRef} className="iconbtn menu-btn" onClick={onMenu} aria-label="Open menu" aria-expanded={drawerOpen}>
         <MenuIcon />
       </button>
-      <span className="topbar-brand">IMPHC</span>
+      <span className="topbar-brand">HCMP</span>
       <label className={`topbar-search${searchOpen ? ' open' : ''}`}>
         <span className="sr-only">Jump to a page, class, or setting</span>
         <SearchIcon />

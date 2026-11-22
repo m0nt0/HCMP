@@ -18,12 +18,12 @@ interface NamespaceRow {
 }
 
 /// System Explorer / SQL. Same capability as the stock Management Portal's SQL tool
-/// (IMPHC.Portal.SQL.Execute) — arbitrary statement, any namespace, run as the logged-in user.
+/// (HCMP.Portal.SQL.Execute) — arbitrary statement, any namespace, run as the logged-in user.
 /// "Show Plan" uses the same engine the real Management Portal's SQL tool does under the hood
 /// (%SQL.Manager.ShowPlan, confirmed live to be built on $SYSTEM.SQL.Explain()) — cost, which
 /// index/map gets read, and the execution strategy, as plain text.
 export function SqlPage() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('%SYS')
   const [query, setQuery] = useState('SELECT TOP 10 Name, Enabled FROM Security.Users')

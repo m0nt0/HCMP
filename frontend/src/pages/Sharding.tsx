@@ -79,7 +79,7 @@ export function ShardingPage() {
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const lock = useLock('IMPHC_Mirror') // cluster topology, same resource as mirror (Authz policy /sharding/*)
+  const lock = useLock('HCMP_Mirror') // cluster topology, same resource as mirror (Authz policy /sharding/*)
   const [tables, setTables] = useState<Table[]>([])
   const [details, setDetails] = useState<{ name: string; shards: { shard: string; rowcount: number }[] } | null>(null)
   const [confirmDetach, setConfirmDetach] = useState(false)

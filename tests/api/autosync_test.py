@@ -1,20 +1,20 @@
 """M6 ongoing auto-sync + SSL file replication tests (3-node lab, uses docker exec and a real failover).
-Usage: python3 -I tests/api/autosync_test.py      (IMPHC_BASE = the mirror PRIMARY, default :52773; NODE1 must be primary)
-Env: IMPHC_BACKUP / IMPHC_ASYNC (default :52774 / :52775), IMPHC_NODE2_HOST / IMPHC_NODE3_HOST (how the primary reaches the
-other Web Gateways), IMPHC_C1 / IMPHC_C2 / IMPHC_C3 (container names), AUTOSYNC_NO_FAILOVER=1 to skip the failover phase.
+Usage: python3 -I tests/api/autosync_test.py      (HCMP_BASE = the mirror PRIMARY, default :52773; NODE1 must be primary)
+Env: HCMP_BACKUP / HCMP_ASYNC (default :52774 / :52775), HCMP_NODE2_HOST / HCMP_NODE3_HOST (how the primary reaches the
+other Web Gateways), HCMP_C1 / HCMP_C2 / HCMP_C3 (container names), AUTOSYNC_NO_FAILOVER=1 to skip the failover phase.
 AUTOSYNC_HTTPS=1: register the nodes over https (port 443, verifying client SSL config ZAutoClient with <mgr>/certs/ca.pem), see
-scripts/tls/lab-up.sh and doc/plan.md 15.19 (then IMPHC_NODE2_HOST/IMPHC_NODE3_HOST = imphc-t2-gw / imphc-t3-gw, C1/C2/C3 = imphc-t1/2/3).
+scripts/tls/lab-up.sh and doc/plan.md 15.19 (then HCMP_NODE2_HOST/HCMP_NODE3_HOST = hcmp-t2-gw / hcmp-t3-gw, C1/C2/C3 = hcmp-t1/2/3).
 Creates only ZAuto* objects and zauto* cert files and removes them from all three nodes. Ends with NODE1 primary, flag off."""
 import sys, os, json, time, subprocess, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-N1 = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
-N2 = os.environ.get("IMPHC_BACKUP", "http://localhost:52774/api/imphc")
-N3 = os.environ.get("IMPHC_ASYNC", "http://localhost:52775/api/imphc")
-HOST2 = os.environ.get("IMPHC_NODE2_HOST", "imphc-webgateway2")
-HOST3 = os.environ.get("IMPHC_NODE3_HOST", "imphc-webgateway3")
-C1, C2, C3 = (os.environ.get("IMPHC_C1", "imphc-discovery"), os.environ.get("IMPHC_C2", "imphc-node2"), os.environ.get("IMPHC_C3", "imphc-node3"))
+N1 = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
+N2 = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
+N3 = os.environ.get("HCMP_ASYNC", "http://localhost:52775/api/hcmp")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
+HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-webgateway3")
+C1, C2, C3 = (os.environ.get("HCMP_C1", "hcmp-discovery"), os.environ.get("HCMP_C2", "hcmp-node2"), os.environ.get("HCMP_C3", "hcmp-node3"))
 CERTS = "/usr/irissys/mgr/certs/"
 OUTSIDE_CA = "/tmp/zautoca.pem"
 q = urllib.parse.quote
@@ -192,7 +192,7 @@ check("status: last automatic run recorded with times, per-node counts, ok", lr.
 # ---------------------------------------------------------------- modify -> propagated
 call(N1, "PUT", "/roles/ZAutoRole", {"Description": "zauto v2", "Resources": "ZAutoRes:RW"})
 check("modified role propagated to NODE2 and NODE3", wait(lambda: all(call(b, "GET", "/roles/ZAutoRole")[1].get("Description") == "zauto v2" for b in (N2, N3)), 60, 2), "")
-# changed certificate file outside IMPHC (no hook): found by the interval/task poll, counts as "different"
+# changed certificate file outside HCMP (no hook): found by the interval/task poll, counts as "different"
 make_pair("zauto", "zauto-test-2")
 h_cert2 = sha(C1, CERTS + "zautocert.pem")
 h_key2 = sha(C1, CERTS + "zautokey.pem")

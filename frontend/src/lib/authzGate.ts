@@ -1,6 +1,6 @@
 /// Pure authorization helpers (no React) so they are unit-testable: scripts/authz-gate.test.mjs.
-/// Permission = IMPHC resource names (IMPHC.REST.Authz.Resources); GET /me returns the ones the user holds.
-export type Permission = 'IMPHC_View' | 'IMPHC_Operate' | 'IMPHC_Security' | 'IMPHC_Config' | 'IMPHC_Mirror'
+/// Permission = HCMP resource names (HCMP.REST.Authz.Resources); GET /me returns the ones the user holds.
+export type Permission = 'HCMP_View' | 'HCMP_Operate' | 'HCMP_Security' | 'HCMP_Config' | 'HCMP_Mirror'
 
 export interface MeInfo {
   username: string

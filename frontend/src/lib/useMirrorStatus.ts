@@ -18,7 +18,7 @@ type State =
   | { status: 'error'; error: string }
   | { status: 'ready'; data: MirrorStatus }
 
-/// Backed by GET /mirror/status → IMPHC.Portal.Mirror.Status(), which is read-only detection
+/// Backed by GET /mirror/status → HCMP.Portal.Mirror.Status(), which is read-only detection
 /// only (doc/plan.md §7) — never writes mirror configuration.
 export function useMirrorStatus(): State {
   const [state, setState] = useState<State>({ status: 'loading' })

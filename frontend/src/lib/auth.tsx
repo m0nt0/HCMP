@@ -6,7 +6,7 @@ import { setAuthHeader, setUnauthorizedHandler } from './apiClient'
 // — for neither %CSP.Page nor %CSP.REST apps — so no native browser Basic-Auth popup ever
 // appears. Rather than depend on that, the SPA collects credentials itself and attaches an
 // explicit `Authorization: Basic ...` header to every API call (lib/apiClient.ts).
-const STORAGE_KEY = 'imphc-auth'
+const STORAGE_KEY = 'hcmp-auth'
 
 interface Credentials {
   username: string

@@ -20,7 +20,7 @@ interface CSPSession {
 /// portal's page uses (doc/plan.md M9); End Session calls the same $$DeleteSession^%SYS.cspServer
 /// entry point the real portal's button does.
 export function CSPSessionsPage() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [rows, setRows] = useState<CSPSession[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)

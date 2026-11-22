@@ -1,8 +1,8 @@
-"""Tiny IMPHC REST client for smoke tests: python3 -I api.py METHOD PATH [json-body]"""
+"""Tiny HCMP REST client for smoke tests: python3 -I api.py METHOD PATH [json-body]"""
 import base64, json, os, sys, urllib.request, urllib.error
 
 
-BASE = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
+BASE = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
 AUTH = "Basic " + base64.b64encode(b"_SYSTEM:sys").decode()
 
 

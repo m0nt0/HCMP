@@ -11,7 +11,7 @@ distinguished_name=dn
 prompt=no
 x509_extensions=v3
 [dn]
-CN=IMPHC Lab CA
+CN=HCMP Lab CA
 [v3]
 basicConstraints=critical,CA:TRUE
 keyUsage=critical,keyCertSign,cRLSign
@@ -21,20 +21,20 @@ CNF
   rm -f ca.cnf
 fi
 for n in t1 t2 t3; do
-  [ -f imphc-$n.pem ] && continue
+  [ -f hcmp-$n.pem ] && continue
   cat > $n.cnf <<CNF
 [req]
 distinguished_name=dn
 prompt=no
 [dn]
-CN=imphc-$n
+CN=hcmp-$n
 [ext]
-subjectAltName=DNS:imphc-$n,DNS:imphc-$n-gw,DNS:localhost,IP:127.0.0.1
+subjectAltName=DNS:hcmp-$n,DNS:hcmp-$n-gw,DNS:localhost,IP:127.0.0.1
 keyUsage=digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth,clientAuth
 CNF
-  openssl req -new -newkey rsa:3072 -nodes -keyout imphc-$n.key -out $n.csr -config $n.cnf
-  openssl x509 -req -in $n.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out imphc-$n.pem -days 365 -extfile $n.cnf -extensions ext
+  openssl req -new -newkey rsa:3072 -nodes -keyout hcmp-$n.key -out $n.csr -config $n.cnf
+  openssl x509 -req -in $n.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out hcmp-$n.pem -days 365 -extfile $n.cnf -extensions ext
   rm -f $n.csr $n.cnf
 done
 chmod 644 *.key  # the containers' irisowner/apache must read them (lab only)

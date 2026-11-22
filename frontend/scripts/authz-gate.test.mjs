@@ -7,14 +7,14 @@ const src = readFileSync(new URL('../src/lib/authzGate.ts', import.meta.url), 'u
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
 const { can, lockProps } = await import('data:text/javascript,' + encodeURIComponent(js))
 
-const viewer = { username: 'v', roles: ['IMPHC_Viewer'], permissions: ['IMPHC_View'] }
-const admin = { username: 'a', roles: ['%All'], permissions: ['IMPHC_View', 'IMPHC_Operate', 'IMPHC_Security', 'IMPHC_Config', 'IMPHC_Mirror'] }
-assert.equal(can(viewer, 'IMPHC_View'), true)
-assert.equal(can(viewer, 'IMPHC_Mirror'), false)
-assert.equal(can(admin, 'IMPHC_Mirror'), true)
+const viewer = { username: 'v', roles: ['HCMP_Viewer'], permissions: ['HCMP_View'] }
+const admin = { username: 'a', roles: ['%All'], permissions: ['HCMP_View', 'HCMP_Operate', 'HCMP_Security', 'HCMP_Config', 'HCMP_Mirror'] }
+assert.equal(can(viewer, 'HCMP_View'), true)
+assert.equal(can(viewer, 'HCMP_Mirror'), false)
+assert.equal(can(admin, 'HCMP_Mirror'), true)
 assert.equal(can(viewer, undefined), true)
-assert.equal(can(null, 'IMPHC_Mirror'), true) // not loaded yet -> fail open, the API still answers 403
-assert.deepEqual(lockProps(viewer, 'IMPHC_Operate'), { disabled: true, title: 'Requires IMPHC_Operate' })
-assert.deepEqual(lockProps(admin, 'IMPHC_Operate'), {})
-assert.deepEqual(lockProps(null, 'IMPHC_Operate'), {})
+assert.equal(can(null, 'HCMP_Mirror'), true) // not loaded yet -> fail open, the API still answers 403
+assert.deepEqual(lockProps(viewer, 'HCMP_Operate'), { disabled: true, title: 'Requires HCMP_Operate' })
+assert.deepEqual(lockProps(admin, 'HCMP_Operate'), {})
+assert.deepEqual(lockProps(null, 'HCMP_Operate'), {})
 console.log('authz-gate: all assertions passed')

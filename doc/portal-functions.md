@@ -1,6 +1,6 @@
 # InterSystems IRIS Management Portal — Full Functional Inventory
 
-Ground truth for this document: **live introspection of the compiled Management Portal classes** on the discovery instance (IRIS Community Edition 2026.1.0.234.1), not documentation prose or memory. `IMPHC.Tools.PortalScan` (throwaway, run once, not part of the IMPHC codebase) walked every `%CSP.UI.Portal.*` class (308 total), read each one's compiled XData page-layout block(s), and regex-extracted: every input field's tag+id, every `tablePane`'s backing `queryClass`/`queryName`/`OnExecuteResultSet`, every literal `sql=` attribute, and every button/link caption. This supersedes `doc/portal-inventory.md` (Phase 0), which only listed class names — this version says what's actually *on* each page.
+Ground truth for this document: **live introspection of the compiled Management Portal classes** on the discovery instance (IRIS Community Edition 2026.1.0.234.1), not documentation prose or memory. `HCMP.Tools.PortalScan` (throwaway, run once, not part of the HCMP codebase) walked every `%CSP.UI.Portal.*` class (308 total), read each one's compiled XData page-layout block(s), and regex-extracted: every input field's tag+id, every `tablePane`'s backing `queryClass`/`queryName`/`OnExecuteResultSet`, every literal `sql=` attribute, and every button/link caption. This supersedes `doc/portal-inventory.md` (Phase 0), which only listed class names — this version says what's actually *on* each page.
 
 **How to regenerate**: the scanning class and its raw/parsed output aren't checked in (scratch artifacts of a single investigation session) — re-run the same approach (`%Dictionary.XDataDefinition` per class + `%Regex.Matcher` over the XData source) against the actual target IRIS version before finalizing scope for a milestone, since page sets and fields change between releases.
 
@@ -818,7 +818,7 @@ Ground truth for this document: **live introspection of the compiled Management 
 
 ### ✅ Sharding
 
-*IMHC status: node-level sharding built (M17, doc/plan.md §15.13) - `IMPHC.Portal.Sharding`, SPA System Administration > Configuration > Sharding, license-gated (`sharding`). Namespace-level wizard (`Configuration`, `Dialog.Assign`), mirrored clusters and compute nodes are not built.*
+*IMHC status: node-level sharding built (M17, doc/plan.md §15.13) - `HCMP.Portal.Sharding`, SPA System Administration > Configuration > Sharding, license-gated (`sharding`). Namespace-level wizard (`Configuration`, `Dialog.Assign`), mirrored clusters and compute nodes are not built.*
 
 - **Sharding.Configuration** (List) — backing: `%SQL.Manager.Catalog:ListShards/ShardedTables`
   - Fields: `selNamespace`

@@ -6,7 +6,7 @@ import { Modal } from './Modal'
 type Notice = { title: string; text: string; tone: 'info' | 'error' }
 let show: ((n: Notice) => void) | null = null
 
-export function notify(text: string, title = 'IMPHC', tone: Notice['tone'] = 'info') {
+export function notify(text: string, title = 'HCMP', tone: Notice['tone'] = 'info') {
   if (show) show({ title, text, tone })
   else console.warn(title + ': ' + text) // shortcut: before the shell mounts there is nowhere to show it
 }

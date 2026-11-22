@@ -1,4 +1,6 @@
-# IMPHC — Implementation Plan for Build Agent
+# HCMP — Implementation Plan for Build Agent
+
+> Formerly named IMPHC; renamed to HCMP (HardCore Management Portal).
 
 > Source: `doc/idea` (product request) + `doc/zIA.xml` (existing internal ObjectScript backup/restore
 > routine — treat as a reference implementation for "which config items matter" and "how IRIS exposes
@@ -12,11 +14,11 @@ docs, local instance behavior) that must be verified empirically rather than ass
 
 ## 0. Naming
 
-The idea doc defines the name as **IMPHC** — "**I**ntersystems **M**anagement **P**ortal **H**ard**C**ore".
+The idea doc defines the name as **HCMP** — "**I**ntersystems **M**anagement **P**ortal **H**ard**C**ore".
 The working directory this project lives in is `IMHC` (no P). Treat this as a naming inconsistency to
 resolve on day one:
 
-- Use **IMPHC** everywhere (package name, web application name, REST namespace, UI title, repo-internal
+- Use **HCMP** everywhere (package name, web application name, REST namespace, UI title, repo-internal
   identifiers) since that's the name with an explicit expansion in the source spec.
 - Flag the directory-name mismatch to the user once; don't silently rename the working directory yourself.
 
@@ -30,8 +32,8 @@ resolve on day one:
 3. Add a capability the stock portal does not have: **cross-node configuration replication for mirror
    members**, gated behind an explicit, off-by-default setting, with a safety confirmation on first
    enable and a selective preview of what will be copied.
-4. Make IMPHC **self-propagating** across mirror nodes: install it once on the first node; from then on,
-   adding a node to IMPHC's own node registry causes IMPHC to install itself there too.
+4. Make HCMP **self-propagating** across mirror nodes: install it once on the first node; from then on,
+   adding a node to HCMP's own node registry causes HCMP to install itself there too.
 5. Ship a frontend with real UX/UI design behind it, not a raw admin-tool skin — see §13.
 
 ## 2. Non-goals / explicit exclusions
@@ -41,7 +43,7 @@ resolve on day one:
   against current docs in Phase 0 which pages are still live in the current IRIS version installed
   locally — build against what's actually present, not against every historical Zen page ever shipped).
 - Does not need to manage OS-level provisioning (creating VMs, installing IRIS itself on a brand-new
-  host). "Self-install across nodes" (§10) means installing **IMPHC** onto hosts that **already run
+  host). "Self-install across nodes" (§10) means installing **HCMP** onto hosts that **already run
   IRIS** and are already configured as mirror members — not standing up IRIS itself.
 
 ## 3. Phase 0 — Discovery (do this before writing application code)
@@ -81,7 +83,7 @@ building against it.
 ## 4. Architecture
 
 - **Backend**: native IRIS application. All server logic in ObjectScript classes, in a dedicated package
-  (e.g. `IMPHC.*`), installed into `%SYS` (needed for privileged access to `Security.*`, `Config.*`,
+  (e.g. `HCMP.*`), installed into `%SYS` (needed for privileged access to `Security.*`, `Config.*`,
   system-level `%SYS.Task`, etc. — verify least-privilege alternatives in Phase 0 rather than defaulting
   to `%SYS` everywhere). Expose functionality as a JSON REST API via `%CSP.REST` dispatch classes — this
   is what both the SPA frontend and inter-node replication calls use. Do not reimplement portal pages as
@@ -89,24 +91,24 @@ building against it.
 - **Frontend**: a single-page application (React + TypeScript, or the stack the design phase in §13
   settles on) served as static assets from an IRIS web application, talking only to the REST API. Own
   its state client-side; no dependence on CSP session-per-page mechanics.
-- **Inter-node communication**: IMPHC-to-IMPHC REST calls over HTTPS, authenticated with credentials
+- **Inter-node communication**: HCMP-to-HCMP REST calls over HTTPS, authenticated with credentials
   stored in the node registry (§6). This is the same REST API surface used by the frontend, plus a set of
   node-to-node-only endpoints (inventory export/import, install probe/bootstrap, health check).
-- **Persistence**: IMPHC's own config/state (node registry, sync settings, audit log) lives in dedicated
+- **Persistence**: HCMP's own config/state (node registry, sync settings, audit log) lives in dedicated
   IRIS persistent classes in a private namespace/globals — not stored as ad hoc globals the way the
   reference `zIA` routine does.
 
-## 5. Data model (IMPHC-owned persistent classes)
+## 5. Data model (HCMP-owned persistent classes)
 
-- `IMPHC.Node` — one row per mirror member IMPHC knows about:
+- `HCMP.Node` — one row per mirror member HCMP knows about:
   `Id, Hostname/IP, SuperServerPort, WebServerPort, IRISUsername, IRISPasswordEncrypted,
   InstallCredential (SSH user / auth method / encrypted secret or key ref), MirrorMemberName,
-  MirrorRole (Primary/Backup/Async/Unknown), IMPHCInstalled (bool), LastSeen, LastSyncStatus.`
-- `IMPHC.Settings` — singleton: `KeepMirrorConfigInSync (bool, default 0)`, sync interval, last full-scan
+  MirrorRole (Primary/Backup/Async/Unknown), HCMPInstalled (bool), LastSeen, LastSyncStatus.`
+- `HCMP.Settings` — singleton: `KeepMirrorConfigInSync (bool, default 0)`, sync interval, last full-scan
   timestamp.
-- `IMPHC.SyncItem` — one row per trackable config object across the categories in §7.2 (type, name/key,
+- `HCMP.SyncItem` — one row per trackable config object across the categories in §7.2 (type, name/key,
   content hash, which nodes currently have it, selected-for-replication flag from the last preview).
-- `IMPHC.AuditLog` — every replication action, install action, and settings change: who, when, what, from
+- `HCMP.AuditLog` — every replication action, install action, and settings change: who, when, what, from
   which node, to which node(s), result.
 
 All secrets (`IRISPasswordEncrypted`, SSH secrets) must be encrypted at rest (use IRIS's built-in
@@ -147,7 +149,7 @@ the table above is a starting point, not the final scope.
 
 ## 7. Mirror detection
 
-On login / dashboard load, IMPHC must detect:
+On login / dashboard load, HCMP must detect:
 - Whether the local instance is a mirror member at all.
 - Its role (Primary / Backup / Async / DR async).
 - The full member list (name, host, ports) as configured locally.
@@ -161,7 +163,7 @@ This is the core differentiating feature. Implement it as a distinct flow, in th
 
 ### 8.1 Setting & warning
 
-- Add `KeepMirrorConfigInSync` toggle in IMPHC settings, **default off**.
+- Add `KeepMirrorConfigInSync` toggle in HCMP settings, **default off**.
 - Flipping it **on** must show a blocking confirmation dialog with (at minimum) the exact warning from
   the spec: *"All the local information on the primary node will be copied to the other ones."* Only
   proceed on explicit confirmation; leave the toggle off if declined.
@@ -171,7 +173,7 @@ This is the core differentiating feature. Implement it as a distinct flow, in th
 On confirmation:
 1. Run an inventory scan of every mirror-relevant category (§6 table, "Yes" rows) on the **primary**
    node.
-2. Call each registered mirror member's IMPHC REST API to fetch the same inventory.
+2. Call each registered mirror member's HCMP REST API to fetch the same inventory.
 3. Diff, per item: present a review screen listing every item with its category, name, and per-node
    presence/status (missing on member / present-and-identical / present-and-different).
 4. Default-check items that are **missing** on a given member (matches the spec: "if they are missing
@@ -185,19 +187,19 @@ On confirmation:
    `Config.MapGlobals/MapRoutines/MapPackages.Create`, `%SYS.Task.ExportTasks`/`ImportTasks`) — transport
    the exported payload (and, for SSL configs, the referenced cert/key/CA file bytes) over the
    node-to-node REST API and apply it with the corresponding `Import`/`Create` call on the target.
-6. Record every applied item in `IMPHC.AuditLog` and update `IMPHC.SyncItem` baselines.
+6. Record every applied item in `HCMP.AuditLog` and update `HCMP.SyncItem` baselines.
 
 ### 8.3 Ongoing auto-sync (while the flag stays on)
 
 - Per the spec: once enabled, subsequent primary-side configuration changes replicate to all other
   members **without asking for confirmation**.
 - Implementation approach: IRIS has no generic "on any config change" trigger, so implement this as a
-  periodic background job (`%SYS.Task`, interval configurable in `IMPHC.Settings`) that re-runs the same
+  periodic background job (`%SYS.Task`, interval configurable in `HCMP.Settings`) that re-runs the same
   inventory/diff from §8.2 and auto-applies any new/changed item in the mirror-relevant categories to
-  every registered member with `IMPHCInstalled = true`, no preview gate. Complement this with
-  synchronous push-on-change from within IMPHC's own UI actions (when an admin edits something in
-  IMPHC itself, push immediately rather than waiting for the next poll) — but the periodic job is the
-  source of truth since changes can also happen outside IMPHC (native portal, terminal, ^%SYS routines).
+  every registered member with `HCMPInstalled = true`, no preview gate. Complement this with
+  synchronous push-on-change from within HCMP's own UI actions (when an admin edits something in
+  HCMP itself, push immediately rather than waiting for the next poll) — but the periodic job is the
+  source of truth since changes can also happen outside HCMP (native portal, terminal, ^%SYS routines).
   Document this polling-vs-trigger tradeoff back to the user; it's a real design decision, not a detail.
 - SSL certificates: when a `Security.SSLConfigs` entry changes, also replicate the underlying cert/key/CA
   files into the target node's `<install-dir>/mgr/certs/` directory (transport as base64 over the
@@ -208,15 +210,15 @@ On confirmation:
 
 ## 9. Node registry & self-install across nodes
 
-1. Admin installs IMPHC manually on the first (primary) node.
-2. From IMPHC's UI, admin adds additional nodes, supplying: hostname/IP, IRIS superserver/web ports, an
-   IRIS user+password IMPHC will use for its REST API, and install-time credentials (an OS-level account
-   IMPHC can use to deploy itself — see below).
-3. On adding a node, IMPHC:
-   - Probes the target for an existing IMPHC health endpoint. If already installed and reachable, just
+1. Admin installs HCMP manually on the first (primary) node.
+2. From HCMP's UI, admin adds additional nodes, supplying: hostname/IP, IRIS superserver/web ports, an
+   IRIS user+password HCMP will use for its REST API, and install-time credentials (an OS-level account
+   HCMP can use to deploy itself — see below).
+3. On adding a node, HCMP:
+   - Probes the target for an existing HCMP health endpoint. If already installed and reachable, just
      registers it.
-   - If not installed, bootstraps it: transfer the IMPHC package (exported class XML + built frontend
-     static assets) to the target and remotely trigger load/compile + enable the IMPHC web application
+   - If not installed, bootstraps it: transfer the HCMP package (exported class XML + built frontend
+     static assets) to the target and remotely trigger load/compile + enable the HCMP web application
      there, then re-probe until its health endpoint responds.
 4. **Open technical decision for the agent to resolve in Phase 0/1, not assume:** IRIS has no built-in
    generic "push code to another instance and run it" REST endpoint. The realistic mechanism is shelling
@@ -226,7 +228,7 @@ On confirmation:
    which is a materially different trust boundary than the IRIS REST credential also being collected —
    make sure the UI clearly separates "IRIS application credential" from "OS/SSH install credential" and
    explains why both are needed.
-   - Prefer SSH key-based auth: on first use of a password credential, have IMPHC generate a keypair and
+   - Prefer SSH key-based auth: on first use of a password credential, have HCMP generate a keypair and
      install its public key on the target (`authorized_keys`) so the plaintext password doesn't need to
      be retained after bootstrap. Treat password retention as a fallback, not the default, and warn in
      the UI if a password must be stored long-term.
@@ -234,10 +236,10 @@ On confirmation:
 
 ## 10. Security & audit
 
-- (Built, see 15.16 and doc/authorization.md: IMPHC_* resources and roles, not `%IMPHC_Admin`.) IMPHC needs its own authorization layer on top of IRIS auth: gate mirror-sync settings changes, node
-  management, and install actions behind a dedicated resource/role (e.g. `%IMPHC_Admin`), not just
+- (Built, see 15.16 and doc/authorization.md: HCMP_* resources and roles, not `%HCMP_Admin`.) HCMP needs its own authorization layer on top of IRIS auth: gate mirror-sync settings changes, node
+  management, and install actions behind a dedicated resource/role (e.g. `%HCMP_Admin`), not just
   generic `%Manager`/`%All`.
-- Log every settings change, replication action (what/where/who), and install action to `IMPHC.AuditLog`,
+- Log every settings change, replication action (what/where/who), and install action to `HCMP.AuditLog`,
   visible in the UI.
 - Secrets: encrypted at rest, never logged, never returned in plaintext by any REST response after
   initial entry (write-only fields in the API).
@@ -256,8 +258,8 @@ On confirmation:
 3. **Dark mode is a first-class requirement, not a stretch goal.** Build the token system so every color is
    a CSS custom property on a themed root element (never a hardcoded hex in component markup), with a
    light set and a dark set, so the whole app reskins by flipping one attribute. Respect
-   `prefers-color-scheme` for the initial value, let the user override it from IMPHC Settings, and persist
-   the override (per-user, server-side alongside the rest of `IMPHC.Data.Settings`, not just
+   `prefers-color-scheme` for the initial value, let the user override it from HCMP Settings, and persist
+   the override (per-user, server-side alongside the rest of `HCMP.Data.Settings`, not just
    `localStorage`, so it follows the admin across devices). The UI mockup (see the published Design
    artifact from this planning phase) already proves this out with a working light/dark toggle driven
    entirely by CSS custom properties — carry that same token structure into the real frontend rather than
@@ -313,25 +315,25 @@ authoritative per-page detail, this list as the sequencing.
    - ✅ **Applications** expanded from 5 to 19 fields (CORS, session/cookie scope, `MatchRoles`,
      login/error/change-password pages). Deferred: the four-subtype split (Web/Client/
      Privileged-Routine/DocDB) — still one generic form.
-   - ✅ **Services** (`IMPHC.Portal.Services`, `/services`) — enable/disable + settings, fixed set,
+   - ✅ **Services** (`HCMP.Portal.Services`, `/services`) — enable/disable + settings, fixed set,
      includes `%Service_Mirror`.
-   - ✅ **Auditing** (`IMPHC.Portal.Auditing`, `/audit/events` + `/audit/log`) — event catalog
+   - ✅ **Auditing** (`HCMP.Portal.Auditing`, `/audit/events` + `/audit/log`) — event catalog
      enable/disable, plus a filterable Audit Log Viewer reading `%SYS.Audit` directly via SQL.
-   - ✅ **System Security Settings** (`IMPHC.Portal.SecuritySettings`, `/security-settings`) —
+   - ✅ **System Security Settings** (`HCMP.Portal.SecuritySettings`, `/security-settings`) —
      singleton form over `Security.System`: auditing on/off, password policy, login throttling,
      sessions, two-factor defaults, security domains.
-   - ✅ **Two-Factor Phone Providers** (`IMPHC.Portal.PhoneProviders`, `/phone-providers`) — full CRUD.
-   - ✅ **X.509 Credentials** (`IMPHC.Portal.X509Credentials`, `/x509-credentials`) — view/edit
+   - ✅ **Two-Factor Phone Providers** (`HCMP.Portal.PhoneProviders`, `/phone-providers`) — full CRUD.
+   - ✅ **X.509 Credentials** (`HCMP.Portal.X509Credentials`, `/x509-credentials`) — view/edit
      metadata/delete; no Create (the real portal's own creation path is a CSR/cert-import wizard,
      not a form save — confirmed live `%SYS.X509Credentials` has no `Create` method at all).
-   - ✅ **LDAP** (`IMPHC.Portal.LDAPConfigs`, `/ldap-configs`) — full CRUD over
+   - ✅ **LDAP** (`HCMP.Portal.LDAPConfigs`, `/ldap-configs`) — full CRUD over
      `Security.LDAPConfigs` (per-connection configs; system-wide LDAP defaults are the `LDAP*`
      fields already exposed on System Security Settings).
-   - ✅ **OAuth 2.0/OpenID Connect** (`IMPHC.Portal.OAuth2Clients`, `/oauth2-clients`) — view/edit/
+   - ✅ **OAuth 2.0/OpenID Connect** (`HCMP.Portal.OAuth2Clients`, `/oauth2-clients`) — view/edit/
      delete existing `OAuth2.Client` rows; no Create (confirmed live it requires a pre-existing
      `ServerDefinition` object plus `ClientType`/`SSLConfiguration` up front — a multi-step wizard
      the real portal also splits into a separate Server Definition page first).
-   - ✅ **SSL/TLS Configs cert/key/CA file upload** (`IMPHC.Portal.Certificates`,
+   - ✅ **SSL/TLS Configs cert/key/CA file upload** (`HCMP.Portal.Certificates`,
      `/certificates/*`) — product decision (2026-09-30): every cert/key/CA file lives in
      `<mgr>/certs` (created on first use), uploaded only, never a typed-in server path. When both a
      cert and a key are present, verified as a matching pair before saving (RSA sign with the key,
@@ -340,29 +342,29 @@ authoritative per-page detail, this list as the sequencing.
      Enabled **X.509 Credentials Create** as a side effect: confirmed live the real portal's own
      "New Credential" dialog has no lower-level Create method either — it's `%New()` +
      `LoadCertificate(path)`/`LoadPrivateKey(path)` + `%Save()`, the same file-path-based mechanism
-     IMPHC now uses, fed from an upload instead of a typed path. Frontend: new `FormField.type =
+     HCMP now uses, fed from an upload instead of a typed path. Frontend: new `FormField.type =
      'certFile'` in `CrudListPage` (upload button, shows the resulting server path, no manual entry)
      and `uploadFile()` in `apiClient.ts` (multipart, bypasses `apiFetch`'s forced
      `application/json` header). Full round-trip (upload, matching pair succeeds, mismatched pair
      blocked, on both SSLConfigs and X509Credentials) verified live.
 10. **M9** — System Operations completion.
     **Status (2026-09-30): done except xDBC Error Log (abandoned) and Shadowing (skipped, legacy).**
-    - ✅ **Processes** (`IMPHC.Portal.Processes.Get/Terminate`, `/processes/:job`,
+    - ✅ **Processes** (`HCMP.Portal.Processes.Get/Terminate`, `/processes/:job`,
       `/processes/:job/terminate`) — detail drill-down (commands/globals counters, OS username,
       parent PID, the three Can-Be-* capability flags) + Terminate via `$SYSTEM.Process.Terminate`.
-    - ✅ **Background Tasks** (`IMPHC.Portal.BackgroundTasks`, `/background-tasks*`) — Compact and
+    - ✅ **Background Tasks** (`HCMP.Portal.BackgroundTasks`, `/background-tasks*`) — Compact and
       Defragment run as real async jobs through `%CSP.UI.System.BackgroundTask:RunTask` (confirmed
       live this is the exact same public launcher the stock portal's own wizards call — nothing
       reimplemented); Truncate runs synchronously via `SYS.Database:ReturnUnusedSpace`, matching
       the real portal's own Truncate dialog. List surfaces the `%SYS.BackgroundTask` extent (any
       running/finished background job, not just these three). All three verified live end-to-end
       against a throwaway test database.
-    - ✅ **CSP Sessions** (`IMPHC.Portal.CSPSessions`, `/csp-sessions`) — `%CSP.Session:SessionInfo`
+    - ✅ **CSP Sessions** (`HCMP.Portal.CSPSessions`, `/csp-sessions`) — `%CSP.Session:SessionInfo`
       query + End Session via `$$DeleteSession^%SYS.cspServer`, the real portal's own entry point.
-    - ✅ **Licensing** (`IMPHC.Portal.Licensing`, `/licensing/*`) — key details, active connections,
+    - ✅ **Licensing** (`HCMP.Portal.Licensing`, `/licensing/*`) — key details, active connections,
       active license servers via `$SYSTEM.License`. No key upload/activation (file-upload scope cut,
       same reasoning as SSL/TLS certs in M8).
-    - ✅ **Transactions** (`IMPHC.Portal.Monitoring`, `/monitoring/transactions`) — turned out to be
+    - ✅ **Transactions** (`HCMP.Portal.Monitoring`, `/monitoring/transactions`) — turned out to be
       a "top 5 longest-running local/ECP transactions" dashboard fed by System Monitor's live
       metrics (`^IRIS.Temp.SysMetrics`), not an in-doubt/two-phase-commit viewer as originally
       guessed; confirmed by reading the real portal's own `DrawHTML` method. Needs System Monitor
@@ -372,32 +374,32 @@ authoritative per-page detail, this list as the sequencing.
       (confirmed live — had to `$SYSTEM.Process.Terminate` a runaway job). Likely depends on gateway
       infrastructure (External Language Servers / JDBC-ODBC bridge) not configured in this
       container; needs re-investigation against an environment that has it before attempting again.
-    - ✅ **System Logs** (`IMPHC.Portal.SystemLogs`, `/system-logs*`) — no single real-portal page
+    - ✅ **System Logs** (`HCMP.Portal.SystemLogs`, `/system-logs*`) — no single real-portal page
       covers this generically (only `%CSP.UI.Portal.ViewLog`, specifically "View System Monitor
       Log", one entry under the System Logs menu); generalized the same tail-large-files behavior
       confirmed live in that class to every real log file under `<mgr>` (messages.log, journal.log,
       alerts.log, SystemMonitor.log, ensinstall.log, iboot.log) via a fixed whitelist, never an
       arbitrary path.
-    - ✅ **System Monitor Dashboard** (`IMPHC.Portal.Monitoring.Dashboard`, `/monitoring/dashboard`)
+    - ✅ **System Monitor Dashboard** (`HCMP.Portal.Monitoring.Dashboard`, `/monitoring/dashboard`)
       — the per-subsystem OK/Warning/Troubled status grid from `^IRIS.Temp.SysMetrics`, folded into
       the same page as Transactions (now tabbed "System Monitor": Dashboard + Transactions).
     - ❌ **Shadowing** — confirmed the classes still exist (`SYS.Shadowing.*`, `Config.Shadows`) but
       per the plan's own hedge this is legacy, superseded by Mirroring; skipped rather than building
       a legacy feature nobody will use ahead of the still-pending mirror-sync work (M4–M6).
 11. **M10** — System Explorer completion. **Status (2026-09-30): done.**
-    - ✅ **Classes** (`IMPHC.Portal.Classes`, `/classes*`) — list (namespace-scoped, via
+    - ✅ **Classes** (`HCMP.Portal.Classes`, `/classes*`) — list (namespace-scoped, via
       `%Library.RoutineMgr:StudioOpenDialog`, the same query Studio's Open dialog and the real
       portal use; requires a `filter` once a namespace has more than 300 classes since that query's
       own `Filter` param confirmed live not to behave as a substring match), view source (via
       `$SYSTEM.OBJ.ExportUDL` to a temp file, read as UTF-8, temp file deleted), delete.
-    - ✅ **Routines** (`IMPHC.Portal.Routines`, `/routines*`) — identical mechanism, scoped to
+    - ✅ **Routines** (`HCMP.Portal.Routines`, `/routines*`) — identical mechanism, scoped to
       `*.mac,*.int,*.inc`.
-    - ✅ **Globals** (`IMPHC.Portal.Globals`, `/globals*`) — list via `%SYS.GlobalQuery:NameSpaceList`;
+    - ✅ **Globals** (`HCMP.Portal.Globals`, `/globals*`) — list via `%SYS.GlobalQuery:NameSpaceList`;
       browse node values via `%Library.Global:Get` (paginated via `LastNode`, confirmed live this is
       the same mechanism the real portal's own global viewer uses); set/kill a node via
       `%Studio.Global:Set/Kill` (confirmed live this is what the real portal's delete-node action
       calls). Full list/browse/set/kill round-trip verified live.
-    - ✅ **SQL extensions** (`IMPHC.Portal.SqlAdmin`, `/sql/current-statements*`,
+    - ✅ **SQL extensions** (`HCMP.Portal.SqlAdmin`, `/sql/current-statements*`,
       `/sql/cached-queries*`) — currently-running statements (any namespace) with Cancel via
       `$SYSTEM.SQL.CancelQuery`, and the per-namespace statement cache doubling as the runtime-
       statistics view (`StatCount`/`StatAverage`/`StatTotal`/`StatStdDev` are columns on the same
@@ -425,7 +427,7 @@ authoritative per-page detail, this list as the sequencing.
       (same as `Security.System`), or a **keyed list** `ListExecute/Fetch` (row 1 = Name) +
       `Create/Get/Modify/Delete(Name,&Properties)` (same as `Security.Users`). Rather than one
       near-identical Portal class per area, built two **generic, whitelisted** wrappers —
-      `IMPHC.Portal.ConfigSingleton` and `IMPHC.Portal.ConfigList` — that `$CLASSMETHOD`-dispatch
+      `HCMP.Portal.ConfigSingleton` and `HCMP.Portal.ConfigList` — that `$CLASSMETHOD`-dispatch
       onto `Config.<area>` for any area on a fixed allow-list (never built from unchecked request
       input beyond picking from that list), plus two generic frontend pages
       (`pages/GenericConfig.tsx`: `ConfigSingletonPage`/`ConfigListPage`) that render every returned
@@ -441,12 +443,12 @@ authoritative per-page detail, this list as the sequencing.
       (singleton), MagTapes (list), Devices (list). Compatibility/LogDaemon/SQL Data Types weren't
       found as separate `Config.*` classes — likely folded into Miscellaneous/elsewhere; not chased
       further given the plan's own "genuinely low-value" framing for this batch.
-    - ✅ **Namespaces edit support** — turned out to already exist (`IMPHC.Portal.Namespaces.Modify`
+    - ✅ **Namespaces edit support** — turned out to already exist (`HCMP.Portal.Namespaces.Modify`
       shipped with M2); nothing to add.
     - ✅ **Remote Databases** — turned out to be the *same* `Config.Databases` rows as Local
       Databases, just with `Server` set instead of `Directory` (confirmed live via the real
       portal's own Remote Databases page — same class, same query, different filter). Extended
-      `IMPHC.Portal.Databases` (not a new area) to accept `server` on Create, skipping all local
+      `HCMP.Portal.Databases` (not a new area) to accept `server` on Create, skipping all local
       file/`SYS.Database` work when set.
     - ✅ **Local Databases remaining fields** (size/expansion/encryption/mirroring) — `Get` now
       merges in the live `SYS.Database` object's `Size`/`MaxSize`/`ExpansionSize`/`EncryptedDB`/
@@ -460,13 +462,13 @@ authoritative per-page detail, this list as the sequencing.
       Operations (operational: mount/dismount + free-space monitoring) and once under System
       Administration/Configuration (provisioning CRUD), confirmed as one of the real portal's
       genuine intentional menu splits (same underlying `Config.Databases`/`SYS.Database` data, two
-      different jobs). IMPHC only had the Configuration entry. Added `Mount`/`Dismount` to
-      `IMPHC.Portal.Databases` (`SYS.Database:MountDatabase`/`DismountDatabase`, confirmed live) +
+      different jobs). HCMP only had the Configuration entry. Added `Mount`/`Dismount` to
+      `HCMP.Portal.Databases` (`SYS.Database:MountDatabase`/`DismountDatabase`, confirmed live) +
       a `mounted` column, a `CrudListPage.extraRowActions` prop so the Mount/Dismount buttons could
       go on the *same* page instead of a forked copy, and a second sidebar entry ("Local Databases"
       under System Operations) pointing at it — one page, two doors in the menu, matching the real
       portal. Full mount/dismount round-trip verified live against a throwaway test database.
-    - ✅ **Report Servers** (`IMPHC.Portal.ReportServers`, `/report-servers`) — backed by
+    - ✅ **Report Servers** (`HCMP.Portal.ReportServers`, `/report-servers`) — backed by
       `%Report.ServerDefinition`, confirmed live a plain `%Persistent` class with no `Create`/`Get`/
       `Modify` convenience wrappers (unlike every `Security.*`/`Config.*` area), so this one uses
       `%New`/`%Save`/`%OpenId`/`%DeleteId` directly, looked up by `Name` via SQL. **Zen Report
@@ -490,7 +492,7 @@ authoritative per-page detail, this list as the sequencing.
 14. **M13** — Connectivity & Servers + Deployment/Kits.
     **Status (2026-09-30): Servers done; Deployment/Kits excluded per user decision (2026-09-30) —
     out of scope, it's about installing/updating IRIS itself, not managing a running one.**
-    - ✅ **Servers** (`IMPHC.Portal.Servers`, `/servers`) — SuperServer listener configurations
+    - ✅ **Servers** (`HCMP.Portal.Servers`, `/servers`) — SuperServer listener configurations
       (which protocols — ECP/Mirror/CSP/Sharding/etc. — each port+bind-address accepts), backed by
       `Security.Servers`, confirmed live via the real portal's own Servers page. Compound key
       (Port, BindAddress), same query-param detail pattern as Applications. Only List/Get verified
@@ -528,7 +530,7 @@ authoritative per-page detail, this list as the sequencing.
    throttle. Keep the defensive single-in-flight-request client (§13.3) regardless — cheap, and it also
    conserves license units — but don't design around "the web server serializes requests" as fact. See
    `doc/portal-inventory.md` Finding 2.
-5. ~~Final naming: IMPHC vs. IMHC~~ **Resolved** — product/app name is **IMPHC**; the working directory
+5. ~~Final naming: HCMP vs. IMHC~~ **Resolved** — product/app name is **HCMP**; the working directory
    stays `IMHC` (cosmetic, not worth renaming).
 
 **Build sequencing decision (confirmed with user, 2026-09-28):** a licensed IRIS instance for mirror
@@ -556,8 +558,8 @@ mirroring). This section re-baselines on a **licensed** instance and replaces §
   Web Gateway (`intersystems/webgateway:2026.3`). Config in `scripts/webgateway*/CSP.ini|CSP.conf`
   (routes `/` to IRIS as `CSPSystem`). Phase 0 Finding 2's "private web server" measurement no longer
   applies; the concurrency question is now the Gateway pool, not the license.
-- **2-node mirror lab**: `scripts/lab-up.sh` → `imphc-discovery` (NODE1, :52773) + `imphc-node2`
-  (NODE2, :52774), mirror `IMPHCMIR`, IMPHC installed on both. Local credentials `_SYSTEM` / `sys`.
+- **2-node mirror lab**: `scripts/lab-up.sh` → `hcmp-discovery` (NODE1, :52773) + `hcmp-node2`
+  (NODE2, :52774), mirror `HCMPMIR`, HCMP installed on both. Local credentials `_SYSTEM` / `sys`.
 
 ### 15.2 What was verified this session
 
@@ -566,7 +568,7 @@ mirroring). This section re-baselines on a **licensed** instance and replaces §
 | All 60 GET endpoints (every area, incl. `%`-named resources/roles/services) | 60/60 → 200 |
 | Write round-trips `tests/api/crud_test.py` (security, DB mount/dismount/compact, namespace, mappings, globals, SQL DDL/DML/explain, web apps, tasks, WQM, phone providers, report servers, LDAP) | 48/48, idempotent, on both nodes as primary |
 | `%Service_Mirror` enable | OK (was `ERROR #2099` on Community) |
-| Mirror create (NODE1) / join failover (NODE2) / failover on NODE1 stop / failback | all OK; IMPHC `/mirror/status` reports roles + members correctly on both nodes |
+| Mirror create (NODE1) / join failover (NODE2) / failover on NODE1 stop / failback | all OK; HCMP `/mirror/status` reports roles + members correctly on both nodes |
 | `$SYSTEM.Sharding.EnableSharding()` | OK |
 | MFT (`%SYS.MFT.Connection.*`) and IntegratedML (`%SYS.ML.*Configuration`) classes | present (were "not found" in M11) |
 | xDBC Error Log (`%SQL.Manager.Catalog:XdbcErrors`) | no longer hangs; needs a namespace arg (`<SUBSCRIPT>` without it) |
@@ -574,9 +576,9 @@ mirroring). This section re-baselines on a **licensed** instance and replaces §
 | `%CSP.UI.Portal.*` page set 2026.3 vs 2026.1 inventory | identical (308 classes) |
 
 **Bugs found and fixed this session** (all reloaded and re-verified on both nodes):
-- `IMPHC.Portal.Mirror.Status`: member list always empty (passed 2 args to the 1-arg
+- `HCMP.Portal.Mirror.Status`: member list always empty (passed 2 args to the 1-arg
   `SYS.Mirror:MemberStatusList`, failed silently). Now uses `CurrentRole`/`CurrentStatus`.
-- `IMPHC.Portal.SQL.Execute`: any DDL/INSERT/UPDATE/DELETE crashed `<INVALID OREF>`, and runtime SQL
+- `HCMP.Portal.SQL.Execute`: any DDL/INSERT/UPDATE/DELETE crashed `<INVALID OREF>`, and runtime SQL
   errors (SQLCODE<0) were returned as an empty success. Now errors are reported and non-SELECTs return
   `rowCount`.
 - `POST /databases/:name/mount` crashed without a JSON body.
@@ -590,9 +592,9 @@ end, process terminate, task run-now.
 
 ### 15.3 Gaps vs. the stock portal (new or newly unblocked)
 
-1. **Database delete keeps `IRIS.DAT`** — IMPHC only removes the `Config.Databases` entry; the real
+1. **Database delete keeps `IRIS.DAT`** — HCMP only removes the `Config.Databases` entry; the real
    portal's delete dialog also deletes the file. Add an explicit, confirmed "also delete database file".
-2. **Mirror management** — IMPHC is read-only; the portal has `Mirror.Create`, `Mirror.Join(Failover|Async)`,
+2. **Mirror management** — HCMP is read-only; the portal has `Mirror.Create`, `Mirror.Join(Failover|Async)`,
    `Mirror.Edit*`, `Mirror.Monitor` (+ add DB to mirror, promote, remove). Now buildable and testable.
 3. **Encryption** (`EncryptionCreate/Database/Manage`) — ❌ in `doc/portal-functions.md`, never covered
    by M8–M13.
@@ -618,19 +620,19 @@ end, process terminate, task run-now.
 | 5. xDBC Error Log | done | namespace-scoped `NamespacesWithXdbcErrors`/`XdbcErrors` (no hang on this tier; probed in a JOB first) + `KillLastError*^%SYS.SQLSRV`; tested with a real JDBC error (`tests/api/JErr.java`). |
 | 6. License activation | done | upload (Certificates pattern) -> `IsValidKey`/`CheckKeyForUpgrade` -> copy to `<mgr>/iris.key` + `%SYSTEM.License.Upgrade()`. Tested only by re-activating the already-active key. |
 
-Tests: `tests/api/m15_test.py` (94 checks), `crud_test.py` still 48/48. Lab: `imphc-m15` + `imphc-m15-gw` (:52780).
+Tests: `tests/api/m15_test.py` (94 checks), `crud_test.py` still 48/48. Lab: `hcmp-m15` + `hcmp-m15-gw` (:52780).
 
 ### 15.4 Self-install mechanism (replaces the SSH plan in §9.4)
 
 Use the target's **Atelier REST API** (`/api/atelier`, present on every IRIS with a Web Gateway):
-1. Probe `GET http(s)://<node>/api/imphc/health`; if 200, just register.
-2. Else `PUT /api/atelier/v1/%SYS/doc/<IMPHC class>.cls` for every class, `POST .../action/compile`,
-   then call a bootstrap endpoint (or `IMPHC.Install.Setup` via a compiled helper) to create the web apps.
-3. Frontend assets: Atelier can't write into `/usr/irissys/csp/imphc`; serve the SPA **from IRIS** instead
+1. Probe `GET http(s)://<node>/api/hcmp/health`; if 200, just register.
+2. Else `PUT /api/atelier/v1/%SYS/doc/<HCMP class>.cls` for every class, `POST .../action/compile`,
+   then call a bootstrap endpoint (or `HCMP.Install.Setup` via a compiled helper) to create the web apps.
+3. Frontend assets: Atelier can't write into `/usr/irissys/csp/hcmp`; serve the SPA **from IRIS** instead
    (bundle stored in a class XData/global, served by a small `%CSP.REST`/`%CSP.StreamServer` route) so the
    whole app is just classes. This also removes the `docker cp` step from `deploy-frontend.sh`.
 4. Credentials needed: one IRIS account with `%Developer` + `%Admin_Secure` on the target (encrypted in
-   `IMPHC.Data.Node`). No OS/SSH credential → the §9.4 dual-trust-boundary UI goes away.
+   `HCMP.Data.Node`). No OS/SSH credential → the §9.4 dual-trust-boundary UI goes away.
 Caveat: the target must have `/api/atelier` enabled; fall back to "install manually" if it is disabled.
 
 ### 15.5 Milestones (new order — licensed work first, keys expire 2026-11-30)
@@ -660,14 +662,14 @@ Caveat: the target must have `/api/atelier` enabled; fall back to "install manua
 ### 15.6 Decisions (user, 2026-11-22)
 
 1. Interoperability/Health: **full parity**, including graphical editors.
-2. Mirror: **full management** in IMPHC, not read-only (supersedes §7 "read-only" and §13 M3 framing).
+2. Mirror: **full management** in HCMP, not read-only (supersedes §7 "read-only" and §13 M3 framing).
 3. Self-install: **Atelier REST only**; no SSH fallback. If `/api/atelier` is disabled on a target, the
    UI tells the admin to install manually.
 4. Licensing: **no new keys** — do the licensed work before 2026-11-30, then continue on Community.
 
 ### 15.7 License-gated menu (status: done, 2026-11-22)
 
-`GET /license/features` (`IMPHC.Portal.Licensing.Features`, the one feature-name → check map: `%LMF.inc`
+`GET /license/features` (`HCMP.Portal.Licensing.Features`, the one feature-name → check map: `%LMF.inc`
 bits via `GetFeature(n)`; `mirror` = `NetworkEnabled()`, `ecp` = `MaxECPServers()>0`, since mirroring has
 no bit) is fetched once after login (`lib/license.tsx`). Nav leaves carry `requires?: FeatureName`
 (`components/Sidebar.tsx`); unlicensed leaves render disabled (`aria-disabled`, focusable, tooltip "Non
@@ -685,13 +687,13 @@ entries/badge verified in Chrome on both editions (2026-11-22); search and the H
 
 ### 15.8 M16 status — full mirror management (2026-11-22)
 
-**Built.** Backend `IMPHC.Portal.Mirror` (read: `Monitor`, `Settings`, `Databases`) + new `IMPHC.Portal.MirrorAdmin`
-(write); REST block `<!-- M16 mirror management -->` in `IMPHC.REST.Dispatch`:
+**Built.** Backend `HCMP.Portal.Mirror` (read: `Monitor`, `Settings`, `Databases`) + new `HCMP.Portal.MirrorAdmin`
+(write); REST block `<!-- M16 mirror management -->` in `HCMP.REST.Dispatch`:
 `GET /mirror/monitor`, `GET|PUT /mirror/config`, `GET|POST /mirror/databases`, `POST /mirror/databases/remove`,
 `POST /mirror/create`, `/mirror/join/failover`, `/mirror/join/async`, `/mirror/promote`, `/mirror/demote`,
 `/mirror/members/remove`, `/mirror/remove`. Promote, demote, remove DB / member / configuration return 400
 unless the body has `confirm: true`; the SPA (`pages/MirrorManage.tsx`, Mirror → Monitor / Setup) sends it only
-from a confirmation Modal. Lab: third node `imphc-node3` (:52775, `scripts/webgateway-node3`, started by `lab-up.sh`, not mirrored by the script).
+from a confirmation Modal. Lab: third node `hcmp-node3` (:52775, `scripts/webgateway-node3`, started by `lab-up.sh`, not mirrored by the script).
 
 **Confirmed live (2026.3), by introspecting `%CSP.UI.Portal.Mirror.*` / `%CSP.UI.System.Mirror` / `%Api.Admin.Endpoints.*`:**
 - Queries `SYS.Mirror:MemberStatusList(mirror)`, `MirroredDatabaseList`, `MissingMirroredDatabases(mirror)`,
@@ -719,7 +721,7 @@ not exercised in a browser. Tests: `python3 -I tests/api/mirror_test.py` (39 che
 
 All three branches (license menu, M16, M15) re-tested by the main session before merging into `dev`,
 then the merged `dev` re-tested on the 3-node lab: crud 48/48, mirror 39/39, license PASS (lab);
-m15 94/94 on a fresh licensed instance (needs `IMPHC_CONTAINER` = the instance behind `IMPHC_BASE`).
+m15 94/94 on a fresh licensed instance (needs `HCMP_CONTAINER` = the instance behind `HCMP_BASE`).
 Browser-checked: license gating (Community + Enterprise), Mirror Monitor/Setup, Encryption, MFT,
 IntegratedML, xDBC, Licensing, DB delete modal. Fixed during review: license search/Home gating,
 expired-key badge, raw mirror status flags, `Licensing.Features` name clash (M15 → `ReductionFeatures`),
@@ -729,18 +731,18 @@ mirror + IntegratedML leaves gated. Open follow-ups:
   English UI; decide on UI language (localize the SPA, or force English server-side).
 - `POST /mirror/members/remove` is exposed as a "Remove" button but never exercised live.
 - System databases still show a Delete button (refused server-side, but should be hidden/disabled).
-- No IMPHC-specific authorization yet (§10 `%IMPHC_Admin`): any IRIS login with portal rights can
+- No HCMP-specific authorization yet (§10 `%HCMP_Admin`): any IRIS login with portal rights can
   run mirror topology / encryption / license actions.
 
 ### 15.10 M4 status — node registry + baseline mirror-config sync (2026-11-22)
 
-**Built.** `IMPHC.Portal.Nodes` (registry, test connection, suggestions), `IMPHC.Portal.Sync` (settings, inventory,
-preview, apply, import), `IMPHC.Util.Secrets` (password encryption); routes in block `<!-- M4 node registry + sync -->`
+**Built.** `HCMP.Portal.Nodes` (registry, test connection, suggestions), `HCMP.Portal.Sync` (settings, inventory,
+preview, apply, import), `HCMP.Util.Secrets` (password encryption); routes in block `<!-- M4 node registry + sync -->`
 (`/nodes[/:id|/suggestions|/:id/test]`, `/sync/settings|inventory|preview|apply|import|audit`), all `%Admin_Secure:USE`.
 SPA: Mirror -> Nodes, Mirror -> Config Sync (both `requires: 'mirror'`).
-- **Passwords**: AES-256-CBC (`$SYSTEM.Encryption`), random IV, key in `<mgr>/imphc-node.key` (chmod 600, node-local, not in
+- **Passwords**: AES-256-CBC (`$SYSTEM.Encryption`), random IV, key in `<mgr>/hcmp-node.key` (chmod 600, node-local, not in
   the DB). Chosen over managed-key/data-element encryption, which needs an activated key. Write-only: no endpoint, error or audit text returns it.
-- **Installed** = `GET /api/imphc/health` answers; `IMPHC.Portal.Nodes.InstallHook` is the (no-op) M5 hook; state `NeedsInstall` when the gateway answers but IMPHC does not.
+- **Installed** = `GET /api/hcmp/health` answers; `HCMP.Portal.Nodes.InstallHook` is the (no-op) M5 hook; state `NeedsInstall` when the gateway answers but HCMP does not.
 - **Toggle** `KeepMirrorConfigInSync`: enabling needs `confirm:true` (UI: blocking Modal with the product-owner wording) and the primary. Ongoing auto-sync is M6; the flag itself does not yet replicate anything.
 - **Inventory** (export via `Security.*.Export` / `%SYS.Task.ExportTasks` XML; `Config.*` properties as JSON for databases, namespaces, mappings;
   `Ens.Config.DefaultSettings.%Export` per Interoperability namespace). Hash = SHA-1 of the payload minus: users: timestamps, last-modified info,
@@ -758,42 +760,42 @@ SPA: Mirror -> Nodes, Mirror -> Config Sync (both `requires: 'mirror'`).
 
 ### 15.11 M5 status - self-install via Atelier (2026-11-22)
 
-Done, verified live on two fresh 2026.3 containers (`imphc-m5a` source, `imphc-m5b` bare target, each behind its own Web Gateway).
+Done, verified live on two fresh 2026.3 containers (`hcmp-m5a` source, `hcmp-m5b` bare target, each behind its own Web Gateway).
 - **SPA served from IRIS.** `scripts/deploy-frontend.sh` builds `frontend/dist`, `scripts/gen-assets.py` turns it into the generated class
-  `IMPHC.Web.Assets` (a `Manifest` XData + one base64 XData per file; chosen because a class is the only thing Atelier can push, it
-  compiles into the code database, and needs no installer global), and loads it with `iris session`. `IMPHC.REST.Static`
-  (`%CSP.REST`, DispatchClass of the `/imphc` web app) decodes and serves it: Content-Type by extension, `immutable` 1-year cache for
-  `assets/*`, `no-cache` for everything else, `index.html` fallback (so `/imphc/` and `/imphc/index.html` both work). Byte-identical to
+  `HCMP.Web.Assets` (a `Manifest` XData + one base64 XData per file; chosen because a class is the only thing Atelier can push, it
+  compiles into the code database, and needs no installer global), and loads it with `iris session`. `HCMP.REST.Static`
+  (`%CSP.REST`, DispatchClass of the `/hcmp` web app) decodes and serves it: Content-Type by extension, `immutable` 1-year cache for
+  `assets/*`, `no-cache` for everything else, `index.html` fallback (so `/hcmp/` and `/hcmp/index.html` both work). Byte-identical to
   `dist` (md5 checked). The app is `AutheEnabled=64` with `MatchRoles=":%DB_IRISSYS"` - without that role the unauthenticated user gets
   a bare 403 (the old "DispatchClass breaks unauthenticated access" problem was exactly that). No csp-directory files any more.
-- **`IMPHC.Install.Remote`**: `Probe(baseUrl,user,password,.info)` and `Install(baseUrl,user,password,.log)` (stable signatures for M4).
-  Calls used: `GET /api/atelier/`, `GET /api/imphc/health`, `PUT /api/atelier/v1/%25SYS/doc/<class>.cls?ignoreConflict=1`
+- **`HCMP.Install.Remote`**: `Probe(baseUrl,user,password,.info)` and `Install(baseUrl,user,password,.log)` (stable signatures for M4).
+  Calls used: `GET /api/atelier/`, `GET /api/hcmp/health`, `PUT /api/atelier/v1/%25SYS/doc/<class>.cls?ignoreConflict=1`
   (`{"enc":false,"content":[lines]}`), `POST .../%25SYS/action/compile` (all names), `POST .../%25SYS/action/query`
-  `SELECT IMPHC.Install_SetupProc()` (Atelier has no execute call; `IMPHC.Install.SetupProc` is a `[SqlProc]` wrapper of `Setup()`),
+  `SELECT HCMP.Install_SetupProc()` (Atelier has no execute call; `HCMP.Install.SetupProc` is a `[SqlProc]` wrapper of `Setup()`),
   then polls `/health` (60 s). Class source comes from the local instance (`%Compiler.UDL.TextServices.GetTextAsStream`), every
-  `IMPHC.*` class incl. `IMPHC.Web.Assets` if generated. Auth is a proactive Basic header (the gateway sends no challenge). Install of
-  48 classes takes ~2 s; re-install = upgrade. `/health` now also returns `imphcVersion` (`IMPHC.Install` `Version` parameter).
+  `HCMP.*` class incl. `HCMP.Web.Assets` if generated. Auth is a proactive Basic header (the gateway sends no challenge). Install of
+  48 classes takes ~2 s; re-install = upgrade. `/health` now also returns `hcmpVersion` (`HCMP.Install` `Version` parameter).
 - **Privileges actually required on the target** (tested with throwaway users): `%Developer` alone -> upload refused ("mapped from a
   database that you do not have write permission on"); `%Developer` + `%DB_IRISSYS` -> upload+compile OK but `Setup` fails with
   `#822 Access Denied`; `%Developer` + `%Admin_Secure` -> full install OK; `%Admin_Secure` alone -> 401 on `/api/atelier`.
   So: `%Developer` + `%Admin_Secure`.
-- **Errors**: Atelier app disabled -> "install IMPHC manually"; wrong password / no Atelier access -> "Authentication failed ...";
+- **Errors**: Atelier app disabled -> "install HCMP manually"; wrong password / no Atelier access -> "Authentication failed ...";
   missing privileges -> "Missing privileges ... needs %Developer, %Admin_Secure"; compile errors surface the first `ERROR #` line.
-- **REST**: `POST /api/imphc/install/probe` -> `{info:{reachable,authenticated,atelier,installed,version,instance,iris}}`;
-  `POST /api/imphc/install/remote` -> `{log:[...]}` (400 + `error` on failure). Body `{baseUrl,user,password}`; password is never
+- **REST**: `POST /api/hcmp/install/probe` -> `{info:{reachable,authenticated,atelier,installed,version,instance,iris}}`;
+  `POST /api/hcmp/install/remote` -> `{log:[...]}` (400 + `error` on failure). Body `{baseUrl,user,password}`; password is never
   echoed or logged. SPA: Mirror > "Install on node" (`/mirror/install`, `requires: 'mirror'`).
-- Tests: `python3 -I tests/api/install_test.py` 13/13 (needs `imphc-m5a` :52792 + `imphc-m5b` :52793); `crud_test.py` 48/48 on both the
+- Tests: `python3 -I tests/api/install_test.py` 13/13 (needs `hcmp-m5a` :52792 + `hcmp-m5b` :52793); `crud_test.py` 48/48 on both the
   source (after the new deploy script) and the freshly installed target.
-- Not verified: the SPA panel in a browser (only `npm run build`); https targets (a default `IMPHC.Client` SSL config is created
+- Not verified: the SPA panel in a browser (only `npm run build`); https targets (a default `HCMP.Client` SSL config is created
   but never exercised); a very large install through a gateway with a short response timeout (the call is synchronous, ~2 s here);
   the UI shows only the error on failure, not the partial step log.
 
 ### 15.12 M6 status - ongoing auto-sync + SSL file replication + sync edge cases (2026-11-22)
 
-**Built.** `IMPHC.Portal.AutoSync` (engine, status, push hook target, settings/registry replication), `IMPHC.Task.AutoSync`
-(`%SYS.Task.Definition`), extensions in `IMPHC.Portal.Sync`, one `OnPostHTTP` hook in `IMPHC.REST.Dispatch`, SPA panel in
+**Built.** `HCMP.Portal.AutoSync` (engine, status, push hook target, settings/registry replication), `HCMP.Task.AutoSync`
+(`%SYS.Task.Definition`), extensions in `HCMP.Portal.Sync`, one `OnPostHTTP` hook in `HCMP.REST.Dispatch`, SPA panel in
 Mirror -> Config Sync. New routes (all `%Admin_Secure:USE`): `GET /sync/auto/status`, `PUT /sync/auto/interval {seconds}`,
-`POST /sync/auto/run` (Sync now, 202, background), `POST /sync/imphc-config` (node-to-node). `GET /sync/settings` now carries `autoSync`.
+`POST /sync/auto/run` (Sync now, 202, background), `POST /sync/hcmp-config` (node-to-node). `GET /sync/settings` now carries `autoSync`.
 
 **Auto-sync rules (decisions).**
 - While `KeepMirrorConfigInSync` is on, the PRIMARY re-runs the M4 preview against every registered node in state Ready and applies every
@@ -802,35 +804,35 @@ Mirror -> Config Sync. New routes (all `%Admin_Secure:USE`): `GET /sync/auto/sta
 - **Never deletes.** Objects that exist on a member but no longer on the primary are only reported ("extra on member", per node, in the
   status and in the preview). This is the safe reading of the spec ("replicated" = created/updated); deletion would be one wrong click
   or one mis-scoped primary away from data loss on a member.
-- **Task.** Task `IMPHC Auto Sync` (class `IMPHC.Task.AutoSync`, `%SYS`, RunAsUser `_SYSTEM`) is created when the flag is enabled, suspended
+- **Task.** Task `HCMP Auto Sync` (class `HCMP.Task.AutoSync`, `%SYS`, RunAsUser `_SYSTEM`) is created when the flag is enabled, suspended
   when disabled; it exists on **every** member and does nothing unless the local role is Primary and the flag is on. Task Manager's floor is
-  one minute, so it fires every minute and loops inside the minute; the interval (`IMPHC.Data.Settings.AutoSyncIntervalSeconds`, default 60,
-  minimum 10, editable in the UI) is honoured by a due-check on the last start. The task is excluded from the sync inventory (`TaskClass NOT LIKE 'IMPHC.%'`).
-- **Push hook.** `IMPHC.REST.Dispatch:OnPostHTTP` (one method): after a non-GET request with a 2xx status whose first path segment is
+  one minute, so it fires every minute and loops inside the minute; the interval (`HCMP.Data.Settings.AutoSyncIntervalSeconds`, default 60,
+  minimum 10, editable in the UI) is honoured by a due-check on the last start. The task is excluded from the sync inventory (`TaskClass NOT LIKE 'HCMP.%'`).
+- **Push hook.** `HCMP.REST.Dispatch:OnPostHTTP` (one method): after a non-GET request with a 2xx status whose first path segment is
   users, roles, resources, applications, ssl-configs, certificates, x509-credentials, namespaces, databases, mappings or tasks it calls
-  `AutoSync.Kick()`. Kick is a no-op unless flag on + primary, sets `^IMPHC.AutoSync("pending")` and `JOB`s `Worker()` unless one is alive
-  (lock `^IMPHC.AutoSync("worker")`). The worker waits 2 s (a burst of writes = one run), clears `pending`, runs, and loops while `pending` is set
+  `AutoSync.Kick()`. Kick is a no-op unless flag on + primary, sets `^HCMP.AutoSync("pending")` and `JOB`s `Worker()` unless one is alive
+  (lock `^HCMP.AutoSync("worker")`). The worker waits 2 s (a burst of writes = one run), clears `pending`, runs, and loops while `pending` is set
   again; if a run is already in progress it retries (max 12 x 5 s). Never blocks or throws into the HTTP request. Measured: push to both members within ~20 s end to end.
-- **Concurrency.** `Run()` takes `^IMPHC.AutoSync("run")` with timeout 0: two runs never overlap (task vs worker vs Sync now). Each run stores
+- **Concurrency.** `Run()` takes `^HCMP.AutoSync("run")` with timeout 0: two runs never overlap (task vs worker vs Sync now). Each run stores
   `{startUTC,endUTC,trigger,ok,applied,failed,nodes[{applied,failed,extra,extraItems,errors}],errors}` in `Settings.LastAutoRun` (node-local) and writes an
   audit row (`category=sync`) when something was applied or failed. A "different" item that still differs right after our own apply (host-specific field) is remembered
-  in `^IMPHC.AutoSync("noop")` and not re-applied every cycle until the primary's hash changes.
-- **Failover / who follows whom.** `%SYS` is not mirrored, so IMPHC's own settings are replicated as part of each run (`PushConfig`, only when a signature changed;
+  in `^HCMP.AutoSync("noop")` and not re-applied every cycle until the primary's hash changes.
+- **Failover / who follows whom.** `%SYS` is not mirrored, so HCMP's own settings are replicated as part of each run (`PushConfig`, only when a signature changed;
   forced when the flag is switched off, so a stale "on" cannot wake a member up after a later failover): the flag, the interval, and the **node registry**
   (hostname, port, https, SSL config, user, member name, password). Registry passwords are decrypted on the primary and sent inside the same authenticated
-  node-to-node request as every other payload; the member **re-encrypts them with its own `<mgr>/imphc-node.key`**; the key never leaves a node. (Use an https node
+  node-to-node request as every other payload; the member **re-encrypts them with its own `<mgr>/hcmp-node.key`**; the key never leaves a node. (Use an https node
   entry in production: on plain http that password crosses the wire in clear, exactly like the Basic credentials of the channel itself.) A member never registers itself
   (row with its own `MirrorMemberName` skipped) and keeps rows it already had. Not replicated: last-run summary, bookkeeping, node state. After a failover the new
   primary's task (already created and enabled by the replicated flag) starts acting as soon as its role is Primary. Limitation: the registry the old primary shipped has no row
   for the old primary itself (a node does not register itself), so the new primary does not push to it until that node is registered on it (Mirror -> Nodes).
-- Excluded as in M4: mirror topology, journal/startup/memory, encryption keys, license; plus `IMPHC.*` tasks and `IRIS*`/mirrored databases.
+- Excluded as in M4: mirror topology, journal/startup/memory, encryption keys, license; plus `HCMP.*` tasks and `IRIS*`/mirrored databases.
 
 **SSL/TLS files.** For an `sslconfig` item the primary adds `files[]` = `{field, path, name, exists, sha1, inCerts, data(base64)}` for CertificateFile / PrivateKeyFile / CAFile
 (<= 2 MB each) plus `needsPassword`. That is everything that crosses the wire for the files, inside `/sync/import` (authenticated, same channel as the other payloads); contents are never logged
 or audited (the audit/result text only has file names, "copied ... to mgr/certs", and the original path when it was outside `mgr/certs`). The member: creates `<mgr>/certs`, restricts the name to
 `[A-Za-z0-9._-]` (no directory part; a hostile name is refused), writes the bytes, **re-hashes** and fails the item on mismatch, `chmod 600` the private key / `644` the others, rewrites the
 paths in the imported config to `<mgr>/certs/<name>`, imports. A different file of the same name already in `mgr/certs` is **kept** as `<name>.replaced-<UTC>` (mode 600) before being replaced.
-Content hash = config XML with paths reduced to file names + the files' SHA-1s, so a changed certificate counts as "different" (found by the poll even when changed outside IMPHC).
+Content hash = config XML with paths reduced to file names + the files' SHA-1s, so a changed certificate counts as "different" (found by the poll even when changed outside HCMP).
 Private-key passwords are still never exported; if the config has one the result warns "re-enter it on this member".
 
 **Edge-case rules (baseline apply and auto-sync use the same code).**
@@ -849,21 +851,21 @@ Private-key passwords are still never exported; if the config has one the result
   Web app existing with another namespace: overwritten with the primary's namespace, the member keeps its own physical `Path`. User with different roles: roles replaced by the primary's (password hash is not compared).
 - **Partial failure.** Items are independent and applied in dependency order; each result is reported per item; earlier items are not rolled back (no cross-item transaction), only the in-item rollbacks above (task, database rename). A failed item leaves the member as it was.
 - **Node unreachable / not Ready:** preview marks it skipped with the reason; apply fails its items at once ("node is not Ready") instead of waiting on a dead host; auto-sync re-tests non-Ready nodes each run.
-- **Target becomes primary / two primaries.** Members refuse `/sync/import` and `/sync/imphc-config` while they are the primary; the primary re-checks its own role before each node and aborts the rest with per-item errors if demoted. Mirror arbitration guarantees one primary; the old primary coming back is a Backup and does nothing.
+- **Target becomes primary / two primaries.** Members refuse `/sync/import` and `/sync/hcmp-config` while they are the primary; the primary re-checks its own role before each node and aborts the rest with per-item errors if demoted. Mirror arbitration guarantees one primary; the old primary coming back is a Backup and does nothing.
 
 **Tests (3-node lab).** `python3 -I tests/api/autosync_test.py` 55 checks incl. a real failover (stop NODE1 -> NODE2 primary, its auto-sync pushes a new object to NODE3, NODE1 back as Backup and caught up, stop NODE2 -> NODE1 primary again, NODE2 back as Backup;
 `AUTOSYNC_NO_FAILOVER=1` = 44 checks, 44/44; the full run was 53/55 twice, the only failures being a stale last-run on NODE2 from the previous run's failover, fixed in the test), `python3 -I tests/api/sync_edge_test.py` 47/47,
-`sync_test.py` 69/69, `crud_test.py` 48/48, `mirror_test.py` 39/39, `npm run build` OK. Lab left as: NODE1 primary, NODE2 Backup, NODE3 Async, flag off, task `IMPHC Auto Sync` suspended on all three, no ZAuto* objects/files/registry rows.
+`sync_test.py` 69/69, `crud_test.py` 48/48, `mirror_test.py` 39/39, `npm run build` OK. Lab left as: NODE1 primary, NODE2 Backup, NODE3 Async, flag off, task `HCMP Auto Sync` suspended on all three, no ZAuto* objects/files/registry rows.
 **Incident to remember:** a test cleanup that `rm -rf`'d the directory of a still-mounted (config-deleted) database froze all three Write Daemons ("Error opening volume to write block 2"); recovery needed container restarts and, on NODE2, `^STURECOV` (dismount the zauto DBs, reset journal restore). Tests now delete databases with `deleteFile=1` and only remove directories that hold no `IRIS.DAT`.
-**Not verified:** the SPA panel in a browser (build + deploy only); https registry nodes; concurrent task creation by another process during the task-ID counter trick (guarded by a lock only against IMPHC itself); a primary demoted in the middle of an apply (code path present, not provoked); X.509 and Interoperability items.
+**Not verified:** the SPA panel in a browser (build + deploy only); https registry nodes; concurrent task creation by another process during the task-ID counter trick (guarded by a lock only against HCMP itself); a primary demoted in the middle of an apply (code path present, not provoked); X.509 and Interoperability items.
 
 ### 15.13 M17 status - sharding (2026-11-22)
 
-Done, verified live on two fresh 2026.3 containers (`imphc-sh1` :52794, `imphc-sh2` :52795, each behind its own Web Gateway). Supersedes
+Done, verified live on two fresh 2026.3 containers (`hcmp-sh1` :52794, `hcmp-sh2` :52795, each behind its own Web Gateway). Supersedes
 the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 portal has `Sharding.NodelevelConfig`; the namespace-level
 `AssignShard` wizard is legacy and not built). Not built: mirrored clusters (`InitializeMirrored`/`AttachAsMirroredNode`), compute nodes
 (`AttachAsComputeNode` failed in the lab with `ERROR #5002 ... %BigData.SQMMessaging cliclose` after registering the node on sh1, so it is not offered).
-- Backend `IMPHC.Portal.Sharding`, routes block `<!-- M17 sharding -->` (all `%Admin_Secure:USE` via `SyncAllowed`):
+- Backend `HCMP.Portal.Sharding`, routes block `<!-- M17 sharding -->` (all `%Admin_Secure:USE` via `SyncAllowed`):
   `GET /sharding/status`, `POST /sharding/enable|initialize|attach|detach|verify|rebalance`, `GET|PUT /sharding/settings`,
   `GET /sharding/tables`, `GET /sharding/table-details?name=`. Every call except `status` returns `400 {"error":"...Sharding is not available with the
   current license"}` without license bit 18 (`$$Sharding^%SYS.LICENSE()`, the portal's check); `status` answers `{licensed:false}`.
@@ -875,7 +877,7 @@ the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 porta
 - Facts confirmed live: **enable needs an instance restart, and Initialize/Attach need another** (IRIS then reports `ERROR #9378 requires restart`; the API
   turns that into `ok:true, restartRequired:true, warning`). `Detach()` acts on the *local* instance (call it on the node that leaves; node 1 is refused). With
   sharded tables a detached node is only "pending removal" (ListNodes prints `[2**]`) until `Rebalance` on node 1 moves its buckets; then it is gone. Catalog queries and
-  `Rebalance` must run in the cluster namespace. Rebalance state is `^IMPHC.Sharding("rebalance")` (in %SYS) + `CheckRebalanceProgress`; a dead job reads as `terminated`.
+  `Rebalance` must run in the cluster namespace. Rebalance state is `^HCMP.Sharding("rebalance")` (in %SYS) + `CheckRebalanceProgress`; a dead job reads as `terminated`.
 - SPA: System Administration > Configuration > Sharding (`/sharding`, `requires: 'sharding'`, greyed out + route-guarded on Community). Detach asks in a Modal and sends `confirm:true`.
 - Tests: `python3 -I tests/api/sharding_test.py` 35/35 on a fresh lab (enable, restart, initialize, attach, 2 nodes healthy, 100 rows split across both shards, rebalance, verify,
   detach refused without confirm / with it, rebalance completes the removal, all rows on shard 1); `crud_test.py` 48/48 on sh1; `npm run build` OK. Community 2026.3:
@@ -889,8 +891,8 @@ the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 porta
 2. **Remove mirror member**: must be exercised live (on a throwaway mirror, not the main lab).
 3. **DB delete with file**: also remove the database directory when it is left empty/only `stream/`.
 4. **System databases**: hide the Delete button for them.
-5. **Authorization**: build what is needed — dedicated IMPHC resource(s)/role(s) (plan §10, e.g.
-   `%IMPHC_Admin`), enforced centrally on the REST API, documented, reflected in the UI.
+5. **Authorization**: build what is needed — dedicated HCMP resource(s)/role(s) (plan §10, e.g.
+   `%HCMP_Admin`), enforced centrally on the REST API, documented, reflected in the UI.
 Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Docker limit).
 
 ### 15.15 Sync edge cases + single-XML installer (user, 2026-11-22)
@@ -900,20 +902,20 @@ Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Do
   database config with the same name but a different definition is renamed (NAME_LOCAL…, namespaces and
   mappings re-pointed, data untouched); mirrored/system DBs are reported, never renamed. Shown in the
   preview, audited, plus a general edge-case audit (ordering, partial failure, case, failover mid-apply).
-- **Installer** (wave 3c): ONE XML file, built by a script from the repo (`dist/IMPHC.xml`), loaded with
-  `$SYSTEM.OBJ.Load("IMPHC.xml","ck")` in %SYS on a bare instance, creates everything: all IMPHC classes,
+- **Installer** (wave 3c): ONE XML file, built by a script from the repo (`dist/HCMP.xml`), loaded with
+  `$SYSTEM.OBJ.Load("HCMP.xml","ck")` in %SYS on a bare instance, creates everything: all HCMP classes,
   the SPA assets class, web applications, roles/resources (incl. the §15.14 authorization model), the
   auto-sync task definition (suspended), directories/files on the filesystem (`<mgr>/certs`, the node
-  key) — via a compile-time projection or an explicit `IMPHC.Install` run step embedded in the XML — and
+  key) — via a compile-time projection or an explicit `HCMP.Install` run step embedded in the XML — and
   is idempotent (re-load = upgrade, keeps data/settings). `Install.Remote` must install from the same
   artifact (same class set), so manual and remote installs can't drift.
 
 ### 15.16 Wave 3b status — the five §15.14 decisions (2026-11-22)
 
-Built and verified live on two fresh 2026.3 containers (`imphc-fx1`/`imphc-fx2`, a throwaway 2-node mirror `FXMIR`).
+Built and verified live on two fresh 2026.3 containers (`hcmp-fx1`/`hcmp-fx2`, a throwaway 2-node mirror `FXMIR`).
 
 1. **English server-side — done.** `%CSP.REST` calls `%response.MatchLanguage()` (from Accept-Language) in `Page` *before*
-   `OnPreDispatch`; `IMPHC.REST.Dispatch:OnPreDispatch` then sets `%response.Language`, `%session.Language` = `en` and
+   `OnPreDispatch`; `HCMP.REST.Dispatch:OnPreDispatch` then sets `%response.Language`, `%session.Language` = `en` and
    `%MessageDictionary.SetSessionLanguage("en")` — the one place. `tests/api/lang_test.py`: monitor, status-text errors (unknown user/role/task),
    audit events, mirror status under `it-IT`/`de-DE`/`fr-FR` all English; the same test fails on the old code (Italian "Primario/Attivo",
    "ERRORE #838: L'utente ... non esiste", French "Principal/Actif").
@@ -932,15 +934,15 @@ Built and verified live on two fresh 2026.3 containers (`imphc-fx1`/`imphc-fx2`,
    `IRIS*` databases; ENSLIB/HSLIB/HSSYS/HSCUSTOM/HSSYSLOCALTEMP return 0, so those five are a hardcoded second list
    (`Databases.IsSystem`, marked `shortcut:`). `GET /databases[/:name]` return `system`; the SPA hides Delete (`CrudListPage.canDelete`);
    `DELETE` now refuses a system DB even without `deleteFile`.
-5. **Authorization — done.** `IMPHC.REST.Authz` (one policy table, default-deny for unmapped writes, GET default `IMPHC_View`), enforced in
-   `OnPreDispatch`; resources `IMPHC_View/Operate/Security/Config/Mirror`, roles `IMPHC_Viewer/Operator/Administrator` created by
+5. **Authorization — done.** `HCMP.REST.Authz` (one policy table, default-deny for unmapped writes, GET default `HCMP_View`), enforced in
+   `OnPreDispatch`; resources `HCMP_View/Operate/Security/Config/Mirror`, roles `HCMP_Viewer/Operator/Administrator` created by
    `Install.SetupSecurity`; `GET /me`; SPA `needs` on nav leaves, `CrudListPage` and write buttons. `%`-prefixed user names are accepted by
-   IRIS but `IMPHC_*` was chosen. Ad-hoc `SyncAllowed()` removed. Node-to-node routes need `IMPHC_Mirror` on the member's account
+   IRIS but `HCMP_*` was chosen. Ad-hoc `SyncAllowed()` removed. Node-to-node routes need `HCMP_Mirror` on the member's account
    ("Test connection" says so when it lacks it). Full model, route table, caveats: `doc/authorization.md`.
    Review fix (live-found): roles that carried IRIS resources still got EMPTY lists (SQLCODE -99 on class queries, swallowed). Now the API app has
-   `MatchRoles=":%All"`, the IMPHC gate evaluates the caller's own roles, and SQL/globals/classes/routines drop the app role (caller's own
-   IRIS rights apply, clean 4xx otherwise; `Dispatch.Http500` maps <PROTECT> to 403); roles hold only IMPHC_* resources; `/tasks` writes need
-   IMPHC_Security. `tests/api/authz_test.py` 199 checks (incl. content equality viewer vs _SYSTEM, operator with/without USER rights) (viewer all writes 403,
+   `MatchRoles=":%All"`, the HCMP gate evaluates the caller's own roles, and SQL/globals/classes/routines drop the app role (caller's own
+   IRIS rights apply, clean 4xx otherwise; `Dispatch.Http500` maps <PROTECT> to 403); roles hold only HCMP_* resources; `/tasks` writes need
+   HCMP_Security. `tests/api/authz_test.py` 199 checks (incl. content equality viewer vs _SYSTEM, operator with/without USER rights) (viewer all writes 403,
    operator ops only, administrator + `_SYSTEM` everything, node registered with admin vs viewer credentials), `frontend/scripts/authz-gate.test.mjs`.
 
 **Tests (this wave):** crud 48/48 and authz 171/171 + lang on both nodes; license PASS; `m15_test.py` 104/104 on a non-mirrored instance
@@ -957,15 +959,15 @@ X-HTTP-Method-Override, no auth, bad password) all refused. Note: every non-de-e
 
 ### 15.17 Wave 3c status - single-XML installer (2026-11-22)
 
-Done and verified live on a bare 2026.3 container (`imphc-inst` behind `imphc-inst-gw`). Operator doc: `doc/install.md`.
-- **Build**: `scripts/build-installer.sh` -> `dist/IMPHC.xml` (git-ignored; 53 classes, ~1.2 MB). IRIS does the export (a throwaway container
-  imports `src/IMPHC` + generated `IMPHC.Web.Assets`, compiles, `$SYSTEM.OBJ.Export("IMPHC.*.CLS")`), not a hand-written XML generator,
+Done and verified live on a bare 2026.3 container (`hcmp-inst` behind `hcmp-inst-gw`). Operator doc: `doc/install.md`.
+- **Build**: `scripts/build-installer.sh` -> `dist/HCMP.xml` (git-ignored; 53 classes, ~1.2 MB). IRIS does the export (a throwaway container
+  imports `src/HCMP` + generated `HCMP.Web.Assets`, compiles, `$SYSTEM.OBJ.Export("HCMP.*.CLS")`), not a hand-written XML generator,
   so the file is guaranteed loadable and carries class definitions exactly as IRIS stores them.
-- **Auto setup**: `IMPHC.Install.Projection` (`%Projection.AbstractProjection`, `DependsOn` Install/Settings/Node/AuditLog/Secrets) calls
-  `IMPHC.Install.Setup(1)` from `CreateProjection`. Verified: fires exactly once on Load+compile (counter `^IMPHC.Install("runs")`,
-  `IMPHC.Install.Runs()`), does not fire when an unrelated class (`IMPHC.Util.Json`) is compiled.
+- **Auto setup**: `HCMP.Install.Projection` (`%Projection.AbstractProjection`, `DependsOn` Install/Settings/Node/AuditLog/Secrets) calls
+  `HCMP.Install.Setup(1)` from `CreateProjection`. Verified: fires exactly once on Load+compile (counter `^HCMP.Install("runs")`,
+  `HCMP.Install.Runs()`), does not fire when an unrelated class (`HCMP.Util.Json`) is compiled.
 - **Setup** now also creates `<mgr>/certs` and the node key (`Secrets.EnsureKey`, never overwrites), prints a created/updated summary.
-  `IMPHC.Install.Uninstall(deleteData=0)` removes web apps, `IMPHC_*` roles/resources, `IMPHCStatic`; keeps data globals and the key
+  `HCMP.Install.Uninstall(deleteData=0)` removes web apps, `HCMP_*` roles/resources, `HCMPStatic`; keeps data globals and the key
   unless `deleteData=1`. No auto-sync task definition exists in the codebase yet, so none is created.
 - **Remote.Install**: same class set (Projection included); it reads `Runs()` before/after the compile and runs `SetupProc` only if the
   projection did not fire (an unchanged-class self-install showed the compile does NOT re-fire it: counter 1 -> 2 via the fallback).
@@ -996,14 +998,14 @@ directories; `ClearDatabaseList` + `AddDatabaseToList(name)`), writes `manifest.
 the mirrored DB with `MirrorActivationRequired = 1`; then `SYS.Mirror.ActivateMirroredDatabase(dir)` + `CatchupDB($lb(sfn))` (both
 return plain 1) -> monitor row `Dejournaling / Caught up`. `Config.Databases.Create(name, Directory)` for a missing config.
 
-**Design (`IMPHC.Portal.MirrorCopy`)**
+**Design (`HCMP.Portal.MirrorCopy`)**
 - `POST /mirror/databases {copy: "auto"|"manual"}` (primary; absent = manual). `auto` starts a background job (`JOB`); `POST /mirror/copy
   {directory, stagingDir}` starts one for a DB that is already mirrored (retry, or after registering another node). Job state
-  in `^IMPHC.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Backing up/Hashing/Sending/Done/Partial/Failed + per member
+  in `^HCMP.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Backing up/Hashing/Sending/Done/Partial/Failed + per member
   state: Sending n/total bytes, Activating, Verifying, Done, Failed, manual-needed; field `firstJournalForRecovery` = the manifest's).
-  Audited in `IMPHC.Data.AuditLog` (category `mirror-copy`).
-- Primary: run lock `^IMPHC.MirrorCopy("run")`; refuses while a backup abort is in progress; saves the `Backup.General` database list,
-  replaces it by this DB, `Backup.Online.Run("F", <mgr>/imphc-copy/copy<id>/)`, reads the manifest, and ALWAYS puts the original list back (also
+  Audited in `HCMP.Data.AuditLog` (category `mirror-copy`).
+- Primary: run lock `^HCMP.MirrorCopy("run")`; refuses while a backup abort is in progress; saves the `Backup.General` database list,
+  replaces it by this DB, `Backup.Online.Run("F", <mgr>/hcmp-copy/copy<id>/)`, reads the manifest, and ALWAYS puts the original list back (also
   after an error; tested with a failing staging dir). IRIS has no "is a backup running" call: `AbortBackup` is NOT used as a probe (it
   would kill someone else's backup); `Backup.Online.Run` itself fails when another backup is active, and that error fails the job.
   Then sha256 per file of the backup dir, transfer, delete the staging dir.
@@ -1011,7 +1013,7 @@ return plain 1) -> monitor row `Dejournaling / Caught up`. `Config.Databases.Cre
   registry / never tested -> `manual-needed`, the job ends `Partial`. Otherwise `/mirror/copy/receive/begin|chunk|finish|abort` over
   `Nodes.Call`, once per backup file (`begin {directory, name, size, sha256, group, file, total}`; 1 MB raw chunks, base64 in JSON, offset
   checked; `finish` verifies size + sha256 of that file, the last one sends `install: true`), then the sender polls the member's
-  `/mirror/monitor` until the DB is `Caught up` (3 min). Staging on the member: `<mgr>/imphc-copy/rx<group>/`, needs 2x the backup size free.
+  `/mirror/monitor` until the DB is `Caught up` (3 min). Staging on the member: `<mgr>/hcmp-copy/rx<group>/`, needs 2x the backup size free.
 - Member install: manifest must exist; config created if missing (dir created), DB dismounted, `Backup.Online.Restore` of that DB into
   the same directory + `FinishRestore`, mount, Activate (only if `MirrorActivationRequired`) + CatchupDB. Any failure rolls back (dismount,
   delete the config it created, delete the file it placed) and the staging dir is deleted: no half mounted DB. A DB that is already active
@@ -1022,7 +1024,7 @@ return plain 1) -> monitor row `Dejournaling / Caught up`. `Config.Databases.Cre
   IRIS.DAT but is not configured). The user does the backup/restore by hand (`Backup.Online.Run` on the primary, `Restore` + `FinishRestore`
   on the member). UI: Mirror / Monitor (add dialog: Automatic / Manual, size, the online-backup note below; "waiting for activation"
   table; "I copied the file..." dialog; job progress card).
-- Authz: all new POSTs need IMPHC_Mirror (explicit `W /mirror/copy*` rule), GETs IMPHC_View; added to `authz_test.py` WRITES.
+- Authz: all new POSTs need HCMP_Mirror (explicit `W /mirror/copy*` rule), GETs HCMP_View; added to `authz_test.py` WRITES.
 
 **Write daemon, measured (`mirror_copy_test.py` watchdog: own IRIS session, `IsWDSuspended()` every 10 ms + one timed write per loop
 into the DB being copied; asserts total suspension < 10 s, longest pause < 5 s, max write latency < 1 s on every automatic copy):**
@@ -1046,18 +1048,18 @@ during the copy), DBs above ~1 GB, encrypted DBs, https node registry entries, a
 
 ### 15.19 TLS lab + SSL mirror (2026-11-22) - verified live
 
-- **Certs** `scripts/tls/gen-certs.sh`: openssl CA + one cert/key per node (CN `imphc-tN`, SAN = IRIS host, gateway host `imphc-tN-gw`,
+- **Certs** `scripts/tls/gen-certs.sh`: openssl CA + one cert/key per node (CN `hcmp-tN`, SAN = IRIS host, gateway host `hcmp-tN-gw`,
   localhost, 127.0.0.1; server+client EKU) into `<repo>/.tls/` (gitignored with `*.pem *.crt *.key`). Idempotent. Never committed.
-- **Lab** `scripts/tls/lab-up.sh` (`NODES="3"` re-creates one node; `IMPHC_KEY_DIR` = dir with iris.key): `imphc-t1/t2/t3` + gateways
-  `imphc-tN-gw`, host ports http 5280N / https 5281N. Gateway config from `scripts/tls/webgateway/` (`CSP.conf` loads `mod_ssl` +
+- **Lab** `scripts/tls/lab-up.sh` (`NODES="3"` re-creates one node; `HCMP_KEY_DIR` = dir with iris.key): `hcmp-t1/t2/t3` + gateways
+  `hcmp-tN-gw`, host ports http 5280N / https 5281N. Gateway config from `scripts/tls/webgateway/` (`CSP.conf` loads `mod_ssl` +
   `socache_shmcb`, `Listen 443`, vhost with the node cert mounted at `/tls`). Each instance gets `<mgr>/certs/{ca.pem,node.pem,node.key}`.
-  The mirror is created by `tests/api/tls_test.py` through the IMPHC API, not by the script.
+  The mirror is created by `tests/api/tls_test.py` through the HCMP API, not by the script.
 - **Product**: `SYS.Mirror.CreateNewMirrorSet/JoinMirrorAs*Member` take a by-ref `SSLInfo` (class docs): with `UseSSL=1` on create (join takes
-  it from the primary) they create/update `%MirrorServer` + `%MirrorClient` (`SYS.Mirror.UpdateMirrorSSL`). IMPHC: payload `ssl:{CAFile,
+  it from the primary) they create/update `%MirrorServer` + `%MirrorClient` (`SYS.Mirror.UpdateMirrorSSL`). HCMP: payload `ssl:{CAFile,
   CertificateFile, PrivateKeyFile, PrivateKeyPassword, TLSMinVersion, TLSMaxVersion}` (server-side paths, e.g. files in `<mgr>/certs`; omitted
   = existing configs) on `POST /mirror/create`, `/mirror/join/failover`, `/mirror/join/async` (`MirrorAdmin.SSLInfo`); `PUT /mirror/ssl`
   (update the two configs and/or `useSSL` via `UpdateMirrorUseSSL`, needs `confirm`; not exercised by a test); `POST /mirror/members/authorize
-  {dns:[...]}`. `useSSL` is in `/mirror/status` and `/mirror/monitor`. Authz: covered by the existing `W /mirror/* IMPHC_Mirror` line.
+  {dns:[...]}`. `useSSL` is in `/mirror/status` and `/mirror/monitor`. Authz: covered by the existing `W /mirror/* HCMP_Mirror` line.
 - **How an SSL mirror really behaves** (live): a joining member (failover AND async) shows up in the primary's pending list
   (`SYS.Mirror:PendingNewMembers`, DN in column `SSLComputerName`) and is not part of the mirror until the primary authorizes that DN
   (`AuthorizePendingMembers`, takes a `$LIST`). The join call itself returns before that; the member becomes Backup/Async some seconds to a
@@ -1071,13 +1073,13 @@ during the copy), DBs above ~1 GB, encrypted DBs, https node registry entries, a
      synced). `tls_test` has a regression check.
 - **UI**: Mirror Setup: "Use SSL/TLS" checkbox + cert/key/CA/password fields (create and both joins) and a note about authorization; Status:
   "Encryption"; Monitor: SSL badge + "Authorize pending members" (primary); settings header shows SSL on/off. `tsc` clean, UI not driven in a browser.
-- **Tests (TLS lab, self-signed CA)**: tls_test 30/30 (fresh lab: SSL create + both joins + authorize, failover/failback, https nodes with verifying CA + negative test, reinstall over https, auto-sync over https, SSL config + files and X.509 sync); m15_test on t1 104/104 (the two journal-encryption checks now pass); mirror_test 39/39 (IMPHC_SSL=1); autosync_test 56/56 (AUTOSYNC_HTTPS=1, incl. failover/failback); sync_test 69/69 (http nodes, SSL mirror); authz_test 196/196.
-- **Reproduce**: `IMPHC_KEY_DIR=<repo>/.iriskey bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py` (about 15 min incl. failover and
-  failback); then `m15_test` with `IMPHC_BASE=http://localhost:52801/api/imphc IMPHC_CONTAINER=imphc-t1 IMPHC_KEY_FILE=<repo>/.iriskey/iris.key`;
-  `mirror_test` with `IMPHC_BASE/BACKUP/ASYNC=:52801/2/3 IMPHC_PRIMARY_HOST=imphc-t1 IMPHC_ASYNC_HOST=imphc-t3 IMPHC_SSL=1`; `autosync_test` with
-  `AUTOSYNC_HTTPS=1 IMPHC_BASE/BACKUP/ASYNC=:52801/2/3 IMPHC_NODE2_HOST=imphc-t2-gw IMPHC_NODE3_HOST=imphc-t3-gw IMPHC_C1/C2/C3=imphc-t1/2/3`;
-  `sync_test` with `IMPHC_BASE/BACKUP/ASYNC` and the two NODE hosts (http nodes); `authz_test` with `IMPHC_BASE=:52801`. Teardown:
-  `docker rm -f imphc-t{1,2,3} imphc-t{1,2,3}-gw`.
+- **Tests (TLS lab, self-signed CA)**: tls_test 30/30 (fresh lab: SSL create + both joins + authorize, failover/failback, https nodes with verifying CA + negative test, reinstall over https, auto-sync over https, SSL config + files and X.509 sync); m15_test on t1 104/104 (the two journal-encryption checks now pass); mirror_test 39/39 (HCMP_SSL=1); autosync_test 56/56 (AUTOSYNC_HTTPS=1, incl. failover/failback); sync_test 69/69 (http nodes, SSL mirror); authz_test 196/196.
+- **Reproduce**: `HCMP_KEY_DIR=<repo>/.iriskey bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py` (about 15 min incl. failover and
+  failback); then `m15_test` with `HCMP_BASE=http://localhost:52801/api/hcmp HCMP_CONTAINER=hcmp-t1 HCMP_KEY_FILE=<repo>/.iriskey/iris.key`;
+  `mirror_test` with `HCMP_BASE/BACKUP/ASYNC=:52801/2/3 HCMP_PRIMARY_HOST=hcmp-t1 HCMP_ASYNC_HOST=hcmp-t3 HCMP_SSL=1`; `autosync_test` with
+  `AUTOSYNC_HTTPS=1 HCMP_BASE/BACKUP/ASYNC=:52801/2/3 HCMP_NODE2_HOST=hcmp-t2-gw HCMP_NODE3_HOST=hcmp-t3-gw HCMP_C1/C2/C3=hcmp-t1/2/3`;
+  `sync_test` with `HCMP_BASE/BACKUP/ASYNC` and the two NODE hosts (http nodes); `authz_test` with `HCMP_BASE=:52801`. Teardown:
+  `docker rm -f hcmp-t{1,2,3} hcmp-t{1,2,3}-gw`.
 - **Limits**: lab certs only (RSA 3072, 365 days, keys readable in the container); the `ssl` payload sets BOTH mirror configs from one
   cert/key pair (like the portal); typed server-side paths are accepted here, unlike the upload-only rule of Security / SSL; `PUT /mirror/ssl`,
   the React pages and the `ssl` payload on async-only edits are untested live; `mirror_test` after an SSL rejoin may need a manual
@@ -1093,12 +1095,12 @@ no mobile layout. After (all in shared code; pages only configure):
   variants), dark and light; contrast ratios are in the file header (light accent 1F62B8 with white 6.0:1, success
   5.1, warning 5.8, faint text 5.2). Fonts are bundled (`@fontsource-variable/*`, latin subset, no CDN):
   Inter (UI), Source Serif 4 (titles), JetBrains Mono (identifiers). `scripts/gen-assets.py` now maps
-  `.woff2`/`.woff`; `IMPHC.REST.Static` takes the content type from the generated manifest, so it needed no change.
+  `.woff2`/`.woff`; `HCMP.REST.Static` takes the content type from the generated manifest, so it needed no change.
 - **Buttons**: `.btn` (secondary), `.btn-primary`, `.btn-ghost`, `.btn-danger`, `.iconbtn`; 40 px, 44 px under 900 px.
   A global `:focus-visible` ring.
 - **Shell**: only the section owning the route is expanded (others show their item count, still toggleable);
   under 900 px the sidebar is an off-canvas drawer (menu button, Esc/backdrop/navigation close it, focus moves in);
-  dead entries (IMPHC > Settings, Audit Log) removed; Ctrl/Cmd+K focuses the search; instance chip = name + mirror
+  dead entries (HCMP > Settings, Audit Log) removed; Ctrl/Cmd+K focuses the search; instance chip = name + mirror
   role + dot; `LicenseBadge` (English; amber within 30 days, red only when expired, links to Licensing).
 - **Lists**: `DataTable` (quick filter + optional "Column filters" row, nowrap mono identifiers, ellipsis + title
   for long text, cards under 900 px), `RowMenu` (the ... menu), `ChipList`, `StatusPill`, `RelTime`, `SystemTag`,
@@ -1136,12 +1138,12 @@ the consequence and shows the API error inline). API calls are unchanged.
 Config singleton pages (`/config/Startup|ECP|Journal|Miscellaneous|Cluster|Telnet`), the `/config-list/*` edit modals and
 System Security Settings now use typed controls instead of text boxes.
 
-- **Metadata endpoint**: `GET /config-meta/:area` (`IMPHC.Portal.ConfigMeta`, IMPHC_View via the default GET rule, no Authz
+- **Metadata endpoint**: `GET /config-meta/:area` (`HCMP.Portal.ConfigMeta`, HCMP_View via the default GET rule, no Authz
   change). `area` is whitelisted (the ConfigSingleton + ConfigList areas, plus `SecuritySettings` = `Security.System`).
   Reads `%Dictionary.CompiledProperty` (present on every instance, offline): `{"area","class","props":{Name:{type:
   boolean|integer|enum|string, min, max, values[], labels[], help, restart}}}`. `help` = first sentence of the class
   Description with tags stripped; `restart` is true only when the Description contains "restart" (IRIS's own wording).
-  Part of the IMPHC package, so `build-installer.sh` and `IMPHC.Install.Remote` (both work by package prefix) carry it.
+  Part of the HCMP package, so `build-installer.sh` and `HCMP.Install.Remote` (both work by package prefix) carry it.
 - **Frontend**: `components/ConfigForm.tsx` (Field, FieldList, ConfigForm with sticky dirty bar, Advanced `<details>`,
   leave-guard), `pages/configMaps.ts` (groups/labels/units/bool overrides for the six pages and Security). Labels: map or
   CamelCase split, raw key in mono; changed fields are highlighted; Save PUTs only changed fields (still compatible with

@@ -111,12 +111,12 @@ Administration), with the backing page classes and, where relevant, the underlyi
 
 `Install`, `Installs`, `Instance`, `Instances`, `InstanceUpdate`, `Kit`, `Kits`, `Manifest`, `Manifests` —
 these relate to InterSystems' own deployment/kit-install tooling; likely low priority for parity, confirm
-with the user whether IMPHC needs to expose these or whether they're out of scope.
+with the user whether HCMP needs to expose these or whether they're out of scope.
 
 ### Portal chrome / infrastructure (not user-facing "features")
 
 `About`, `Contact`, `Default`, `Template`, `UtilsNav`, `Utils`, `Application`, `Parameters`,
-`FileMan*`, `Archive(s)` — portal framework plumbing; only relevant to IMPHC insofar as the SPA needs
+`FileMan*`, `Archive(s)` — portal framework plumbing; only relevant to HCMP insofar as the SPA needs
 equivalent chrome (login, about box), not as functional parity targets.
 
 ---
@@ -165,7 +165,7 @@ Confirmed empirically against the running instance's private web server (port 52
 literally single-threaded. However, the underlying concern (a resource-constrained target instance)
 is real in a different shape — a small number of concurrent *licensed connections* system-wide. Keep
 the defensive design from `doc/plan.md` §13.3 (single in-flight request queue in the SPA client) anyway,
-since it's cheap and also minimizes how many concurrent license units IMPHC's own UI consumes, but do
+since it's cheap and also minimizes how many concurrent license units HCMP's own UI consumes, but do
 not architect around "the web server can only do one thing at a time" as a hard technical fact — it
 isn't one. Revisit this on a licensed (non-Community) target if the deployment story changes, since
 `Minimum_Server_Connections`/`Maximum_Session_Connections` are themselves configurable and may be tuned

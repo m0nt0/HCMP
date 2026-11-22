@@ -7,7 +7,7 @@ import { RelTime, StatusPill, type Tone } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { restCrud } from '../lib/crudApis'
 
-// Mirror -> Nodes (M4): registry of the other mirror members IMPHC syncs to. The password is
+// Mirror -> Nodes (M4): registry of the other mirror members HCMP syncs to. The password is
 // write-only: the API never returns it, so the edit form leaves it blank ("blank = keep").
 
 interface Node {
@@ -122,11 +122,11 @@ export function MirrorNodesPage() {
         </div>
       )}
       <CrudListPage<Node>
-        needs="IMPHC_Mirror"
+        needs="HCMP_Mirror"
         key={version}
         breadcrumb="Mirror / Nodes"
         title="Mirror Nodes"
-        description="The other mirror members IMPHC syncs configuration to. A node is installed when its IMPHC health endpoint answers; passwords are stored encrypted and never shown again."
+        description="The other mirror members HCMP syncs configuration to. A node is installed when its HCMP health endpoint answers; passwords are stored encrypted and never shown again."
         createLabel="+ Add node"
         api={api}
         rowKey={(r) => r.id}
@@ -135,7 +135,7 @@ export function MirrorNodesPage() {
           { key: 'webServerPort', label: 'Port', mono: true },
           { key: 'mirrorMemberName', label: 'Member' },
           { key: 'mirrorRole', label: 'Role' },
-          { key: 'state', label: 'IMPHC', render: (r) => <StatusPill tone={stateTone(r.state)}>{r.state}</StatusPill> },
+          { key: 'state', label: 'HCMP', render: (r) => <StatusPill tone={stateTone(r.state)}>{r.state}</StatusPill> },
           { key: 'lastSeenUTC', label: 'Last seen', render: (r) => <RelTime value={r.lastSeenUTC} />, text: (r) => r.lastSeenUTC },
           { key: 'lastSyncStatus', label: 'Last status', render: (r) => (r.lastSyncStatus ? <StatusPill tone={stateTone(r.lastSyncStatus)}>{r.lastSyncStatus}</StatusPill> : <span className="dim">-</span>) },
         ]}
@@ -154,16 +154,16 @@ export function MirrorNodesPage() {
               className="btn btn-primary"
               onClick={async () => {
                 try {
-                  // installs through the node's Atelier API with its stored credentials (IMPHC.Install.Remote)
+                  // installs through the node's Atelier API with its stored credentials (HCMP.Install.Remote)
                   const r = await apiFetch<{ ok: boolean; log: string[] }>(`/nodes/${row.id}/install`, { method: 'POST' })
-                  notify(r.log.join('\n'), `IMPHC installed on ${row.hostname}`)
+                  notify(r.log.join('\n'), `HCMP installed on ${row.hostname}`)
                 } catch (e) {
                   notifyError(e, 'Install failed')
                 }
                 reload()
               }}
             >
-              Install IMPHC
+              Install HCMP
             </button>
           )}
           <button
@@ -171,7 +171,7 @@ export function MirrorNodesPage() {
             onClick={async () => {
               try {
                 const r = await apiFetch<Node & { ok: boolean; error?: string }>(`/nodes/${row.id}/test`, { method: 'POST' })
-                notify(r.ok ? `IMPHC answers on ${row.hostname}, role ${r.mirrorRole}.` : `Connection failed: ${r.error}`, 'Test connection', r.ok ? 'info' : 'error')
+                notify(r.ok ? `HCMP answers on ${row.hostname}, role ${r.mirrorRole}.` : `Connection failed: ${r.error}`, 'Test connection', r.ok ? 'info' : 'error')
               } catch (e) {
                 notifyError(e, 'Test connection')
               }

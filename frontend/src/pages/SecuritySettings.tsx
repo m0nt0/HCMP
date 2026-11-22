@@ -9,7 +9,7 @@ import { SECURITY_MAP } from './configMaps'
 /// Security / System Security Settings: one system-wide record (Security.System). Typed form from the IRIS class
 /// metadata (GET /config-meta/SecuritySettings); only changed fields are PUT.
 export function SecuritySettingsPage() {
-  const lockSecurity = useLock('IMPHC_Security')
+  const lockSecurity = useLock('HCMP_Security')
   const [values, setValues] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const meta = useConfigMeta('SecuritySettings')
