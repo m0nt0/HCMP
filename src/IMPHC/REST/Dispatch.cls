@@ -263,7 +263,19 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
         set pContinue = 0
         set %response.Status = "403 Forbidden"
         write {"error": (msg)}.%ToJSON()
+    } elseif ##class(IMPHC.REST.Authz).IsUserContext($PIECE(pUrl, "?")) {
+        do ##class(IMPHC.REST.Authz).DropEngine()
     }
+    quit $$$OK
+}
+
+/// Anything a handler did not catch: IRIS refusing the caller (<PROTECT>) is a 403 with the reason, other errors a 500,
+/// both as {"error": ...} instead of IRIS's raw error page.
+ClassMethod Http500(pE As %Exception.AbstractException) As %Status
+{
+    set text = $SYSTEM.Status.GetErrorText(pE.AsStatus())
+    set %response.Status = $SELECT((text [ "PROTECT") || (text [ "not privileged"): "403 Forbidden", 1: "500 Internal Server Error")
+    write {"error": ($SELECT((text [ "PROTECT") || (text [ "not privileged"): "Your IRIS account lacks the privilege for this operation: ", 1: "") _ text)}.%ToJSON()
     quit $$$OK
 }
 

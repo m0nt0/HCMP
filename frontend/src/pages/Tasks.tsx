@@ -151,7 +151,7 @@ function buildPayload(form: FormState) {
 /// off another task) and MonthlySpecial ("2nd Saturday of the month") are deliberately left out
 /// of this form (real but niche modes; would need a task picker / week+day picker respectively).
 export function TasksPage() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('IMPHC_Security')
   const [rows, setRows] = useState<TaskRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [taskTypes, setTaskTypes] = useState<string[]>([])

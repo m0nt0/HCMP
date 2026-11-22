@@ -843,8 +843,10 @@ Built and verified live on two fresh 2026.3 containers (`imphc-fx1`/`imphc-fx2`,
    `Install.SetupSecurity`; `GET /me`; SPA `needs` on nav leaves, `CrudListPage` and write buttons. `%`-prefixed user names are accepted by
    IRIS but `IMPHC_*` was chosen. Ad-hoc `SyncAllowed()` removed. Node-to-node routes need `IMPHC_Mirror` on the member's account
    ("Test connection" says so when it lacks it). Full model, route table, caveats: `doc/authorization.md`.
-   Roles carry the IRIS resources the underlying calls need (found by testing each role: e.g. Encryption reads need security privileges,
-   config-sync reads every namespace's database -> `%DB_*` for the administrator). `tests/api/authz_test.py` 174 checks (viewer all writes 403,
+   Review fix (live-found): roles that carried IRIS resources still got EMPTY lists (SQLCODE -99 on class queries, swallowed). Now the API app has
+   `MatchRoles=":%All"`, the IMPHC gate evaluates the caller's own roles, and SQL/globals/classes/routines drop the app role (caller's own
+   IRIS rights apply, clean 4xx otherwise; `Dispatch.Http500` maps <PROTECT> to 403); roles hold only IMPHC_* resources; `/tasks` writes need
+   IMPHC_Security. `tests/api/authz_test.py` 199 checks (incl. content equality viewer vs _SYSTEM, operator with/without USER rights) (viewer all writes 403,
    operator ops only, administrator + `_SYSTEM` everything, node registered with admin vs viewer credentials), `frontend/scripts/authz-gate.test.mjs`.
 
 **Tests (this wave):** crud 48/48 and authz 171/171 + lang on both nodes; license PASS; `m15_test.py` 104/104 on a non-mirrored instance

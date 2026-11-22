@@ -18,6 +18,7 @@ ClassMethod List(namespace As %String, filter As %String = "") As %DynamicArray
     set sc = stmt.%PrepareClassQuery("%Library.RoutineMgr", "StudioOpenDialog")
     quit:$$$ISERR(sc) result
     set rs = stmt.%Execute("*.cls", 0, 1, 1, 1, 0, 1, "", 0, 1)
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     set needle = $ZCONVERT(filter, "L")
     while rs.%Next() {
         set nm = rs.%GetData(1)

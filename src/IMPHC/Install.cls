@@ -15,15 +15,21 @@ Parameter Version = "0.5.0";
 /// Role the unauthenticated /imphc app escalates to: %DB_IRISSYS:R only (see SetupFrontend).
 Parameter StaticRole = "IMPHCStatic";
 
+/// Application role of the API web app (MatchRoles), removed again by IMPHC.REST.Authz for user-context endpoints.
+/// %All, not a dedicated role: the handlers use %SQL.Statement class queries on Security.*/Config.*/SYS.*, and IRIS checks SQL
+/// EXECUTE/SELECT privileges for those against the caller's roles (SQLCODE -99 -> silently EMPTY lists, confirmed live with
+/// %Manager as well); only %All passes without a grant per query.
+Parameter EngineRole = "%All";
+
 ClassMethod Setup() As %Status
 {
+    set sc = ..SetupSecurity()
+    quit:$$$ISERR(sc) sc
+
     set sc = ..SetupApi()
     quit:$$$ISERR(sc) sc
 
     set sc = ..SetupFrontend()
-    quit:$$$ISERR(sc) sc
-
-    set sc = ..SetupSecurity()
     quit:$$$ISERR(sc) sc
 
     quit ##class(IMPHC.Data.Settings).Get().%Save()
@@ -43,6 +49,7 @@ ClassMethod SetupApi() As %Status
     set properties("Enabled") = 1
     set properties("IsNameSpaceDefault") = 0
     set properties("AutheEnabled") = 32
+    set properties("MatchRoles") = ":" _ ..#EngineRole
     set properties("Description") = "IMPHC REST API"
 
     if ##class(Security.Applications).Exists(..#ApiWebAppPath) {
@@ -105,13 +112,11 @@ ClassMethod SetupSecurity() As %Status
     }
     quit:$$$ISERR(sc) sc
 
-    set roles = $LISTBUILD("IMPHC_Viewer|Read-only IMPHC access|IMPHC_View:U,%DB_IRISSYS:R", "IMPHC_Operator|IMPHC viewer plus runtime operations|IMPHC_View:U,IMPHC_Operate:U,%DB_IRISSYS:RW,%Admin_Operate:U")
-    // the administrator also reads/writes the code+data databases of every namespace (config sync reads e.g.
-    // HSCUSTOM): one %DB_<name>:RW per database resource that exists now (shortcut: re-run Setup after adding databases)
-    set dbRes = "%DB_%DEFAULT:RW"
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Resources WHERE Name %STARTSWITH '%DB_' AND Name NOT IN ('%DB_IRISSECURITY','%DB_IRISAUDIT','%DB_IRISMETRICS','%DB_%DEFAULT')")
-    while rs.%Next() { set dbRes = dbRes _ "," _ rs.%Get("Name") _ ":RW" }
-    set roles = roles _ $LISTBUILD("IMPHC_Administrator|All IMPHC permissions|IMPHC_View:U,IMPHC_Operate:U,IMPHC_Security:U,IMPHC_Config:U,IMPHC_Mirror:U,%Admin_Operate:U,%Admin_Manage:U,%Admin_Secure:U,%Development:U," _ dbRes)
+    // The roles hold ONLY IMPHC resources: IMPHC.REST.Authz is the gate. The API web app adds an application role (%All,
+    // see EngineRole) to every request so the handlers can use what IRIS protects; endpoints that run user-supplied
+    // code/data access (Authz UserContext table) drop it again and run with the caller's own roles.
+    set roles = $LISTBUILD("IMPHC_Viewer|Read-only IMPHC access|IMPHC_View:U", "IMPHC_Operator|IMPHC viewer plus runtime operations|IMPHC_View:U,IMPHC_Operate:U")
+    set roles = roles _ $LISTBUILD("IMPHC_Administrator|All IMPHC permissions|IMPHC_View:U,IMPHC_Operate:U,IMPHC_Security:U,IMPHC_Config:U,IMPHC_Mirror:U")
     for i = 1:1:$LISTLENGTH(roles) {
         set name = $PIECE($LIST(roles, i), "|"), desc = $PIECE($LIST(roles, i), "|", 2), res = $PIECE($LIST(roles, i), "|", 3)
         if ##class(Security.Roles).Exists(name) {
