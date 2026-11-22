@@ -181,6 +181,36 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/servers/detail" Method="DELETE" Call="ServersDelete"/>
 
 <Route Url="/mirror/status" Method="GET" Call="MirrorStatus"/>
+
+<!-- M15 unblocked parity -->
+<Route Url="/encryption" Method="GET" Call="EncryptionStatus"/>
+<Route Url="/encryption/key-files" Method="POST" Call="EncryptionCreateKeyFile"/>
+<Route Url="/encryption/key-files/:file" Method="GET" Call="EncryptionKeyFile"/>
+<Route Url="/encryption/key-files/:file/admins" Method="POST" Call="EncryptionAddAdmin"/>
+<Route Url="/encryption/key-files/:file/admins/:name" Method="DELETE" Call="EncryptionRemoveAdmin"/>
+<Route Url="/encryption/key-files/:file/keys" Method="POST" Call="EncryptionAddKey"/>
+<Route Url="/encryption/key-files/:file/keys/:id" Method="DELETE" Call="EncryptionRemoveKey"/>
+<Route Url="/encryption/activate" Method="POST" Call="EncryptionActivate"/>
+<Route Url="/encryption/deactivate" Method="POST" Call="EncryptionDeactivate"/>
+<Route Url="/encryption/default-key" Method="PUT" Call="EncryptionSetDefaultKey"/>
+<Route Url="/encryption/startup" Method="PUT" Call="EncryptionSetStartup"/>
+<Route Url="/mft-connections" Method="GET" Call="MFTList"/>
+<Route Url="/mft-connections" Method="POST" Call="MFTCreate"/>
+<Route Url="/mft-connections/:name" Method="GET" Call="MFTGet"/>
+<Route Url="/mft-connections/:name" Method="PUT" Call="MFTModify"/>
+<Route Url="/mft-connections/:name" Method="DELETE" Call="MFTDelete"/>
+<Route Url="/ml-configs" Method="GET" Call="MLConfigsList"/>
+<Route Url="/ml-configs" Method="POST" Call="MLConfigsCreate"/>
+<Route Url="/ml-configs/:name" Method="GET" Call="MLConfigsGet"/>
+<Route Url="/ml-configs/:name" Method="PUT" Call="MLConfigsModify"/>
+<Route Url="/ml-configs/:name" Method="DELETE" Call="MLConfigsDelete"/>
+<Route Url="/ml-default" Method="PUT" Call="MLConfigsSetDefault"/>
+<Route Url="/xdbc-errors/namespaces" Method="GET" Call="XdbcNamespaces"/>
+<Route Url="/xdbc-errors" Method="GET" Call="XdbcErrorsList"/>
+<Route Url="/xdbc-errors" Method="DELETE" Call="XdbcErrorsPurge"/>
+<Route Url="/licensing/key/upload" Method="POST" Call="LicensingKeyUpload"/>
+<Route Url="/licensing/key/validate" Method="POST" Call="LicensingKeyValidate"/>
+<Route Url="/licensing/key/activate" Method="POST" Call="LicensingKeyActivate"/>
 <!-- M16 mirror management -->
 <Route Url="/mirror/monitor" Method="GET" Call="MirrorMonitor"/>
 <Route Url="/mirror/config" Method="GET" Call="MirrorSettings"/>
@@ -449,7 +479,9 @@ ClassMethod DatabasesModify(name As %String) As %Status
 
 ClassMethod DatabasesDelete(name As %String) As %Status
 {
-    set result = ##class(IMPHC.Portal.Databases).Delete(name, .sc)
+    // deleteFile comes as JSON body {"deleteFile":true} or ?deleteFile=1 (same empty-body guard as DatabasesMount)
+    set payload = $SELECT(%request.Content = "": {}, 1: {}.%FromJSON(%request.Content))
+    set result = ##class(IMPHC.Portal.Databases).Delete(name, +payload.deleteFile || +%request.Get("deleteFile"), .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }
@@ -1197,6 +1229,28 @@ ClassMethod MirrorStatus() As %Status
     quit $$$OK
 }
 
+// ---- M15 unblocked parity ----
+
+ClassMethod EncryptionStatus() As %Status
+{
+    write ##class(IMPHC.Portal.Encryption).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod EncryptionCreateKeyFile() As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).CreateKeyFile({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EncryptionKeyFile(file As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).KeyFile(file, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
 ClassMethod MirrorMonitor() As %Status
 {
     write ##class(IMPHC.Portal.Mirror).Monitor().%ToJSON()
@@ -1206,6 +1260,192 @@ ClassMethod MirrorMonitor() As %Status
 ClassMethod MirrorSettings() As %Status
 {
     set result = ##class(IMPHC.Portal.Mirror).Settings(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionAddAdmin(file As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).AddAdmin(file, {}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EncryptionRemoveAdmin(file As %String, name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).RemoveAdmin(file, name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionAddKey(file As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).AddKey(file, {}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EncryptionRemoveKey(file As %String, id As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).RemoveKey(file, id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionActivate() As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).Activate({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionDeactivate() As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).Deactivate({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionSetDefaultKey() As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).SetDefaultKey({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionSetStartup() As %Status
+{
+    set result = ##class(IMPHC.Portal.Encryption).SetStartup({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MFTList() As %Status
+{
+    write ##class(IMPHC.Portal.MFT).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MFTGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.MFT).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MFTCreate() As %Status
+{
+    set result = ##class(IMPHC.Portal.MFT).Save({}.%FromJSON(%request.Content), 1, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod MFTModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set payload.name = name
+    set result = ##class(IMPHC.Portal.MFT).Save(payload, 0, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MFTDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.MFT).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsList() As %Status
+{
+    write ##class(IMPHC.Portal.MLConfigs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MLConfigsGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.MLConfigs).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MLConfigsCreate() As %Status
+{
+    set result = ##class(IMPHC.Portal.MLConfigs).Create({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsModify(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.MLConfigs).Modify(name, {}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.MLConfigs).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsSetDefault() As %Status
+{
+    set result = ##class(IMPHC.Portal.MLConfigs).SetDefault(({}.%FromJSON(%request.Content)).name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod XdbcNamespaces() As %Status
+{
+    write ##class(IMPHC.Portal.XdbcErrors).Namespaces().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod XdbcErrorsList() As %Status
+{
+    set result = ##class(IMPHC.Portal.XdbcErrors).Errors(%request.Get("namespace"), %request.Get("filter"), .sc)
+    if $$$ISERR(sc) {
+        do ..Reply({}, sc, "200 OK")
+    } else {
+        write result.%ToJSON()
+    }
+    quit $$$OK
+}
+
+ClassMethod XdbcErrorsPurge() As %Status
+{
+    set result = ##class(IMPHC.Portal.XdbcErrors).Purge(%request.Get("namespace"), %request.Get("pid"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// Same multipart upload as certificates (lands in <mgr>/certs), then reports whether the key is valid.
+ClassMethod LicensingKeyUpload() As %Status
+{
+    set result = ##class(IMPHC.Portal.Certificates).Upload(.sc)
+    if $$$ISOK(sc) {
+        set info = ##class(IMPHC.Portal.Licensing).Validate(result.filename, .sc)
+        do result.%Set("validation", info)
+    }
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicensingKeyValidate() As %Status
+{
+    set result = ##class(IMPHC.Portal.Licensing).Validate(({}.%FromJSON(%request.Content)).filename, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicensingKeyActivate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Licensing).Activate(payload.filename, +payload.confirm, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

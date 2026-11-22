@@ -26,7 +26,8 @@ export interface CrudApi<T> {
   create?: (payload: Record<string, unknown>) => Promise<unknown>
   get?: (key: string) => Promise<Record<string, unknown>>
   update?: (key: string, payload: Record<string, unknown>) => Promise<unknown>
-  remove?: (key: string) => Promise<unknown>
+  /// `extra` is the state of the page's `deleteOption` checkbox (e.g. Databases: also delete the file).
+  remove?: (key: string, extra?: boolean) => Promise<unknown>
 }
 
 type ListState<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; rows: T[] }
@@ -48,6 +49,7 @@ export function CrudListPage<T extends object>({
   createLabel = '+ New',
   validate,
   extraRowActions,
+  deleteOption,
 }: {
   breadcrumb: string
   title: string
@@ -63,6 +65,9 @@ export function CrudListPage<T extends object>({
   /// Extra buttons per row, rendered before Edit/Delete — for operational actions that aren't a
   /// field edit (e.g. Mount/Dismount on Databases), so those areas don't need a whole bespoke page.
   extraRowActions?: (row: T, reload: () => void) => ReactNode
+  /// Optional opt-in checkbox shown in a delete confirmation dialog (instead of the plain confirm()),
+  /// default unchecked; its state is passed to `api.remove` as the 2nd argument.
+  deleteOption?: { label: string }
 }) {
   const [state, setState] = useState<ListState<T>>({ status: 'loading' })
   const [modal, setModal] = useState<ModalState>(null)
@@ -70,6 +75,7 @@ export function CrudListPage<T extends object>({
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [uploadingKey, setUploadingKey] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<{ row: T; extra: boolean } | null>(null)
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
@@ -131,11 +137,13 @@ export function CrudListPage<T extends object>({
     }
   }
 
-  const doDelete = async (row: T) => {
+  const doDelete = async (row: T, extra?: boolean) => {
     if (!api.remove) return
-    if (!confirm(`Delete "${rowKey(row)}"? This cannot be undone.`)) return
+    if (deleteOption && extra === undefined) return setDeleting({ row, extra: false })
+    if (!deleteOption && !confirm(`Delete "${rowKey(row)}"? This cannot be undone.`)) return
+    setDeleting(null)
     try {
-      await api.remove(rowKey(row))
+      await api.remove(rowKey(row), extra)
       load()
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err))
@@ -197,6 +205,30 @@ export function CrudListPage<T extends object>({
             </>
           )}
         />
+      )}
+
+      {deleting && (
+        <Modal title={`Delete ${rowKey(deleting.row)}`} onClose={() => setDeleting(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13 }}>
+            <span>This removes the configuration entry. This cannot be undone.</span>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={deleting.extra}
+                onChange={(e) => setDeleting({ row: deleting.row, extra: e.target.checked })}
+              />
+              <span>{deleteOption?.label}</span>
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="btn" onClick={() => setDeleting(null)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={() => doDelete(deleting.row, deleting.extra)}>
+                Delete
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {modal && (

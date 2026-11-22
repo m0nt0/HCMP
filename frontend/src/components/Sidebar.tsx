@@ -127,6 +127,19 @@ export const groups: Group[] = [
       { label: 'Nodes' },
     ],
   },
+  // M15 unblocked parity
+  {
+    key: 'm15',
+    label: 'Encryption & Integration',
+    icon: <ShieldIcon />,
+    defaultOpen: false,
+    leaves: [
+      { label: 'Encryption', to: '/encryption' },
+      { label: 'Managed File Transfer', to: '/mft-connections' },
+      { label: 'IntegratedML Configurations', to: '/ml-configs', requires: 'integratedML' },
+      { label: 'xDBC Error Log', to: '/xdbc-errors' },
+    ],
+  },
   {
     key: 'imphc',
     label: 'IMPHC',

@@ -91,9 +91,10 @@ Ground truth for this document: **live introspection of the compiled Management 
 - **InteroperabilityUsage** (List) — backing: `SYS.Monitor.Interop.Interface.Utils/%SYS.Monitor.Interop.Messages.Utils/%SYS.Monitor.Interop.DatabaseImpact.Utils:InteropInterfaces/MetricsPerType/MetricsPerNamespace/Impact/ImpactPerNamespace`
   - Fields: `startDate`, `endDate`
 
-### ⚠️ Licensing
+### ✅ Licensing
 
-*IMHC status: Home dashboard shows live concurrent-user unit usage — no dedicated licensing page (activate key, view license servers).*
+*IMHC status: Key details, connections/servers, and key upload+activation (M15).*
+
 
 - **Dialog.LicenseActivate** (Dialog)
   - Fields: `txtLicenseFile`
@@ -104,6 +105,8 @@ Ground truth for this document: **live introspection of the compiled Management 
 - **LicenseUsage** (List) — backing: `%SYSTEM.License:Summary/ProcessList/UserList/ConnectionList; callback:ExecuteRS2,ExecuteRS3`
 
 ### ❌ Local Databases
+
+*M15: delete now optionally deletes the database file.*
 
 - **DatabaseDetails** (List) — backing: `SYS.Database:VolumeFiles`
   - Fields: `tableviewSwitch`
@@ -184,7 +187,9 @@ Ground truth for this document: **live introspection of the compiled Management 
 
 - **Transactions** (Other)
 
-### ❌ xDBC Error Log
+### ✅ xDBC Error Log
+
+*IMHC status: done in M15 (doc/plan.md §15.3a).*
 
 - **xDBCErrorNamespaces** (List) — backing: `%SQL.Manager.Catalog:NamespacesWithXdbcErrors`
 - **xDBCErrors** (List) — backing: `%SQL.Manager.Catalog:XdbcErrors`
@@ -367,7 +372,9 @@ Ground truth for this document: **live introspection of the compiled Management 
 
 - **Applications.DocDBList** (List) — backing: `Security.DocDBs:List`
 
-### ❌ Encryption
+### ✅ Encryption
+
+*IMHC status: done in M15 (doc/plan.md §15.3a).*
 
 *IMHC status: Key management — doc/plan.md §6 flags as node-specific, never sync it.*
 
@@ -634,7 +641,9 @@ Ground truth for this document: **live introspection of the compiled Management 
   - Actions: Done
 - **ExternalLanguageServers** (List) — backing: `Config.Gateways:ListShort`
 
-### ❌ IntegratedML Configurations
+### ✅ IntegratedML Configurations
+
+*IMHC status: done in M15 (doc/plan.md §15.3a).*
 
 - **Dialog.MLConfigurationPriv** (Dialog)
   - Fields: `chkPriv8`, `chkGrant8`
@@ -676,7 +685,9 @@ Ground truth for this document: **live introspection of the compiled Management 
 - **DatabaseTemplate** (Other)
 - **Databases** (List) — backing: `Config.Databases:LocalDatabaseListFilter`
 
-### ❌ Managed File Transfer
+### ✅ Managed File Transfer
+
+*IMHC status: done in M15 (doc/plan.md §15.3a).*
 
 - **MFT.Authorize** (Form)
   - Fields: `Name`, `Scope`

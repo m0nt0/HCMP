@@ -607,6 +607,19 @@ end, process terminate, task run-now.
    installer). `Ens.Config.DefaultSettings` and Interoperability **credentials** are also mirror-sync
    candidates (§6). Scope needs a decision (§15.6).
 
+### 15.3a M15 status (unblocked parity) — done, verified live on a licensed 2026.3 instance
+
+| Gap | Status | Notes (APIs confirmed live by reading the portal page classes) |
+|---|---|---|
+| 1. DB delete + file | done | `DELETE /databases/:name` with `{"deleteFile":true}` or `?deleteFile=1` -> `Config.Databases.Delete` + `SYS.Database.DeleteDatabase` (as `Dialog.DatabaseDelete`). Refused (reason in `error`) for system, mirrored, namespace-used, directory-sharing or remote DBs. Default stays config-only. UI: opt-in checkbox in the delete dialog. Mirrored refusal is code-only (no mirror in this lab). |
+| 3. Encryption | done | `^EncryptionKey` routine (`$$Create/ActivateDB/DeactivateDB/Admin*/Key*/ActivateMK`), `$SYSTEM.Security.System`, `$$ConfigStart^DATABASE1`; key files only in `<mgr>/encryption/`; no key material/passwords in responses. KMIP startup mode and data-element (managed) key activation implemented but not exercised live. |
+| 4. MFT | done | `%SYS.MFT.Connection.<Box/Dropbox/Kiteworks>` + `OAuth2.Client` via `CreateClient`; secrets write-only. Interactive "Get/Revoke access token" not built. |
+| 4. IntegratedML | done | `%SYS.ML.*.Configuration:%Create`, `%SQLAlter`, `%Remove`, `%Get/SetSystemDefault`; token write-only. |
+| 5. xDBC Error Log | done | namespace-scoped `NamespacesWithXdbcErrors`/`XdbcErrors` (no hang on this tier; probed in a JOB first) + `KillLastError*^%SYS.SQLSRV`; tested with a real JDBC error (`tests/api/JErr.java`). |
+| 6. License activation | done | upload (Certificates pattern) -> `IsValidKey`/`CheckKeyForUpgrade` -> copy to `<mgr>/iris.key` + `%SYSTEM.License.Upgrade()`. Tested only by re-activating the already-active key. |
+
+Tests: `tests/api/m15_test.py` (94 checks), `crud_test.py` still 48/48. Lab: `imphc-m15` + `imphc-m15-gw` (:52780).
+
 ### 15.4 Self-install mechanism (replaces the SSH plan in §9.4)
 
 Use the target's **Atelier REST API** (`/api/atelier`, present on every IRIS with a Web Gateway):
