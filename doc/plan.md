@@ -664,3 +664,8 @@ IntegratedML, sharding, interoperability, health/FHIR) only need a `requires` va
 product + expiry, red when the key is invalid or expires in ≤14 days. Verified on Enterprise (crud 48/48)
 and Community (mirror/ecp/sharding/fhir off, crud 48/48); gating logic unit-checked by
 `frontend/scripts/license-gate.test.mjs`; API by `tests/api/license_test.py`. Not browser-tested.
+
+**Review note (2026-11-22):** bit 5 `healthShare` is *false* on the IRIS for Health Enterprise key and *true*
+on Community — it means the HealthShare product, not "IRIS for Health". Gate the future Health/FHIR menu
+(M18) on `fhir` + presence of the `HSLIB` namespace, never on `healthShare`. UI rendering of the disabled
+entries/badge is still unverified in a browser (Chrome extension not connected during review).
