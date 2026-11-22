@@ -12,6 +12,9 @@ Parameter FrontendWebAppPath = "/imphc";
 /// Reported by /api/imphc/health; compared by IMPHC.Install.Remote.Probe.
 Parameter Version = "0.5.0";
 
+/// Role the unauthenticated /imphc app escalates to: %DB_IRISSYS:R only (see SetupFrontend).
+Parameter StaticRole = "IMPHCStatic";
+
 ClassMethod Setup() As %Status
 {
     set sc = ..SetupApi()
@@ -57,8 +60,17 @@ ClassMethod SetupFrontend() As %Status
     set properties("IsNameSpaceDefault") = 0
     set properties("AutheEnabled") = 64
     set properties("DispatchClass") = "IMPHC.REST.Static"
-    // the unauthenticated user must be able to run code stored in the %SYS database
-    set properties("MatchRoles") = ":%DB_IRISSYS"
+    // the unauthenticated user must run code stored in the %SYS database: grant READ only
+    // (a dedicated role), not the %DB_IRISSYS role, which would also give write access
+    set roleProps("Description") = "IMPHC: read-only %SYS code for the static frontend app"
+    set roleProps("Resources") = "%DB_IRISSYS:R"
+    if ##class(Security.Roles).Exists(..#StaticRole) {
+        set roleSC = ##class(Security.Roles).Modify(..#StaticRole, .roleProps)
+    } else {
+        set roleSC = ##class(Security.Roles).Create(..#StaticRole, roleProps("Description"), roleProps("Resources"))
+    }
+    quit:$$$ISERR(roleSC) roleSC
+    set properties("MatchRoles") = ":" _ ..#StaticRole
     set properties("ServeFiles") = 0
     set properties("Path") = ""
     set properties("Description") = "IMPHC frontend (served from IRIS)"
