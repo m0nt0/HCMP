@@ -85,7 +85,6 @@ export function MLConfigsPage() {
         Number(row.isDefault) ? null : (
           <button
             className="btn"
-            style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }}
             onClick={() =>
               apiFetch('/ml-default', { method: 'PUT', body: JSON.stringify({ name: row.name }) }).then(reload, (e) => alert(err(e)))
             }

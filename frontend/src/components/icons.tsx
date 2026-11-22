@@ -103,3 +103,9 @@ export const IndexIcon = (props: IconProps) => (
     <path d="M5 12v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6" />
   </svg>
 )
+
+export const MenuIcon = (props: IconProps) => (
+  <svg {...base({ width: 22, height: 22, ...props })}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+)

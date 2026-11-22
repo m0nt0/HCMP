@@ -16,7 +16,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     >
       <div
         className="card"
-        style={{ width: 440, maxHeight: '85vh', overflow: 'auto', padding: 24, boxShadow: '0 12px 32px rgba(20,20,19,0.18)' }}
+        style={{ width: 'min(440px, calc(100vw - 32px))', maxHeight: '85vh', overflow: 'auto', padding: 24, boxShadow: '0 12px 32px rgba(20,20,19,0.18)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>

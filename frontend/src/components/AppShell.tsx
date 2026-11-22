@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useMe } from '../lib/authz'
 import { can, requiresText } from '../lib/authzGate'
@@ -14,13 +14,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   const me = useMe()
   const { pathname } = useLocation()
   const leaf = leafForPath(pathname) // route guard driven by the same nav map as the sidebar
+  const [drawerAt, setDrawerAt] = useState<string | null>(null) // route the drawer was opened on: navigating closes it
+  const drawer = drawerAt === pathname
+  const menuBtn = useRef<HTMLButtonElement>(null)
+  const closeDrawer = useCallback(() => {
+    setDrawerAt(null)
+    menuBtn.current?.focus()
+  }, [])
   const required = leaf?.requires
   const needs = leaf?.needs ?? (leaf ? 'IMPHC_View' : undefined)
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar drawerOpen={drawer} onClose={closeDrawer} />
+      {drawer && <button className="drawer-backdrop" aria-label="Close menu" tabIndex={-1} onClick={closeDrawer} />}
       <div className="main-column">
-        <TopBar />
+        <TopBar menuRef={menuBtn} drawerOpen={drawer} onMenu={() => setDrawerAt(pathname)} />
         <div className="content">
           {!can(me, needs) ? (
             <div className="callout" role="alert" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
@@ -32,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : (
             <div className="callout" role="alert" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
               <InfoIcon />
-              <span>Pagina non disponibile: non incluso nella licenza ({required}).</span>
+              <span>Page not available: not included in your license ({required}).</span>
             </div>
           )}
         </div>

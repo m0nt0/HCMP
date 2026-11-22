@@ -1,5 +1,6 @@
 import { CrudListPage } from '../components/CrudListPage'
 import { ListPage } from '../components/ListPage'
+import { ChipList, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
 import { applicationsCrud, editOnlyCrud, noCreateCrud, restCrud, serversCrud } from '../lib/crudApis'
@@ -39,6 +40,11 @@ export function LocksPage() {
 
 // --- Full CRUD areas ---
 
+/// Built-in accounts the backend/IRIS depend on: tagged "system", no Delete in the ⋯ menu.
+const SYSTEM_USERS = new Set(['CSPSystem', 'SuperUser', 'Admin', 'UnknownUser', 'IAM', 'HS_Services', 'irisowner'])
+const isSystemUser = (u: { name: string }) => /^[_%]/.test(u.name) || SYSTEM_USERS.has(u.name)
+const isSystemPrefixed = (r: { name: string }) => r.name.startsWith('%')
+
 interface User {
   name: string
   enabled: string
@@ -54,11 +60,21 @@ export function UsersPage() {
       title="Users"
       api={restCrud<User>('/users')}
       rowKey={(r) => r.name}
+      isProtected={isSystemUser}
+      summary={(rows) => {
+        const off = rows.filter((u) => u.enabled !== 'Yes').length
+        return `${rows.length} users · ${off} disabled · ${rows.filter(isSystemUser).length} system accounts are protected`
+      }}
       columns={[
         { key: 'name', label: 'Name', mono: true },
-        { key: 'enabled', label: 'Enabled' },
-        { key: 'roles', label: 'Roles' },
-        { key: 'lastLoginTime', label: 'Last Login', mono: true },
+        {
+          key: 'enabled',
+          label: 'Status',
+          text: (r) => (r.enabled === 'Yes' ? 'Enabled' : 'Disabled'),
+          render: (r) => <StatusPill tone={r.enabled === 'Yes' ? 'success' : 'neutral'}>{r.enabled === 'Yes' ? 'Enabled' : 'Disabled'}</StatusPill>,
+        },
+        { key: 'roles', label: 'Roles', render: (r) => <ChipList items={r.roles} empty="No roles" /> },
+        { key: 'lastLoginTime', label: 'Last login', text: (r) => r.lastLoginTime || 'never', render: (r) => <RelTime value={r.lastLoginTime} /> },
       ]}
       // Field set matches the real "Edit User" page (doc/portal-functions.md — 20 fields there;
       // deliberately deferred here: CopyUser clone-on-create, and TOTP/SMS two-factor setup, which
@@ -104,6 +120,7 @@ export function RolesPage() {
       title="Roles"
       api={restCrud<Role>('/roles')}
       rowKey={(r) => r.name}
+      isProtected={isSystemPrefixed}
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'description', label: 'Description' },
@@ -134,6 +151,7 @@ export function ResourcesPage() {
       title="Resources"
       api={restCrud<Resource>('/resources')}
       rowKey={(r) => r.name}
+      isProtected={isSystemPrefixed}
       columns={[
         { key: 'name', label: 'Name', mono: true },
         { key: 'description', label: 'Description' },
@@ -269,7 +287,7 @@ export function DatabasesPage() {
             body: deleteFile ? JSON.stringify({ deleteFile: true }) : undefined,
           }),
       }}
-      canDelete={(r) => !r.system}
+      isProtected={(r) => Boolean(r.system)}
       deleteOption={{
         label:
           'Also permanently delete the database file (IRIS.DAT) from disk. Leave unchecked to only remove the configuration entry and keep the file. Refused for mirrored, system or namespace-used databases.',
@@ -297,11 +315,11 @@ export function DatabasesPage() {
           }
         }
         return String(row.mounted) === '1' ? (
-          <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => setMount(false)} {...lockOperate}>
+          <button role="menuitem" onClick={() => setMount(false)} {...lockOperate}>
             Dismount
           </button>
         ) : (
-          <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => setMount(true)} {...lockOperate}>
+          <button role="menuitem" onClick={() => setMount(true)} {...lockOperate}>
             Mount
           </button>
         )

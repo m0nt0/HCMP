@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useMe } from '../lib/authz'
 import { can, requiresText, type Permission } from '../lib/authzGate'
 import { useLicense } from '../lib/license'
 import { isEnabled, type FeatureName } from '../lib/licenseGate'
+import { LicenseBadge } from './LicenseBadge'
 import {
   BracketsIcon,
   ChevronIcon,
@@ -13,7 +14,6 @@ import {
   HomeIcon,
   MirrorIcon,
   ShieldIcon,
-  WrenchIcon,
 } from './icons'
 
 export interface Leaf {
@@ -30,7 +30,6 @@ interface Group {
   key: string
   label: string
   icon: ReactNode
-  defaultOpen: boolean
   leaves: Leaf[]
 }
 
@@ -41,7 +40,6 @@ export const groups: Group[] = [
     key: 'ops',
     label: 'System Operations',
     icon: <ConsoleIcon />,
-    defaultOpen: false,
     leaves: [
       { label: 'Processes', to: '/processes' },
       { label: 'Locks', to: '/locks' },
@@ -58,7 +56,6 @@ export const groups: Group[] = [
     key: 'explorer',
     label: 'System Explorer',
     icon: <BracketsIcon />,
-    defaultOpen: false,
     leaves: [
       { label: 'Classes', to: '/classes' },
       { label: 'Routines', to: '/routines' },
@@ -71,7 +68,6 @@ export const groups: Group[] = [
     key: 'security',
     label: 'Security',
     icon: <ShieldIcon />,
-    defaultOpen: true,
     leaves: [
       { label: 'Users', to: '/users' },
       { label: 'Roles', to: '/roles' },
@@ -91,7 +87,6 @@ export const groups: Group[] = [
     key: 'config',
     label: 'Configuration',
     icon: <GearIcon />,
-    defaultOpen: true,
     leaves: [
       { label: 'Namespaces', to: '/namespaces' },
       { label: 'Databases', to: '/databases' },
@@ -116,14 +111,12 @@ export const groups: Group[] = [
     key: 'connectivity',
     label: 'Connectivity',
     icon: <MirrorIcon />,
-    defaultOpen: false,
     leaves: [{ label: 'Servers', to: '/servers' }],
   },
   {
     key: 'mirror',
     label: 'Mirror',
     icon: <MirrorIcon />,
-    defaultOpen: true,
     leaves: [
       { label: 'Status', to: '/mirror', requires: 'mirror' },
       { label: 'Monitor', to: '/mirror/monitor', requires: 'mirror' },
@@ -138,7 +131,6 @@ export const groups: Group[] = [
     key: 'm15',
     label: 'Encryption & Integration',
     icon: <ShieldIcon />,
-    defaultOpen: false,
     leaves: [
       { label: 'Encryption', to: '/encryption', needs: 'IMPHC_Security' },
       { label: 'Managed File Transfer', to: '/mft-connections' },
@@ -146,39 +138,45 @@ export const groups: Group[] = [
       { label: 'xDBC Error Log', to: '/xdbc-errors' },
     ],
   },
-  {
-    key: 'imphc',
-    label: 'IMPHC',
-    icon: <WrenchIcon />,
-    defaultOpen: false,
-    leaves: [{ label: 'Settings' }, { label: 'Audit Log' }],
-  },
 ]
 
-export function Sidebar() {
-  const location = useLocation()
+/// Only the section that owns the current route is expanded (others show their item count); a click still toggles any section.
+export function Sidebar({ drawerOpen, onClose }: { drawerOpen: boolean; onClose: () => void }) {
+  const { pathname } = useLocation()
   const { credentials, logout } = useAuth()
   const license = useLicense()
   const me = useMe()
-  const [open, setOpen] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(groups.map((g) => [g.key, g.defaultOpen])),
-  )
+  const current = groups.find((g) => g.leaves.some((l) => l.to === pathname))?.key
+  // manual toggles are scoped to the route they were made on, so navigating re-derives the expanded section
+  const [manual, setManual] = useState<{ path: string; open: Record<string, boolean> }>({ path: pathname, open: {} })
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!drawerOpen) return
+    root.current?.querySelector<HTMLElement>('.drawer-close')?.focus() // focus moves into the drawer
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [drawerOpen, onClose])
 
-  const toggle = (key: string) => setOpen((o) => ({ ...o, [key]: !o[key] }))
+  const isOpen = (key: string) => (manual.path === pathname ? manual.open[key] : undefined) ?? key === current
+  const toggle = (key: string) => setManual({ path: pathname, open: { ...(manual.path === pathname ? manual.open : {}), [key]: !isOpen(key) } })
 
   return (
-    <div className="sidebar">
+    <nav ref={root} aria-label="Main" className={`sidebar${drawerOpen ? ' open' : ''}`}>
       <div className="sidebar-brand">
-        <div className="cardicon" style={{ background: 'none' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={26} height={26} style={{ borderRadius: 7 }} />
+          <div>
+            <div className="sidebar-brand-name">IMPHC</div>
+            <div className="sidebar-brand-tag">HardCore Management Portal</div>
+          </div>
         </div>
-        <div>
-          <div className="sidebar-brand-name">IMPHC</div>
-          <div className="sidebar-brand-tag">HardCore Management Portal</div>
-        </div>
+        <button className="iconbtn drawer-close" onClick={onClose} aria-label="Close menu">
+          <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1 }}>×</span>
+        </button>
       </div>
 
-      <Link to="/" className={`navlink-top${location.pathname === '/' ? ' active' : ''}`}>
+      <Link to="/" className={`navlink-top${pathname === '/' ? ' active' : ''}`}>
         <HomeIcon />
         <span>Home</span>
       </Link>
@@ -186,15 +184,16 @@ export function Sidebar() {
       {groups.map((group) => (
         <div key={group.key}>
           <button
-            className="groupbtn"
+            className={`groupbtn${group.key === current ? ' current' : ''}`}
             onClick={() => toggle(group.key)}
-            aria-expanded={open[group.key]}
+            aria-expanded={isOpen(group.key)}
           >
             {group.icon}
             <span className="grouplabel">{group.label}</span>
-            <ChevronIcon style={{ transform: open[group.key] ? 'rotate(90deg)' : 'rotate(0deg)' }} />
+            {!isOpen(group.key) && <span className="groupcount">{group.leaves.length}</span>}
+            <ChevronIcon className="icon chev" style={{ transform: isOpen(group.key) ? 'rotate(90deg)' : 'rotate(0deg)' }} />
           </button>
-          {open[group.key] &&
+          {isOpen(group.key) &&
             group.leaves.map((leaf) =>
               leaf.to && !can(me, leaf.needs ?? 'IMPHC_View') ? (
                 <span
@@ -214,8 +213,8 @@ export function Sidebar() {
                   className="navleaf disabled"
                   tabIndex={0}
                   aria-disabled="true"
-                  title={`Non incluso nella licenza: ${leaf.requires}`}
-                  aria-description={`Non incluso nella licenza: ${leaf.requires}`}
+                  title={`Not included in your license: ${leaf.requires}`}
+                  aria-description={`Not included in your license: ${leaf.requires}`}
                 >
                   {leaf.label}
                 </span>
@@ -223,7 +222,7 @@ export function Sidebar() {
                 <Link
                   key={leaf.label}
                   to={leaf.to}
-                  className={`navleaf${location.pathname === leaf.to ? ' active' : ''}`}
+                  className={`navleaf${pathname === leaf.to ? ' active' : ''}`}
                 >
                   {leaf.label}
                 </Link>
@@ -237,21 +236,19 @@ export function Sidebar() {
       ))}
 
       <div style={{ flex: 1 }} />
+      <LicenseBadge className="drawer-license" />
       <div className="sidebar-footer">
         <div className="avatar">{initials(credentials?.username)}</div>
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
           <span style={{ fontSize: 12.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {credentials?.username}
           </span>
-          <button
-            onClick={logout}
-            style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontSize: 11, color: 'var(--text-faint)', cursor: 'pointer', textAlign: 'left' }}
-          >
+          <button className="signout" onClick={logout}>
             Sign out
           </button>
         </div>
       </div>
-    </div>
+    </nav>
   )
 }
 

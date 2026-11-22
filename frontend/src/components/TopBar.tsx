@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../lib/apiClient'
 import { useLicense } from '../lib/license'
-import { daysToExpiry, EXPIRY_WARN_DAYS, isEnabled, type FeatureName } from '../lib/licenseGate'
+import { isEnabled, type FeatureName } from '../lib/licenseGate'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 import { useTheme } from '../lib/theme'
-import { MoonIcon, SearchIcon, SunIcon } from './icons'
+import { LicenseBadge } from './LicenseBadge'
+import { MenuIcon, MoonIcon, SearchIcon, SunIcon } from './icons'
 import { groups } from './Sidebar'
 
 interface HealthInfo {
@@ -37,18 +38,39 @@ function systemModeBadgeClass(mode: string): string {
   return 'badge'
 }
 
-export function TopBar() {
+/// Mirror role -> dot colour: healthy roles green, down/disconnected red, anything else (waiting, transition...) amber.
+function roleDot(role: string): string {
+  const r = role.toLowerCase()
+  if (/primary|backup|async|connected/.test(r) && !/not|dis/.test(r)) return 'var(--success)'
+  if (/down|stopped|not|dis/.test(r)) return 'var(--danger)'
+  return 'var(--warning)'
+}
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+
+export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTMLButtonElement | null>; drawerOpen: boolean; onMenu: () => void }) {
   const mirror = useMirrorStatus()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const license = useLicense()
-  const days = daysToExpiry(license)
-  const expiring = days !== null && days <= EXPIRY_WARN_DAYS
   const [health, setHealth] = useState<HealthInfo | null>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false) // phone only: the search field is revealed by the 🔍 button
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearchOpen(true)
+        inputRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     apiFetch<HealthInfo>('/health')
@@ -69,6 +91,7 @@ export function TopBar() {
     navigate(entry.to)
     setQuery('')
     setOpen(false)
+    setSearchOpen(false)
     inputRef.current?.blur()
   }
 
@@ -90,13 +113,17 @@ export function TopBar() {
   }
 
   return (
-    <div className="topbar">
-      <label className="topbar-search" style={{ justifySelf: 'start' }}>
+    <header className="topbar">
+      <button ref={menuRef} className="iconbtn menu-btn" onClick={onMenu} aria-label="Open menu" aria-expanded={drawerOpen}>
+        <MenuIcon />
+      </button>
+      <span className="topbar-brand">IMPHC</span>
+      <label className={`topbar-search${searchOpen ? ' open' : ''}`}>
         <span className="sr-only">Jump to a page, class, or setting</span>
         <SearchIcon />
         <input
           ref={inputRef}
-          placeholder="Jump to a page, class, or setting…"
+          placeholder="Jump to a page, class or setting"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -104,32 +131,36 @@ export function TopBar() {
             setOpen(true)
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onBlur={() => setTimeout(() => (setOpen(false), setSearchOpen(false)), 120)}
           onKeyDown={onKeyDown}
         />
+        <kbd aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
         {open && matches.length > 0 && (
           <div
             className="card"
+            role="listbox"
             style={{
               position: 'absolute',
               top: 'calc(100% + 4px)',
               left: 0,
-              width: 320,
+              right: 0,
               padding: 4,
               zIndex: 50,
-              boxShadow: '0 12px 32px rgba(20,20,19,0.18)',
+              boxShadow: '0 12px 32px rgba(20,20,19,0.28)',
             }}
           >
             {matches.map((entry, i) => (
               <div
                 key={entry.to}
+                role="option"
+                aria-selected={i === activeIndex}
                 onMouseDown={() => go(entry)}
                 onMouseEnter={() => setActiveIndex(i)}
                 style={{
                   padding: '8px 10px',
                   borderRadius: 6,
                   cursor: 'pointer',
-                  fontSize: 13,
+                  fontSize: 14,
                   background: i === activeIndex ? 'var(--accent-soft)' : 'transparent',
                   color: i === activeIndex ? 'var(--accent-text)' : 'var(--text)',
                   display: 'flex',
@@ -138,51 +169,38 @@ export function TopBar() {
                 }}
               >
                 <span>{entry.label}</span>
-                {entry.group && <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>{entry.group}</span>}
+                {entry.group && <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{entry.group}</span>}
               </div>
             ))}
           </div>
         )}
       </label>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, justifySelf: 'center' }}>
+      <div className="topbar-spacer" />
+      <div className="topbar-right">
         {health && (
-          <>
-            <span className="mono" style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1 }}>
-              {health.instanceName}
-            </span>
-            {health.systemMode && (
-              <span className={systemModeBadgeClass(health.systemMode)} style={{ padding: '1px 8px', fontSize: 9.5 }}>
-                <span className="dot" style={{ width: 4, height: 4 }} />
-                {health.systemMode.toUpperCase()}
-              </span>
-            )}
-          </>
-        )}
-      </div>
-      <div className="topbar-right" style={{ justifySelf: 'end' }}>
-        {license && (
-          <span className={`badge${expiring || !license.valid ? ' badge-danger' : ''}`} title={license.capacity}>
-            {license.community ? 'Community' : license.product}
-            {license.expirationDate && ` · scade ${license.expirationDate}`}
-            {!license.valid ? ' · licenza non valida' : days !== null && days < 0 ? ' · scaduta' : expiring ? ` · scade tra ${days} gg` : ''}
+          <span className="pill" title={mirror.status === 'ready' && mirror.data.isMember ? `Mirror ${mirror.data.mirrorName}` : 'Not a mirror member'}>
+            <span
+              className="dot"
+              aria-hidden="true"
+              style={{ background: mirror.status === 'ready' && mirror.data.isMember ? roleDot(mirror.data.role) : 'var(--text-faint)' }}
+            />
+            <span className="mono" style={{ fontSize: 13 }}>{health.instanceName}</span>
+            {mirror.status === 'ready' && mirror.data.isMember && <span>· {mirror.data.role}</span>}
           </span>
         )}
-        {mirror.status === 'ready' && mirror.data.isMember && (
-          <span className="badge badge-accent">
-            <span className="dot" />
-            {mirror.data.role.toUpperCase()}
-          </span>
-        )}
-        {mirror.status === 'ready' && !mirror.data.isMember && (
-          <span className="badge">
-            <span className="dot" />
-            Not a mirror member
-          </span>
-        )}
-        <button className="iconbtn" onClick={toggle} aria-label="Toggle dark mode">
+        {health?.systemMode && <span className={systemModeBadgeClass(health.systemMode)}>{health.systemMode.toUpperCase()}</span>}
+        <LicenseBadge className="topbar-license" />
+        <button className="iconbtn search-btn" aria-label="Search" onClick={() => { setSearchOpen(true); setTimeout(() => inputRef.current?.focus(), 0) }}>
+          <SearchIcon width={20} height={20} />
+        </button>
+        <button
+          className="iconbtn"
+          onClick={toggle}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        >
           {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
         </button>
       </div>
-    </div>
+    </header>
   )
 }
