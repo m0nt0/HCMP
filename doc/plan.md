@@ -787,3 +787,14 @@ Done, verified live on two fresh 2026.3 containers (`imphc-m5a` source, `imphc-m
 - Not verified: the SPA panel in a browser (only `npm run build`); https targets (a default `IMPHC.Client` SSL config is created
   but never exercised); a very large install through a gateway with a short response timeout (the call is synchronous, ~2 s here);
   the UI shows only the error on failure, not the partial step log.
+
+### 15.14 Decisions on the wave-1 follow-ups (user, 2026-11-22)
+
+1. **Language**: force English server-side (mirror roles/statuses and any other IRIS-localized text
+   returned by the API must be English regardless of the browser's Accept-Language).
+2. **Remove mirror member**: must be exercised live (on a throwaway mirror, not the main lab).
+3. **DB delete with file**: also remove the database directory when it is left empty/only `stream/`.
+4. **System databases**: hide the Delete button for them.
+5. **Authorization**: build what is needed — dedicated IMPHC resource(s)/role(s) (plan §10, e.g.
+   `%IMPHC_Admin`), enforced centrally on the REST API, documented, reflected in the UI.
+Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Docker limit).
