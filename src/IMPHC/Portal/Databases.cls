@@ -132,9 +132,42 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
 
-ClassMethod Delete(name As %String, Output sc As %Status) As %DynamicObject
+/// deleteFile=0 (default): only the Config.Databases entry goes (the .DAT stays on disk, as before).
+/// deleteFile=1 mirrors the real portal's Dialog.DatabaseDelete (confirmed live by reading its
+/// Delete method): Config.Databases.Delete, then SYS.Database.DeleteDatabase(directory). Refused up
+/// front (the portal itself only refuses the system DBs, the rest is IMPHC policy) for system,
+/// mirrored, namespace-used or directory-sharing databases, so a failed request never leaves a
+/// half-deleted state.
+ClassMethod Delete(name As %String, deleteFile As %Boolean = 0, Output sc As %Status) As %DynamicObject
 {
+    set sc = $$$OK
+    if deleteFile {
+        set directory = ##class(Config.Databases).GetDirectory(name)
+        set reason = ""
+        if directory = "" {
+            set reason = "has no local directory (remote database?), there is no file to delete"
+        } elseif $LISTFIND($LISTFROMSTRING("IRISAUDIT,IRISSYS,IRISLIB,IRISLOCALDATA,IRISTEMP,IRISMETRICS,IRISSECURITY"), name) {
+            set reason = "is a system database"
+        } elseif ##class(SYS.Database).%ExistsId(directory), ##class(SYS.Database).%OpenId(directory).Mirrored {
+            set reason = "is mirrored, remove it from the mirror first"
+        } else {
+            do ##class(Config.Namespaces).NamespacesByDB(name, .nsp)
+            if $GET(nsp) '= "" {
+                set reason = "is still used by namespace(s) " _ nsp _ ", delete them first"
+            } else {
+                do ##class(Config.Databases).SynonymDBs(name, .syn)
+                if $LENGTH($GET(syn), ",") > 1 set reason = "shares its directory with other database entries (" _ syn _ ")"
+            }
+        }
+        if reason '= "" {
+            set sc = $$$ERROR($$$GeneralError, "Database "_name_" "_reason)
+            quit {"name": (name), "ok": 0}
+        }
+    }
     set sc = ##class(Config.Databases).Delete(name)
+    if $$$ISOK(sc), deleteFile {
+        set sc = ##class(SYS.Database).DeleteDatabase(directory)
+    }
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
 

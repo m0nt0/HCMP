@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
-import { apiFetch } from '../lib/apiClient'
+import { apiFetch, uploadFile } from '../lib/apiClient'
 
 interface LicenseKey {
   customerName: string
@@ -32,13 +32,38 @@ interface LicenseServer {
 }
 
 /// System Operations → Licensing. Key details + live connection/server lists from $SYSTEM.License
-/// (doc/plan.md M9). Activation (uploading a new key file) isn't here — same file-upload scope cut
-/// as SSL/TLS certs.
+/// (doc/plan.md M9), plus key activation (M15: upload → validate → activate).
 export function LicensingPage() {
   const [key, setKey] = useState<LicenseKey | null>(null)
   const [connections, setConnections] = useState<Connection[] | null>(null)
   const [servers, setServers] = useState<LicenseServer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [upload, setUpload] = useState<{ filename: string; validation: { reductions: string[]; requiresRestart: number; restartReason: string } } | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+
+  const onFile = async (file?: File) => {
+    if (!file) return
+    setNote(null)
+    setUpload(null)
+    try {
+      setUpload(await uploadFile('/licensing/key/upload', file))
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const activate = async () => {
+    if (!upload) return
+    const red = upload.validation.reductions
+    if (!confirm(red.length ? `Activating this key will reduce the current license:\n${red.join('\n')}\nContinue?` : 'Activate this license key? It replaces the key file in use.')) return
+    try {
+      await apiFetch('/licensing/key/activate', { method: 'POST', body: JSON.stringify({ filename: upload.filename, confirm: red.length > 0 }) })
+      setNote('License key activated.')
+      setUpload(null)
+      apiFetch<LicenseKey>('/licensing/key').then(setKey)
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -89,6 +114,18 @@ export function LicensingPage() {
           </div>
         </div>
       )}
+
+      <div className="card" style={{ padding: 18, marginBottom: 16 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 12px' }}>Activate a new license key</h2>
+        <input type="file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; onFile(f) }} style={{ fontSize: 12 }} />
+        {upload && (
+          <div style={{ fontSize: 13, marginTop: 10 }}>
+            <div>{upload.filename}: valid key file.{upload.validation.reductions.length > 0 && ` Would reduce: ${upload.validation.reductions.join('; ')}.`}{upload.validation.restartReason && ` Restart required: ${upload.validation.restartReason}`}</div>
+            <button className="btn btn-primary" style={{ marginTop: 8 }} onClick={activate}>Activate</button>
+          </div>
+        )}
+        {note && <div style={{ fontSize: 13, marginTop: 10 }}>{note}</div>}
+      </div>
 
       {connections && (
         <>

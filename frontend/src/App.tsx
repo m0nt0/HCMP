@@ -37,6 +37,8 @@ import { SystemLogsPage } from './pages/SystemLogs'
 import { SecuritySettingsPage } from './pages/SecuritySettings'
 import { SqlPage } from './pages/Sql'
 import { TasksPage } from './pages/Tasks'
+// M15 unblocked parity
+import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
 
 // HashRouter for now since IMPHC is served as a Security.Applications web app path
 // (doc/plan.md §4) rather than from a server that can rewrite arbitrary sub-paths to
@@ -123,6 +125,11 @@ function App() {
                   path="/config-list/NLS.Locales"
                   element={<ConfigListPage area="NLS.Locales" title="NLS Locales" breadcrumb="Configuration / National Language Support" />}
                 />
+                {/* M15 unblocked parity */}
+                <Route path="/encryption" element={<EncryptionPage />} />
+                <Route path="/mft-connections" element={<MFTPage />} />
+                <Route path="/ml-configs" element={<MLConfigsPage />} />
+                <Route path="/xdbc-errors" element={<XdbcErrorsPage />} />
               </Routes>
             </AppShell>
           </HashRouter>

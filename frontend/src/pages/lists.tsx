@@ -252,7 +252,18 @@ export function DatabasesPage() {
       breadcrumb="Configuration / Databases"
       title="Databases"
       description="Local databases: Create registers the CPF entry and physically creates the directory + database file. Remote (ECP) databases: set Server to an existing ECP App/Data Server instead of a directory."
-      api={restCrud<Database>('/databases')}
+      api={{
+        ...restCrud<Database>('/databases'),
+        remove: (key, deleteFile) =>
+          apiFetch(`/databases/${encodeURIComponent(key)}`, {
+            method: 'DELETE',
+            body: deleteFile ? JSON.stringify({ deleteFile: true }) : undefined,
+          }),
+      }}
+      deleteOption={{
+        label:
+          'Also permanently delete the database file (IRIS.DAT) from disk. Leave unchecked to only remove the configuration entry and keep the file. Refused for mirrored, system or namespace-used databases.',
+      }}
       rowKey={(r) => r.name}
       columns={[
         { key: 'name', label: 'Name', mono: true },
