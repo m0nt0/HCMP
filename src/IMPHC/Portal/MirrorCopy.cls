@@ -197,7 +197,8 @@ ClassMethod Backup(id As %String, name As %String, bdir As %String) As %String [
     } catch ex { set err = ex.DisplayString() }
     if listChanged {
         set rsc = ##class(Backup.General).ClearDatabaseList()
-        for i = 1:1:$LISTLENGTH(saved) set:$$$ISOK(rsc) rsc = ##class(Backup.General).AddDatabaseToList($LIST(saved, i))
+        // put back every entry even if one fails (e.g. a DB deleted meanwhile): a short list would silently shrink the user's backups
+        for i = 1:1:$LISTLENGTH(saved) { set asc = ##class(Backup.General).AddDatabaseToList($LIST(saved, i)) set:$$$ISERR(asc)&&$$$ISOK(rsc) rsc = asc }
         set:$$$ISERR(rsc) err = err _ $SELECT(err '= "": "; ", 1: "") _ "could not restore the Backup.General database list: " _ $SYSTEM.Status.GetOneErrorText(rsc) _ " (it was: " _ $LISTTOSTRING(saved) _ ")"
     }
     quit err
