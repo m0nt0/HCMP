@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { uploadFile } from '../lib/apiClient'
+import { useLock } from '../lib/authz'
+import type { Permission } from '../lib/authzGate'
 import { type Column, DataTable } from './DataTable'
 import { InfoIcon } from './icons'
 import { Modal } from './Modal'
@@ -50,6 +52,8 @@ export function CrudListPage<T extends object>({
   validate,
   extraRowActions,
   deleteOption,
+  needs,
+  canDelete,
 }: {
   breadcrumb: string
   title: string
@@ -68,7 +72,12 @@ export function CrudListPage<T extends object>({
   /// Optional opt-in checkbox shown in a delete confirmation dialog (instead of the plain confirm()),
   /// default unchecked; its state is passed to `api.remove` as the 2nd argument.
   deleteOption?: { label: string }
+  /// IMPHC resource needed for New/Edit/Delete (GET /me); without it those buttons are disabled with a "Requires <resource>" tooltip.
+  needs?: Permission
+  /// Hide the Delete button for rows where this returns false (e.g. system databases; the backend refuses anyway).
+  canDelete?: (row: T) => boolean
 }) {
+  const lock = useLock(needs)
   const [state, setState] = useState<ListState<T>>({ status: 'loading' })
   const [modal, setModal] = useState<ModalState>(null)
   const [formValues, setFormValues] = useState<Record<string, unknown>>({})
@@ -163,7 +172,7 @@ export function CrudListPage<T extends object>({
           )}
         </div>
         {api.create && (
-          <button className="btn btn-primary" onClick={openCreate}>
+          <button className="btn btn-primary" onClick={openCreate} {...lock}>
             {createLabel}
           </button>
         )}
@@ -189,15 +198,16 @@ export function CrudListPage<T extends object>({
             <>
               {extraRowActions?.(row, load)}
               {api.update && (
-                <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)}>
+                <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)} {...lock}>
                   Edit
                 </button>
               )}
-              {api.remove && (
+              {api.remove && (canDelete?.(row) ?? true) && (
                 <button
                   className="btn"
                   style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }}
                   onClick={() => doDelete(row)}
+                  {...lock}
                 >
                   Delete
                 </button>

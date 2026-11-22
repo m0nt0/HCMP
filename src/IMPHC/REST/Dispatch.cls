@@ -12,6 +12,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
 <Route Url="/health" Method="GET" Call="Health"/>
+<Route Url="/me" Method="GET" Call="Me"/>
 
 <Route Url="/processes" Method="GET" Call="ProcessesList"/>
 <Route Url="/processes/:job" Method="GET" Call="ProcessesGet"/>
@@ -257,6 +258,43 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sharding/tables" Method="GET" Call="ShardingTables"/>
 <Route Url="/sharding/table-details" Method="GET" Call="ShardingTableDetails"/>
 </Routes>
+}
+
+/// Runs before any handler (after IRIS authentication). Two cross-cutting rules live here and only here:
+/// 1. English: the CSP engine picked the language from Accept-Language (MatchLanguage, run before this hook), which
+///    localizes IRIS status/role texts. Pin both the response and the process (confirmed live: %response.Language
+///    + SetSessionLanguage is what MatchLanguage itself sets).
+/// 2. Authorization: IMPHC.REST.Authz.Check, see doc/authorization.md. OPTIONS (CORS preflight) is not gated.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    set %response.Language = "en"
+    set %session.Language = "en"
+    do ##class(%MessageDictionary).SetSessionLanguage("en")
+    quit:(pMethod = "OPTIONS") $$$OK
+    if '##class(IMPHC.REST.Authz).Check(pMethod, pUrl, .msg) {
+        set pContinue = 0
+        set %response.Status = "403 Forbidden"
+        write {"error": (msg)}.%ToJSON()
+    } elseif ##class(IMPHC.REST.Authz).IsUserContext($PIECE(pUrl, "?")) {
+        do ##class(IMPHC.REST.Authz).DropEngine()
+    }
+    quit $$$OK
+}
+
+/// Anything a handler did not catch: IRIS refusing the caller (<PROTECT>) is a 403 with the reason, other errors a 500,
+/// both as {"error": ...} instead of IRIS's raw error page.
+ClassMethod Http500(pE As %Exception.AbstractException) As %Status
+{
+    set text = $SYSTEM.Status.GetErrorText(pE.AsStatus())
+    set %response.Status = $SELECT((text [ "PROTECT") || (text [ "not privileged"): "403 Forbidden", 1: "500 Internal Server Error")
+    write {"error": ($SELECT((text [ "PROTECT") || (text [ "not privileged"): "Your IRIS account lacks the privilege for this operation: ", 1: "") _ text)}.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod Me() As %Status
+{
+    write ##class(IMPHC.REST.Authz).Me().%ToJSON()
+    quit $$$OK
 }
 
 /// Instance name via $ZU(86) (the CPF path with "*InstanceName" appended — confirmed live this is
@@ -1571,33 +1609,20 @@ ClassMethod MirrorRemoveConfig() As %Status
     quit $$$OK
 }
 
-/// JSON request body, or {} when there is none (mirror actions are POSTs that may carry nothing).
-/// Node registry + sync carry credentials, password hashes and security config: %Admin_Secure only.
-ClassMethod SyncAllowed() As %Boolean [ Private ]
-{
-    quit:$SYSTEM.Security.Check("%Admin_Secure", "USE") 1
-    set %response.Status = "403 Forbidden"
-    write {"error": "Requires %Admin_Secure:USE"}.%ToJSON()
-    quit 0
-}
-
 ClassMethod NodesList() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     write ##class(IMPHC.Portal.Nodes).List().%ToJSON()
     quit $$$OK
 }
 
 ClassMethod NodesSuggestions() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     write ##class(IMPHC.Portal.Nodes).Suggestions().%ToJSON()
     quit $$$OK
 }
 
 ClassMethod NodesGet(id As %String) As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Get(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1605,7 +1630,6 @@ ClassMethod NodesGet(id As %String) As %Status
 
 ClassMethod NodesCreate() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Create(..Body(), .sc)
     do ..Reply(result, sc, "201 Created")
     quit $$$OK
@@ -1613,7 +1637,6 @@ ClassMethod NodesCreate() As %Status
 
 ClassMethod NodesModify(id As %String) As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Modify(id, ..Body(), .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1621,7 +1644,6 @@ ClassMethod NodesModify(id As %String) As %Status
 
 ClassMethod NodesDelete(id As %String) As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Delete(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1629,7 +1651,6 @@ ClassMethod NodesDelete(id As %String) As %Status
 
 ClassMethod NodesInstall(id As %String) As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Install(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1637,7 +1658,6 @@ ClassMethod NodesInstall(id As %String) As %Status
 
 ClassMethod NodesTest(id As %String) As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Nodes).Test(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1645,14 +1665,12 @@ ClassMethod NodesTest(id As %String) As %Status
 
 ClassMethod SyncSettings() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     write ##class(IMPHC.Portal.Sync).Settings().%ToJSON()
     quit $$$OK
 }
 
 ClassMethod SyncSetKeep() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Sync).SetKeep(..Body(), .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1661,14 +1679,12 @@ ClassMethod SyncSetKeep() As %Status
 /// ?payload=0 returns hashes only (what the primary asks of members).
 ClassMethod SyncInventory() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     write ##class(IMPHC.Portal.Sync).Inventory(%request.Get("payload", 1) '= 0).%ToJSON()
     quit $$$OK
 }
 
 ClassMethod SyncPreview() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Sync).Preview(.sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1676,7 +1692,6 @@ ClassMethod SyncPreview() As %Status
 
 ClassMethod SyncApply() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Sync).Apply(..Body(), .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1684,7 +1699,6 @@ ClassMethod SyncApply() As %Status
 
 ClassMethod SyncImport() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     set result = ##class(IMPHC.Portal.Sync).Import(..Body(), .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
@@ -1692,84 +1706,72 @@ ClassMethod SyncImport() As %Status
 
 ClassMethod SyncAudit() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     write ##class(IMPHC.Portal.Sync).Audit(+%request.Get("limit", 200)).%ToJSON()
     quit $$$OK
 }
 
 ClassMethod ShardingStatus() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     write ##class(IMPHC.Portal.Sharding).Status().%ToJSON()
     quit $$$OK
 }
 
 ClassMethod ShardingEnable() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Enable(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingInitialize() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Initialize(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingAttach() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Attach(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingDetach() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Detach(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingVerify() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Verify(.sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingRebalance() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Rebalance(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingSettings() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Settings(.sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingSetSettings() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).SetSettings(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingTables() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).Tables(.sc), sc, "200 OK")
     quit $$$OK
 }
 
 ClassMethod ShardingTableDetails() As %Status
 {
-    quit:'..SyncAllowed() $$$OK
     do ..Reply(##class(IMPHC.Portal.Sharding).TableDetails(%request.Get("name"), .sc), sc, "200 OK")
     quit $$$OK
 }

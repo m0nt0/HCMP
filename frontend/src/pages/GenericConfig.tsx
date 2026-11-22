@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 /// Generic editor for the CPF-file-backed `Config.*` singleton areas (IMPHC.Portal.ConfigSingleton)
@@ -11,6 +12,7 @@ import { apiFetch } from '../lib/apiClient'
 /// gets a text input generically. Boolean/Integer CPF fields are plain 0/1 or numbers here, not
 /// JSON booleans, so a text input handles all of them without per-field type metadata.
 export function ConfigSingletonPage({ area, title, breadcrumb, description }: { area: string; title: string; breadcrumb: string; description?: string }) {
+  const lockConfig = useLock('IMPHC_Config')
   const [values, setValues] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -44,7 +46,7 @@ export function ConfigSingletonPage({ area, title, breadcrumb, description }: { 
           <h1 style={{ fontSize: 24 }}>{title}</h1>
           {description && <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>{description}</p>}
         </div>
-        <button className="btn btn-primary" disabled={!values || busy} onClick={save}>
+        <button className="btn btn-primary" disabled={!values || busy} onClick={save} {...lockConfig}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>
@@ -93,6 +95,7 @@ interface ConfigListRow {
 /// Work Queue Manager, the "Devices" additional-settings area. Same reasoning as
 /// ConfigSingletonPage: every property is a generic text field, no per-area field list to maintain.
 export function ConfigListPage({ area, title, breadcrumb, description }: { area: string; title: string; breadcrumb: string; description?: string }) {
+  const lockConfig = useLock('IMPHC_Config')
   const [rows, setRows] = useState<ConfigListRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [modal, setModal] = useState<{ mode: 'create' } | { mode: 'edit'; name: string } | null>(null)
@@ -163,7 +166,7 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
           <h1 style={{ fontSize: 24 }}>{title}</h1>
           {description && <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>{description}</p>}
         </div>
-        <button className="btn btn-primary" onClick={openCreate}>
+        <button className="btn btn-primary" onClick={openCreate} {...lockConfig}>
           + New
         </button>
       </div>
@@ -181,10 +184,10 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
           rowKey={(r) => r.name}
           renderActions={(row) => (
             <>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)}>
+              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)} {...lockConfig}>
                 Edit
               </button>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)}>
+              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)} {...lockConfig}>
                 Delete
               </button>
             </>
@@ -215,7 +218,7 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
               <button className="btn" onClick={() => setModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" disabled={busy} onClick={submit}>
+              <button className="btn btn-primary" disabled={busy} onClick={submit} {...lockConfig}>
                 {busy ? 'Saving…' : 'Save'}
               </button>
             </div>

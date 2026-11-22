@@ -3,6 +3,7 @@ import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
 import { apiFetch } from '../lib/apiClient'
+import { useLock } from '../lib/authz'
 
 // M17 node-level sharding (doc/plan.md section 15.13). One page = the stock portal's Sharding
 // Configuration (NodelevelConfig) + its Enable / Configure / Rebalance / Settings / TableDetails dialogs.
@@ -76,6 +77,7 @@ export function ShardingPage() {
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const lock = useLock('IMPHC_Mirror') // cluster topology, same resource as mirror (Authz policy /sharding/*)
   const [tables, setTables] = useState<Table[]>([])
   const [details, setDetails] = useState<{ name: string; shards: { shard: string; rowcount: number }[] } | null>(null)
   const [confirmDetach, setConfirmDetach] = useState(false)
@@ -153,7 +155,7 @@ export function ShardingPage() {
           <Callout>Enables the ECP and sharding services and sets the ECP connection limit. The instance must be restarted afterwards.</Callout>
           <Field label="Maximum number of ECP connections (0-254)" value={f.maxConn} onChange={set('maxConn')} />
           <div>
-            <button className="btn btn-primary" disabled={busy} onClick={() => act('/sharding/enable', { maxConn: +f.maxConn }, 'POST', 'Sharding enabled. Restart the instance to activate it.')}>
+            <button className="btn btn-primary" title={lock.title} disabled={lock.disabled || busy} onClick={() => act('/sharding/enable', { maxConn: +f.maxConn }, 'POST', 'Sharding enabled. Restart the instance to activate it.')}>
               Enable
             </button>
           </div>
@@ -171,7 +173,7 @@ export function ShardingPage() {
             <div>
               <button
                 className="btn btn-primary"
-                disabled={busy}
+                title={lock.title} disabled={lock.disabled || busy}
                 onClick={() => act('/sharding/initialize', { clusterNamespace: f.clusterNamespace, masterNamespace: f.masterNamespace, hostIPAddress: f.hostIPAddress }, 'POST', 'Cluster initialized.')}
               >
                 {busy ? 'Working…' : 'Initialize'}
@@ -183,7 +185,7 @@ export function ShardingPage() {
             <Field label="Cluster URL" value={f.clusterUrl} onChange={set('clusterUrl')} placeholder="IRIS://host:1972/IRISCLUSTER" />
             <Field label="Override hostname with IP address (optional)" value={f.hostName} onChange={set('hostName')} />
             <div>
-              <button className="btn btn-primary" disabled={busy || !f.clusterUrl} onClick={() => act('/sharding/attach', { clusterUrl: f.clusterUrl, hostName: f.hostName }, 'POST', 'Attached to the cluster.')}>
+              <button className="btn btn-primary" title={lock.title} disabled={lock.disabled || busy || !f.clusterUrl} onClick={() => act('/sharding/attach', { clusterUrl: f.clusterUrl, hostName: f.hostName }, 'POST', 'Attached to the cluster.')}>
                 {busy ? 'Working…' : 'Attach'}
               </button>
             </div>
@@ -199,10 +201,10 @@ export function ShardingPage() {
                 Cluster namespace <b>{st.clusterNamespace}</b> · master namespace <b>{st.masterNamespace}</b> · max ECP connections {st.maxConn}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn" disabled={busy} onClick={() => act('/sharding/verify', {}, 'POST', 'Verification completed successfully.')}>
+                <button className="btn" title={lock.title} disabled={lock.disabled || busy} onClick={() => act('/sharding/verify', {}, 'POST', 'Verification completed successfully.')}>
                   Verify shards
                 </button>
-                <button className="btn" disabled={busy || !local || local.nodeId === 1} title={local?.nodeId === 1 ? 'Node 1 cannot be detached' : 'Detach this instance'} onClick={() => setConfirmDetach(true)}>
+                <button className="btn" disabled={lock.disabled || busy || !local || local.nodeId === 1} title={lock.title ?? (local?.nodeId === 1 ? 'Node 1 cannot be detached' : 'Detach this instance')} onClick={() => setConfirmDetach(true)}>
                   Detach this node
                 </button>
               </div>
@@ -225,7 +227,7 @@ export function ShardingPage() {
             <h2 style={{ fontSize: 16 }}>Rebalance</h2>
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
               <Field label="Time limit in seconds (0 = unlimited)" value={f.timeLimit} onChange={set('timeLimit')} />
-              <button className="btn btn-primary" disabled={busy || rb.running} onClick={() => act('/sharding/rebalance', { timeLimit: +f.timeLimit }, 'POST', 'Rebalance started in the background.')}>
+              <button className="btn btn-primary" title={lock.title} disabled={lock.disabled || busy || rb.running} onClick={() => act('/sharding/rebalance', { timeLimit: +f.timeLimit }, 'POST', 'Rebalance started in the background.')}>
                 Rebalance
               </button>
             </div>
@@ -263,7 +265,7 @@ export function ShardingPage() {
               <Field key={o} label={o} value={String(settings[o] ?? '')} onChange={(v) => setSettings({ ...settings, [o]: v })} />
             ))}
             <div>
-              <button className="btn btn-primary" disabled={busy} onClick={() => act('/sharding/settings', settings, 'PUT', 'Settings saved.')}>
+              <button className="btn btn-primary" title={lock.title} disabled={lock.disabled || busy} onClick={() => act('/sharding/settings', settings, 'PUT', 'Settings saved.')}>
                 Save
               </button>
             </div>
@@ -292,7 +294,7 @@ export function ShardingPage() {
               </button>
               <button
                 className="btn btn-primary"
-                disabled={busy}
+                title={lock.title} disabled={lock.disabled || busy}
                 onClick={() => {
                   setConfirmDetach(false)
                   void act('/sharding/detach', { confirm: true }, 'POST', 'Node detached.')

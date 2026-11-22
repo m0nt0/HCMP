@@ -234,7 +234,7 @@ On confirmation:
 
 ## 10. Security & audit
 
-- IMPHC needs its own authorization layer on top of IRIS auth: gate mirror-sync settings changes, node
+- (Built, see 15.16 and doc/authorization.md: IMPHC_* resources and roles, not `%IMPHC_Admin`.) IMPHC needs its own authorization layer on top of IRIS auth: gate mirror-sync settings changes, node
   management, and install actions behind a dedicated resource/role (e.g. `%IMPHC_Admin`), not just
   generic `%Manager`/`%All`.
 - Log every settings change, replication action (what/where/who), and install action to `IMPHC.AuditLog`,
@@ -812,3 +812,76 @@ the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 porta
   detach refused without confirm / with it, rebalance completes the removal, all rows on shard 1); `crud_test.py` 48/48 on sh1; `npm run build` OK. Community 2026.3:
   `/license/features` `sharding:false`, all sharding calls return the clean license error.
 - Not verified: the SPA page in a browser (build only); mirrored clusters; compute nodes; rebalancing with a time limit that expires; clusters of 3+ nodes.
+
+### 15.14 Decisions on the wave-1 follow-ups (user, 2026-11-22)
+
+1. **Language**: force English server-side (mirror roles/statuses and any other IRIS-localized text
+   returned by the API must be English regardless of the browser's Accept-Language).
+2. **Remove mirror member**: must be exercised live (on a throwaway mirror, not the main lab).
+3. **DB delete with file**: also remove the database directory when it is left empty/only `stream/`.
+4. **System databases**: hide the Delete button for them.
+5. **Authorization**: build what is needed — dedicated IMPHC resource(s)/role(s) (plan §10, e.g.
+   `%IMPHC_Admin`), enforced centrally on the REST API, documented, reflected in the UI.
+Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Docker limit).
+
+### 15.15 Sync edge cases + single-XML installer (user, 2026-11-22)
+
+- **Sync edge cases** (handed to the M6 agent, it owns Sync.cls): the primary's identity wins on
+  members — a member task with the same %SYS.Task ID but different content moves to a new ID; a member
+  database config with the same name but a different definition is renamed (NAME_LOCAL…, namespaces and
+  mappings re-pointed, data untouched); mirrored/system DBs are reported, never renamed. Shown in the
+  preview, audited, plus a general edge-case audit (ordering, partial failure, case, failover mid-apply).
+- **Installer** (wave 3c): ONE XML file, built by a script from the repo (`dist/IMPHC.xml`), loaded with
+  `$SYSTEM.OBJ.Load("IMPHC.xml","ck")` in %SYS on a bare instance, creates everything: all IMPHC classes,
+  the SPA assets class, web applications, roles/resources (incl. the §15.14 authorization model), the
+  auto-sync task definition (suspended), directories/files on the filesystem (`<mgr>/certs`, the node
+  key) — via a compile-time projection or an explicit `IMPHC.Install` run step embedded in the XML — and
+  is idempotent (re-load = upgrade, keeps data/settings). `Install.Remote` must install from the same
+  artifact (same class set), so manual and remote installs can't drift.
+
+### 15.16 Wave 3b status — the five §15.14 decisions (2026-11-22)
+
+Built and verified live on two fresh 2026.3 containers (`imphc-fx1`/`imphc-fx2`, a throwaway 2-node mirror `FXMIR`).
+
+1. **English server-side — done.** `%CSP.REST` calls `%response.MatchLanguage()` (from Accept-Language) in `Page` *before*
+   `OnPreDispatch`; `IMPHC.REST.Dispatch:OnPreDispatch` then sets `%response.Language`, `%session.Language` = `en` and
+   `%MessageDictionary.SetSessionLanguage("en")` — the one place. `tests/api/lang_test.py`: monitor, status-text errors (unknown user/role/task),
+   audit events, mirror status under `it-IT`/`de-DE`/`fr-FR` all English; the same test fails on the old code (Italian "Primario/Attivo",
+   "ERRORE #838: L'utente ... non esiste", French "Principal/Actif").
+2. **Remove mirror member — exercised, hardened.** The portal's `Dialog.FailoverRemoveOthers.SaveData` is exactly
+   `Config.MapMirrors.Delete(mirror, member)` (so the old call was right), and it also removes an async member from the primary
+   (confirmed live both ways). What it does NOT do: the removed instance keeps its own mirror config (role `Unknown`/`Restart`)
+   until `RemoveMirrorConfiguration` runs on it. Fixed: `RemoveMember` now applies the portal's rules (failover member only; a backup
+   may not remove a failover member; not itself; member must exist) and reports `removedMemberNeedsCleanup`; the SPA offers Remove
+   for async rows too with the cleanup hint; `Mirror.QueryRows` no longer 500s on an orphaned member. Also fixed: a primary left
+   alone stays Primary/Active (checked). `tests/api/mirror_remove_test.py` (19 checks, destructive, opt-in): guards, remove backup,
+   cleanup, re-join as async, async refusals, remove async from the primary, cleanup, re-join as failover (restores the start state).
+3. **DB delete with file removes the directory — done.** After `SYS.Database.DeleteDatabase`, `Databases.RemoveEmptyDirectory` removes
+   the directory when it holds nothing but an empty `stream/`; anything else keeps it and the reply carries `directoryKept` (reason).
+   Tested in `m15_test.py` (empty -> gone, directory with a foreign file -> kept + reported).
+4. **System databases — done.** `SYS.Database.IsSystemDB(dir)` is IRIS's own signal (what the portal page uses) but flags only the seven
+   `IRIS*` databases; ENSLIB/HSLIB/HSSYS/HSCUSTOM/HSSYSLOCALTEMP return 0, so those five are a hardcoded second list
+   (`Databases.IsSystem`, marked `shortcut:`). `GET /databases[/:name]` return `system`; the SPA hides Delete (`CrudListPage.canDelete`);
+   `DELETE` now refuses a system DB even without `deleteFile`.
+5. **Authorization — done.** `IMPHC.REST.Authz` (one policy table, default-deny for unmapped writes, GET default `IMPHC_View`), enforced in
+   `OnPreDispatch`; resources `IMPHC_View/Operate/Security/Config/Mirror`, roles `IMPHC_Viewer/Operator/Administrator` created by
+   `Install.SetupSecurity`; `GET /me`; SPA `needs` on nav leaves, `CrudListPage` and write buttons. `%`-prefixed user names are accepted by
+   IRIS but `IMPHC_*` was chosen. Ad-hoc `SyncAllowed()` removed. Node-to-node routes need `IMPHC_Mirror` on the member's account
+   ("Test connection" says so when it lacks it). Full model, route table, caveats: `doc/authorization.md`.
+   Review fix (live-found): roles that carried IRIS resources still got EMPTY lists (SQLCODE -99 on class queries, swallowed). Now the API app has
+   `MatchRoles=":%All"`, the IMPHC gate evaluates the caller's own roles, and SQL/globals/classes/routines drop the app role (caller's own
+   IRIS rights apply, clean 4xx otherwise; `Dispatch.Http500` maps <PROTECT> to 403); roles hold only IMPHC_* resources; `/tasks` writes need
+   IMPHC_Security. `tests/api/authz_test.py` 199 checks (incl. content equality viewer vs _SYSTEM, operator with/without USER rights) (viewer all writes 403,
+   operator ops only, administrator + `_SYSTEM` everything, node registered with admin vs viewer credentials), `frontend/scripts/authz-gate.test.mjs`.
+
+**Tests (this wave):** crud 48/48 and authz 171/171 + lang on both nodes; license PASS; `m15_test.py` 104/104 on a non-mirrored instance
+(on a mirrored one two Encryption "startup/journal" checks fail by design: journal encryption needs mirror SSL); `mirror_remove_test.py` 19/19.
+**Not verified:** the SPA in a browser (only `npm run build` + the gate unit test); `mirror_test.py`/`sync_test.py` (need the 3-node lab);
+mirror SSL (`UseSSL=1`) member removal; removal of a member while the removed instance is *up and connected via ECP* with mirrored DBs.
+
+**Wave 3b main-session verification (2026-11-22):** re-ran on the v1/v2 mirror pair — crud 48/48,
+license, lang, authz 199/199, mirror_remove 19/19, m15 102/104 (the 2 failures are IRIS rule #2151:
+journal encryption needs mirror UseSSL; 104/104 on non-mirrored instances). Viewer content check: same
+non-empty lists as _SYSTEM. Gate bypass probes (case, //, /./, %-encoding, ;, query, trailing slash,
+X-HTTP-Method-Override, no auth, bad password) all refused. Note: every non-de-escalated handler runs as
+%All — the Authz policy table is the only barrier; keep it default-deny and review it with every new route.

@@ -15,8 +15,17 @@ Parameter Version = "0.5.0";
 /// Role the unauthenticated /imphc app escalates to: %DB_IRISSYS:R only (see SetupFrontend).
 Parameter StaticRole = "IMPHCStatic";
 
+/// Application role of the API web app (MatchRoles), removed again by IMPHC.REST.Authz for user-context endpoints.
+/// %All, not a dedicated role: the handlers use %SQL.Statement class queries on Security.*/Config.*/SYS.*, and IRIS checks SQL
+/// EXECUTE/SELECT privileges for those against the caller's roles (SQLCODE -99 -> silently EMPTY lists, confirmed live with
+/// %Manager as well); only %All passes without a grant per query.
+Parameter EngineRole = "%All";
+
 ClassMethod Setup() As %Status
 {
+    set sc = ..SetupSecurity()
+    quit:$$$ISERR(sc) sc
+
     set sc = ..SetupApi()
     quit:$$$ISERR(sc) sc
 
@@ -40,6 +49,7 @@ ClassMethod SetupApi() As %Status
     set properties("Enabled") = 1
     set properties("IsNameSpaceDefault") = 0
     set properties("AutheEnabled") = 32
+    set properties("MatchRoles") = ":" _ ..#EngineRole
     set properties("Description") = "IMPHC REST API"
 
     if ##class(Security.Applications).Exists(..#ApiWebAppPath) {
@@ -79,6 +89,46 @@ ClassMethod SetupFrontend() As %Status
         quit ##class(Security.Applications).Modify(..#FrontendWebAppPath, .properties)
     }
     quit ##class(Security.Applications).Create(..#FrontendWebAppPath, .properties)
+}
+
+/// IMPHC's authorization resources and roles (doc/authorization.md). Idempotent: existing ones are
+/// modified back to the definition below, nothing else is touched. User-defined names starting with "%"
+/// are accepted by IRIS (confirmed live) but IMPHC_* keeps them clearly apart from the system ones.
+/// Roles carry the IMPHC resource AND the IRIS resources the underlying calls need (Security.*, Config.*,
+/// SYS.* check the caller's own privileges), so a role can really do what its IMPHC resources allow.
+ClassMethod SetupSecurity() As %Status
+{
+    set resources = $LISTBUILD("IMPHC_View|Read any IMPHC page", "IMPHC_Operate|IMPHC runtime operations: processes, locks, sessions, tasks, mount/dismount, SQL, globals", "IMPHC_Security|IMPHC security administration: users, roles, applications, SSL, encryption, licence", "IMPHC_Config|IMPHC system configuration: namespaces, databases, mappings, Config areas", "IMPHC_Mirror|IMPHC mirror topology, node registry, config sync, remote install, sharding")
+    for i = 1:1:$LISTLENGTH(resources) {
+        set name = $PIECE($LIST(resources, i), "|"), desc = $PIECE($LIST(resources, i), "|", 2)
+        if ##class(Security.Resources).Exists(name) {
+            kill props
+            set props("Description") = desc
+            set sc = ##class(Security.Resources).Modify(name, .props)
+        } else {
+            set sc = ##class(Security.Resources).Create(name, desc, "")
+        }
+        quit:$$$ISERR(sc)
+    }
+    quit:$$$ISERR(sc) sc
+
+    // The roles hold ONLY IMPHC resources: IMPHC.REST.Authz is the gate. The API web app adds an application role (%All,
+    // see EngineRole) to every request so the handlers can use what IRIS protects; endpoints that run user-supplied
+    // code/data access (Authz UserContext table) drop it again and run with the caller's own roles.
+    set roles = $LISTBUILD("IMPHC_Viewer|Read-only IMPHC access|IMPHC_View:U", "IMPHC_Operator|IMPHC viewer plus runtime operations|IMPHC_View:U,IMPHC_Operate:U")
+    set roles = roles _ $LISTBUILD("IMPHC_Administrator|All IMPHC permissions|IMPHC_View:U,IMPHC_Operate:U,IMPHC_Security:U,IMPHC_Config:U,IMPHC_Mirror:U")
+    for i = 1:1:$LISTLENGTH(roles) {
+        set name = $PIECE($LIST(roles, i), "|"), desc = $PIECE($LIST(roles, i), "|", 2), res = $PIECE($LIST(roles, i), "|", 3)
+        if ##class(Security.Roles).Exists(name) {
+            kill props
+            set props("Description") = desc, props("Resources") = res
+            set sc = ##class(Security.Roles).Modify(name, .props)
+        } else {
+            set sc = ##class(Security.Roles).Create(name, desc, res)
+        }
+        quit:$$$ISERR(sc)
+    }
+    quit sc
 }
 
 /// Same as Setup, exposed as a SQL function so IMPHC.Install.Remote can invoke it through Atelier's

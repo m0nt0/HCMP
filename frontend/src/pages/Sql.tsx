@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { InfoIcon } from '../components/icons'
 import { PlanView } from '../components/PlanView'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface SqlResult {
@@ -19,6 +20,7 @@ interface NamespaceRow {
 /// (%SQL.Manager.ShowPlan, confirmed live to be built on $SYSTEM.SQL.Explain()) — cost, which
 /// index/map gets read, and the execution strategy, as plain text.
 export function SqlPage() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('%SYS')
   const [query, setQuery] = useState('SELECT TOP 10 Name, Enabled FROM Security.Users')
@@ -102,10 +104,10 @@ export function SqlPage() {
               ))}
             </select>
           </div>
-          <button type="submit" className="btn btn-primary" disabled={busy !== null}>
+          <button type="submit" className="btn btn-primary" disabled={busy !== null} {...lockOperate}>
             {busy === 'run' ? 'Running…' : 'Run'}
           </button>
-          <button type="button" className="btn" disabled={busy !== null} onClick={showPlan}>
+          <button type="button" className="btn" disabled={busy !== null} onClick={showPlan} {...lockOperate}>
             {busy === 'plan' ? 'Explaining…' : 'Show Plan'}
           </button>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface Process {
@@ -29,6 +30,7 @@ interface ProcessDetail extends Process {
 /// System Operations → Processes. List is live runtime state (read-only); Get/Terminate add the
 /// detail drill-down and kill action the stock portal has (doc/plan.md M9).
 export function ProcessesPage() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [rows, setRows] = useState<Process[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<ProcessDetail | null>(null)
@@ -118,7 +120,7 @@ export function ProcessesPage() {
               className="btn"
               style={{ color: 'var(--danger)' }}
               disabled={detail.canBeTerminated === '0'}
-              onClick={() => terminate(detail)}
+              onClick={() => terminate(detail)} {...lockOperate}
             >
               Terminate
             </button>

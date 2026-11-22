@@ -117,6 +117,7 @@ export function MirrorNodesPage() {
         </div>
       )}
       <CrudListPage<Node>
+        needs="IMPHC_Mirror"
         key={version}
         breadcrumb="Mirror / Nodes"
         title="Mirror Nodes"
