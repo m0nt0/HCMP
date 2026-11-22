@@ -853,3 +853,10 @@ Built and verified live on two fresh 2026.3 containers (`imphc-fx1`/`imphc-fx2`,
 (on a mirrored one two Encryption "startup/journal" checks fail by design: journal encryption needs mirror SSL); `mirror_remove_test.py` 19/19.
 **Not verified:** the SPA in a browser (only `npm run build` + the gate unit test); `mirror_test.py`/`sync_test.py` (need the 3-node lab);
 mirror SSL (`UseSSL=1`) member removal; removal of a member while the removed instance is *up and connected via ECP* with mirrored DBs.
+
+**Wave 3b main-session verification (2026-11-22):** re-ran on the v1/v2 mirror pair — crud 48/48,
+license, lang, authz 199/199, mirror_remove 19/19, m15 102/104 (the 2 failures are IRIS rule #2151:
+journal encryption needs mirror UseSSL; 104/104 on non-mirrored instances). Viewer content check: same
+non-empty lists as _SYSTEM. Gate bypass probes (case, //, /./, %-encoding, ;, query, trailing slash,
+X-HTTP-Method-Override, no auth, bad password) all refused. Note: every non-de-escalated handler runs as
+%All — the Authz policy table is the only barrier; keep it default-deny and review it with every new route.
