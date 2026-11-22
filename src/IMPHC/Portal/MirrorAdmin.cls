@@ -79,6 +79,7 @@ ClassMethod SSL(payload As %DynamicObject, Output sc As %Status) As %DynamicObje
 ClassMethod Authorize(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     set dns = ""
+    if '$isobject(payload.dns) || 'payload.dns.%Size() { set sc = $$$ERROR($$$GeneralError, "dns: non-empty array of subject DNs required") quit {"ok": false} }
     set iter = payload.dns.%GetIterator()
     while iter.%GetNext(, .dn) { set dns = dns _ $listbuild(dn) }
     // a $LIST in gives a $LIST of per-DN statuses back: the first failure is the answer

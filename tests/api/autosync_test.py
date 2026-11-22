@@ -3,7 +3,7 @@ Usage: python3 -I tests/api/autosync_test.py      (IMPHC_BASE = the mirror PRIMA
 Env: IMPHC_BACKUP / IMPHC_ASYNC (default :52774 / :52775), IMPHC_NODE2_HOST / IMPHC_NODE3_HOST (how the primary reaches the
 other Web Gateways), IMPHC_C1 / IMPHC_C2 / IMPHC_C3 (container names), AUTOSYNC_NO_FAILOVER=1 to skip the failover phase.
 AUTOSYNC_HTTPS=1: register the nodes over https (port 443, verifying client SSL config ZAutoClient with <mgr>/certs/ca.pem), see
-scripts/tls/lab-up.sh and doc/plan.md 15.18 (then IMPHC_NODE2_HOST/IMPHC_NODE3_HOST = imphc-t2-gw / imphc-t3-gw, C1/C2/C3 = imphc-t1/2/3).
+scripts/tls/lab-up.sh and doc/plan.md 15.19 (then IMPHC_NODE2_HOST/IMPHC_NODE3_HOST = imphc-t2-gw / imphc-t3-gw, C1/C2/C3 = imphc-t1/2/3).
 Creates only ZAuto* objects and zauto* cert files and removes them from all three nodes. Ends with NODE1 primary, flag off."""
 import sys, os, json, time, subprocess, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

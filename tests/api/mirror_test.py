@@ -2,7 +2,7 @@
 (primary -> visible on backup -> removed), async join/edit/remove against the spare node3.
 Usage: python3 -I tests/api/mirror_test.py   (needs the lab: primary :52773, backup :52774, spare :52775)
 Override with IMPHC_BASE (primary), IMPHC_BACKUP, IMPHC_ASYNC. Role of the nodes is checked, not assumed.
-TLS lab (doc/plan.md 15.18): IMPHC_BASE=http://localhost:52801/api/imphc IMPHC_BACKUP=...:52802/api/imphc IMPHC_ASYNC=...:52803/api/imphc
+TLS lab (doc/plan.md 15.19): IMPHC_BASE=http://localhost:52801/api/imphc IMPHC_BACKUP=...:52802/api/imphc IMPHC_ASYNC=...:52803/api/imphc
 IMPHC_PRIMARY_HOST=imphc-t1 IMPHC_ASYNC_HOST=imphc-t3 IMPHC_SSL=1 (joins with the <mgr>/certs/node.* files, then the primary authorizes the DN)."""
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -50,9 +50,11 @@ def join_async():
         body["ssl"] = SSL
     c, r = call(ASYNC, "POST", "/mirror/join/async", body)
     if SSL and ok(c, r):  # SSL mirror: the joiner waits in the primary's pending list until its DN is authorized
-        pend = wait(lambda: [p for p in call(PRIMARY, "GET", "/mirror/monitor")[1].get("pendingMembers", []) if p["Name"] == "NODE3"], 30)
+        pend = wait(lambda: [p for p in call(PRIMARY, "GET", "/mirror/monitor")[1].get("pendingMembers", []) if p["Name"] == "NODE3"], 90)
         if pend:
             call(PRIMARY, "POST", "/mirror/members/authorize", {"dns": sorted({p["SSLComputerName"] for p in pend})})
+        # leave only once NODE3 is really a member, so later suites see a full mirror
+        wait(lambda: any(x["MemberName"] == "NODE3" for x in call(PRIMARY, "GET", "/mirror/monitor")[1].get("members", [])), 60)
     return c, r
 
 
