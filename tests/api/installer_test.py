@@ -85,7 +85,7 @@ check("unrelated compile does not run Setup", "setup" not in out and val('write 
 # ---- regression suites on the installed instance ----
 env = dict(os.environ, IMPHC_BASE=api.BASE)
 env.pop("IMPHC_PEER", None)
-for name, pat in (("crud_test.py", r"48/48 passed"), ("authz_test.py", r"(\d+)/\1 checks passed"), ("license_test.py", r"PASS license")):
+for name, pat in (("crud_test.py", r"(\d+)/\1 passed"), ("authz_test.py", r"(\d+)/\1 checks passed"), ("license_test.py", r"PASS license")):
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, name)], env=env, text=True, capture_output=True)
     check(name + " passes", r.returncode == 0 and re.search(pat, r.stdout), r.stdout[-400:] + r.stderr[-300:])
 

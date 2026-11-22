@@ -53,7 +53,7 @@ def join_async():
         pend = wait(lambda: [p for p in call(PRIMARY, "GET", "/mirror/monitor")[1].get("pendingMembers", []) if p["Name"] == "NODE3"], 90)
         if pend:
             call(PRIMARY, "POST", "/mirror/members/authorize", {"dns": sorted({p["SSLComputerName"] for p in pend})})
-        # leave only once NODE3 is really a member, so later suites see a full mirror
+    if ok(c, r):  # leave only once NODE3 is really a member (SSL or not), so later suites see a full mirror
         wait(lambda: any(x["MemberName"] == "NODE3" for x in call(PRIMARY, "GET", "/mirror/monitor")[1].get("members", [])), 60)
     return c, r
 
