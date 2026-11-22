@@ -27,6 +27,19 @@ interface LocalDb {
   directory: string
   mirrored: number
   mirrorDBName: string
+  size?: number
+}
+interface Needs {
+  missing: Row[]
+  local: { name: string; directory: string; mirrorDBName: string; kind: 'activate' | 'catchup'; mounted: boolean }[]
+}
+interface CopyJob {
+  id: number
+  state: string
+  directory: string
+  message?: string
+  bytes?: number
+  members: { member: string; state: string; message: string }[]
 }
 type Settings = Record<string, string | number>
 
@@ -131,6 +144,9 @@ export function MirrorMonitorPage() {
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [addDb, setAddDb] = useState<{ local: LocalDb[]; missing?: string } | null>(null)
+  const [needs, setNeeds] = useState<Needs | null>(null)
+  const [jobs, setJobs] = useState<CopyJob[]>([])
+  const [register, setRegister] = useState(false)
 
   const load = useCallback(() => {
     apiFetch<Monitor>('/mirror/monitor')
@@ -138,6 +154,8 @@ export function MirrorMonitorPage() {
         setMon(m)
         setError(null)
         if (m.isMember) apiFetch<Settings>('/mirror/config').then((s) => setSelf(String(s.memberSystemName ?? ''))).catch(() => undefined)
+        if (m.isMember) apiFetch<Needs>('/mirror/copy/needs').then(setNeeds).catch(() => undefined)
+        if (m.isMember) apiFetch<CopyJob[]>('/mirror/copy').then(setJobs).catch(() => undefined)
       })
       .catch((e: Error) => setError(e.message))
   }, [])
@@ -267,11 +285,58 @@ export function MirrorMonitorPage() {
             rows={mon.missingDatabases}
             rowKey={(r) => r.Name}
             renderActions={(r) => (
-              <button {...lockMirror} className="btn" style={small} onClick={() => openAdd(r.Name.split(':').pop())}>Create here</button>
+              <>
+                <button {...lockMirror} className="btn" style={small} onClick={() => openAdd(r.Name.split(':').pop())}>Create here</button>{' '}
+                <button {...lockMirror} className="btn" style={small} onClick={() => setRegister(true)}>I copied the file…</button>
+              </>
+            )}
+          />
+          <div style={{ padding: '0 18px 14px', fontSize: 12, color: 'var(--text-dim)' }}>
+            "Create here" makes an empty copy (only right for a database that was empty when mirrored). Otherwise copy the database file from the
+            primary (after an ExternalFreeze there, thaw afterwards) into the same directory on this member, then use "I copied the file…".
+          </div>
+        </div>
+      )}
+
+      {needs && needs.local.length > 0 && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          {sectionTitle('Mirrored databases waiting for activation / catch-up on this member')}
+          <DataTable<Row>
+            columns={[
+              { key: 'name', label: 'Name', mono: true },
+              { key: 'directory', label: 'Directory', mono: true },
+              { key: 'kind', label: 'Needs' },
+              { key: 'mounted', label: 'Mounted' },
+            ]}
+            rows={needs.local.map((l) => ({ ...l, mounted: l.mounted ? 'yes' : 'no' }))}
+            rowKey={(r) => r.directory}
+            renderActions={(r) => (
+              <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
+                title: `Activate + catch up ${r.name}`,
+                message: `${r.kind === 'activate' ? 'Mark the copied database as active in the mirror, then' : 'Mount if needed and'} catch it up from the mirror journals.`,
+                path: '/mirror/copy/activate', body: { directory: r.directory },
+              })}>Activate + Catch up</button>
             )}
           />
         </div>
       )}
+
+      {jobs.length > 0 && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          {sectionTitle('Initial copy jobs (automatic)')}
+          {jobs.slice(0, 5).map((j) => (
+            <div key={j.id} style={{ padding: '10px 18px', fontSize: 13, borderTop: '1px solid var(--border)' }}>
+              <span className="mono">#{j.id} {j.directory}</span> — <b>{j.state}</b>{j.message ? ` (${j.message})` : ''}
+              {j.members.map((m) => (
+                <div key={m.member} style={{ marginLeft: 16, color: 'var(--text-dim)' }}>
+                  <span className="mono">{m.member}</span>: {m.state}{m.message ? ` — ${m.message}` : ''}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {register && <RegisterModal onClose={() => setRegister(false)} onDone={() => { setRegister(false); load() }} />}
 
       {mon.asyncMembers.length > 0 && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -317,12 +382,14 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
   const [dir, setDir] = useState(isPrimary ? (candidates[0]?.directory ?? '') : '/usr/irissys/mgr/' + (missing ?? '').toLowerCase() + '/')
   const [mirName, setMirName] = useState(missing ?? candidates[0]?.name ?? '')
   const [name, setName] = useState(missing ?? '')
+  const [copy, setCopy] = useState<'auto' | 'manual'>('auto')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const sizeMb = candidates.find((d) => d.directory === dir)?.size
   const submit = async () => {
     setBusy(true)
     try {
-      await apiFetch('/mirror/databases', { method: 'POST', body: JSON.stringify({ directory: dir, mirrorDBName: mirName, name }) })
+      await apiFetch('/mirror/databases', { method: 'POST', body: JSON.stringify({ directory: dir, mirrorDBName: mirName, name, ...(isPrimary ? { copy } : {}) }) })
       onDone()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -353,9 +420,69 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
           </>
         )}
         <Field label="Mirror database name"><input style={input} value={mirName} readOnly={!isPrimary} onChange={(e) => setMirName(e.target.value)} /></Field>
+        {isPrimary && (
+          <>
+            <Field label="Initial copy to the other members">
+              <select style={input} value={copy} onChange={(e) => setCopy(e.target.value as 'auto' | 'manual')}>
+                <option value="auto">Automatic (IMPHC copies the database file)</option>
+                <option value="manual">Manual (I copy it myself)</option>
+              </select>
+            </Field>
+            {copy === 'auto' ? (
+              <div className="callout">
+                <InfoIcon />
+                <span>
+                  Database size: {sizeMb ?? '?'} MB. Automatic copy runs <b>ExternalFreeze on this primary</b> (write daemon suspended: updates stay in memory and
+                  the journal, processes can stall if the buffers fill) for the time of one local file copy of the database, then streams the copy to every member registered under Mirror / Nodes. Members that are not registered
+                  stay "manual needed".
+                </span>
+              </div>
+            ) : (
+              <div className="callout">
+                <InfoIcon />
+                <span>
+                  Manual: on the primary run ExternalFreeze, copy IRIS.DAT, ExternalThaw; put the file in the same directory on each member, then on that
+                  member open Mirror / Monitor and use "Activate + Catch up" (or "I copied the file…" if the database is not configured there yet).
+                </span>
+              </div>
+            )}
+          </>
+        )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || !dir || !mirName || lockMirror.disabled} title={lockMirror.title} onClick={submit}>{busy ? 'Working…' : 'Add'}</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/// Manual mode, member side: the file is already in `directory`; register it if needed, activate and catch up.
+function RegisterModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const lockMirror = useLock('IMPHC_Mirror')
+  const [dir, setDir] = useState('')
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await apiFetch('/mirror/copy/activate', { method: 'POST', body: JSON.stringify({ directory: dir, name }) })
+      onDone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title="Activate + catch up a copied database" onClose={onClose}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {error && <Err>{error}</Err>}
+        <Field label="Directory holding the copied IRIS.DAT"><input style={input} value={dir} onChange={(e) => setDir(e.target.value)} /></Field>
+        <Field label="Local database name (used when the directory is not configured yet)"><input style={input} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy || !dir || lockMirror.disabled} title={lockMirror.title} onClick={submit}>{busy ? 'Working…' : 'Activate + Catch up'}</button>
         </div>
       </div>
     </Modal>
