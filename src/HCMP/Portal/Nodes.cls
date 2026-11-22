@@ -9,6 +9,7 @@ ClassMethod Project(node As HCMP.Data.Node) As %DynamicObject
     quit {
         "id": (node.%Id()),
         "hostname": (node.Hostname),
+        "displayName": (node.DisplayName),
         "webServerPort": (node.WebServerPort),
         "useHttps": (node.UseHTTPS = 1),
         "sslConfig": (node.SSLConfig),
@@ -39,6 +40,10 @@ ClassMethod Install(id As %String, Output sc As %Status) As %DynamicObject
         set sc = $$$ERROR($$$GeneralError, "Node " _ id _ " not found")
         quit {"ok": 0}
     }
+    if node.IRISUsername = "" {
+        set sc = $$$ERROR($$$GeneralError, "Remote install needs administrator credentials for this instance")
+        quit {"ok": 0}
+    }
     set baseUrl = $SELECT(node.UseHTTPS: "https", 1: "http") _ "://" _ node.Hostname _ ":" _ node.WebServerPort
     set sc = ##class(HCMP.Install.Remote).Install(baseUrl, node.IRISUsername, ##class(HCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted), .log)
     set steps = []
@@ -46,6 +51,18 @@ ClassMethod Install(id As %String, Output sc As %Status) As %DynamicObject
     do ##class(HCMP.Data.AuditLog).Record($USERNAME, "install", "Install HCMP: " _ $SELECT($$$ISOK(sc): "OK", 1: $SYSTEM.Status.GetErrorText(sc)), node.Hostname)
     set result = {"ok": ($$$ISOK(sc)), "log": (steps)}
     if $$$ISOK(sc) set result.node = ..Test(id, .testSC)
+    quit result
+}
+
+/// The instance rail (any HCMP_View user): only what is needed to address a node through /remote/:id - no username, no state.
+ClassMethod Instances() As %DynamicArray
+{
+    set result = []
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM HCMP_Data.Node ORDER BY DisplayName, Hostname")
+    while rs.%Next() {
+        set node = ##class(HCMP.Data.Node).%OpenId(rs.%Get("ID"))
+        do result.%Push({"id": (node.%Id()), "hostname": (node.Hostname), "displayName": (node.DisplayName), "webServerPort": (node.WebServerPort), "useHttps": (node.UseHTTPS = 1)})
+    }
     quit result
 }
 
@@ -72,13 +89,15 @@ ClassMethod Save(node As HCMP.Data.Node, payload As %DynamicObject) As %Status [
     set:payload.%IsDefined("webServerPort") node.WebServerPort = payload.webServerPort
     set:payload.%IsDefined("useHttps") node.UseHTTPS = payload.useHttps
     set:payload.%IsDefined("sslConfig") node.SSLConfig = payload.sslConfig
+    set:payload.%IsDefined("displayName") node.DisplayName = $EXTRACT($ZSTRIP(payload.displayName, "<>W"), 1, 64)
     set:payload.%IsDefined("username") node.IRISUsername = payload.username
     set:payload.%IsDefined("mirrorMemberName") node.MirrorMemberName = payload.mirrorMemberName
+    // an explicit empty username + password forgets the stored service account (the proxy never needs one)
+    set:(payload.%IsDefined("username") && (payload.username = "") && payload.%IsDefined("password") && (payload.password = "")) node.IRISPasswordEncrypted = ""
     set:(payload.password '= "") node.IRISPasswordEncrypted = ##class(HCMP.Util.Secrets).Encrypt(payload.password)
     if (node.Hostname = "") || (+node.WebServerPort < 1) || (+node.WebServerPort > 65535) {
         quit $$$ERROR($$$GeneralError, "hostname and a web port (1-65535) are required")
     }
-    if node.IRISUsername = "" quit $$$ERROR($$$GeneralError, "username is required")
     quit node.%Save()
 }
 
@@ -118,7 +137,12 @@ ClassMethod Call(node As HCMP.Data.Node, method As %String, path As %String, bod
     set req = ##class(%Net.HttpRequest).%New()
     set req.Server = node.Hostname, req.Port = node.WebServerPort, req.Timeout = timeout
     if node.UseHTTPS set req.Https = 1, req.SSLConfiguration = node.SSLConfig
-    do req.SetHeader("Authorization", "Basic " _ $SYSTEM.Encryption.Base64Encode(node.IRISUsername _ ":" _ ##class(HCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted)))
+    // no stored service account: the call (Test) carries the caller's own credentials
+    if node.IRISUsername '= "" {
+        do req.SetHeader("Authorization", "Basic " _ $SYSTEM.Encryption.Base64Encode(node.IRISUsername _ ":" _ ##class(HCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted)))
+    } elseif $ISOBJECT($GET(%request)) {
+        do req.SetHeader("Authorization", %request.GetCgiEnv("HTTP_AUTHORIZATION"))
+    }
     if $ISOBJECT(body) {
         set req.ContentType = "application/json"
         do body.%ToJSON(req.EntityBody)

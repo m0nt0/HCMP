@@ -141,7 +141,7 @@ export const groups: Group[] = [
 ]
 
 /// Only the section that owns the current route is expanded (others show their item count); a click still toggles any section.
-export function Sidebar({ drawerOpen, onClose }: { drawerOpen: boolean; onClose: () => void }) {
+export function Sidebar({ drawerOpen, onClose, children }: { drawerOpen: boolean; onClose: () => void; children?: ReactNode }) {
   const { pathname } = useLocation()
   const { credentials, logout } = useAuth()
   const license = useLicense()
@@ -175,6 +175,8 @@ export function Sidebar({ drawerOpen, onClose }: { drawerOpen: boolean; onClose:
           <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1 }}>×</span>
         </button>
       </div>
+
+      {children}
 
       <Link to="/" className={`navlink-top${pathname === '/' ? ' active' : ''}`}>
         <HomeIcon />

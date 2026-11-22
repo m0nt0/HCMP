@@ -98,6 +98,15 @@ try:
     c, r = call("GET", "/users", user=as_("zt_nobody"))
     check("nobody GET /users -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
 
+    # --- /remote/* proxy: locally only HCMP_View is needed (any method); the REMOTE decides the action with the user's identity
+    c, r = call("GET", "/remote/999999/health", user=as_("zt_nobody"))
+    check("nobody GET /remote/* -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
+    c, r = call("POST", "/remote/999999/users", {}, user=as_("zt_nobody"))
+    check("nobody POST /remote/* -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
+    for m in ("GET", "POST", "PUT", "DELETE"):
+        c, r = call(m, "/remote/999999/users", {} if m in ("POST", "PUT") else None, user=as_("zt_viewer"))
+        check("viewer %s /remote/* passes the local gate (unknown node -> 404)" % m, c == 404, (c, r))
+
     # --- content: HCMP runs with the application role, so a viewer sees the SAME data as %All (not empty lists)
     for p in ("/users", "/roles", "/resources", "/applications", "/ssl-configs", "/namespaces", "/databases", "/services", "/audit/events"):
         c0, ref = call("GET", p)

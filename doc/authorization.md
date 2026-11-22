@@ -58,6 +58,7 @@ authenticated user). A GET with no rule needs `HCMP_View`. **A write with no rul
 |---|---|---|
 | GET | `/health`, `/me`, `/license/features` | any authenticated user |
 | * | `/encryption*` | `HCMP_Security` |
+| * | `/remote/*` (instance proxy, see below) | `HCMP_View` locally; the remote decides |
 | * | `/nodes*`, `/sync/*`, `/install/*` | `HCMP_Mirror` |
 | W | `/mirror/*` | `HCMP_Mirror` |
 | W | `/databases/*/mount`, `/databases/*/dismount` | `HCMP_Operate` |
@@ -94,3 +95,42 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
 - Roles are node-local; sync them with the mirror security sync like any role.
 - Tests: `tests/api/authz_test.py` (throwaway users per role; optional peer check with `HCMP_PEER`, `HCMP_PEER_HOST`),
   `frontend/scripts/authz-gate.test.mjs`.
+
+## Remote instances (the instance rail)
+
+HCMP installed on one instance can manage others: register them (Mirror > Nodes, or "+" in the instance rail) and select one in the
+rail. The whole UI then sends every call to `/api/hcmp/remote/:id/<path>` on the first instance, which forwards it to
+`<node base URL>/api/hcmp/<path>` (`HCMP.Portal.Remote`, route `/remote/:id/(.*)` for GET/POST/PUT/DELETE).
+
+**Identity is propagated, not replaced.** The proxy forwards the caller's own `Authorization` header (the SPA sends Basic with
+the login it holds in sessionStorage) and nothing else of the browser request except the query string, body and content type.
+The node's stored service credentials are never used by the proxy. So on the remote instance:
+
+- the same username must exist there with the same password (otherwise the remote answers **401**, passed through; the SPA shows it
+  as an error and does not log you out of the first instance);
+- the remote's own `Authz` decides: a `HCMP_Viewer` gets 403 for a write there, whatever he may do locally;
+- the remote's own audit records the user (IRIS audit and HCMP's audit log), the first instance records a summary line.
+
+**Local gate:** `*  /remote/*  HCMP_View` (any method): without `HCMP_View` locally the proxy answers 403. Nothing else is decided
+locally. Registering/editing/removing instances stays `HCMP_Mirror` (`/nodes*`); the rail reads `GET /instances` (id, host, port, https,
+display name only, `HCMP_View`).
+
+**Checks in the proxy:** unknown node id -> 404; the path is accepted only if it is made of `A-Za-z0-9_./:%~+,=@ -`, does not start
+with `/`, contains no `..`, `\`, `//`, `://`, `?`, `#` or control character - raw and after URL-decoding (3 rounds) - and is not
+`remote/...` (no chaining); the request always goes to `/api/hcmp/` + path of the registered host/port/https/SSL config (no redirect
+following, so no SSRF); 30 s timeout (504), transport error 502; responses over 16 MB are refused (502); no client headers other than
+`Authorization` and `Content-Type` are forwarded and only status + content type come back (no hop-by-hop headers); credentials are
+never logged. Writes get a local audit line: category `remote`, actor = the user, target = node host, message `METHOD /path -> status`
+(query string left out).
+
+**Registry:** a node needs only host, port, https/SSL config (and an optional display name). Service credentials are optional and
+needed only for remote install and mirror config sync (those calls still use them). `POST /nodes/:id/test` on a node without
+credentials tests with the caller's own identity. Entering `username:""` and `password:""` in a `PUT /nodes/:id` forgets stored
+credentials. The "+" dialog asks for administrator credentials only to install HCMP on a node that has none, uses them once and
+forgets them.
+
+**http warning:** with `http` the user's password crosses the network in clear text on every proxied call (Basic auth). The dialog,
+the "Managing ..." banner and the rail tooltips say so; use https (SSL config of the first instance) outside trusted networks.
+
+**Limits:** multipart uploads (certificate upload) are not proxied; the remote must run a compatible HCMP; the proxy needs the
+`Authorization` header, so it works with the SPA's Basic login, not with cookie-only sessions.

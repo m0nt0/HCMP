@@ -60,3 +60,9 @@ client SSL/TLS configuration (Security / SSL, type client). Turn `VerifyPeer` on
 certificate (its subject alt name must contain the host name you registered); a configuration without a usable CA fails "Test connection".
 `POST /nodes/:id/install` then installs HCMP over https too. The lab for this is `scripts/tls/lab-up.sh` (doc/plan.md 15.19); certificates
 come from `scripts/tls/gen-certs.sh` into `.tls/`, which is gitignored and must never be committed.
+
+## Managing other instances
+
+Install HCMP on one instance, register the others (instance rail "+", or Mirror / Nodes) and manage them from the first one. The user logged in must
+exist on each instance with the same password; HCMP can be installed on a node from the first instance through Atelier (the "+" dialog asks for an
+administrator login once). Use https nodes: with http the password is sent in clear text. See doc/authorization.md "Remote instances".
