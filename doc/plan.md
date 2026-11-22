@@ -798,3 +798,18 @@ Done, verified live on two fresh 2026.3 containers (`imphc-m5a` source, `imphc-m
 5. **Authorization**: build what is needed — dedicated IMPHC resource(s)/role(s) (plan §10, e.g.
    `%IMPHC_Admin`), enforced centrally on the REST API, documented, reflected in the UI.
 Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Docker limit).
+
+### 15.15 Sync edge cases + single-XML installer (user, 2026-11-22)
+
+- **Sync edge cases** (handed to the M6 agent, it owns Sync.cls): the primary's identity wins on
+  members — a member task with the same %SYS.Task ID but different content moves to a new ID; a member
+  database config with the same name but a different definition is renamed (NAME_LOCAL…, namespaces and
+  mappings re-pointed, data untouched); mirrored/system DBs are reported, never renamed. Shown in the
+  preview, audited, plus a general edge-case audit (ordering, partial failure, case, failover mid-apply).
+- **Installer** (wave 3c): ONE XML file, built by a script from the repo (`dist/IMPHC.xml`), loaded with
+  `$SYSTEM.OBJ.Load("IMPHC.xml","ck")` in %SYS on a bare instance, creates everything: all IMPHC classes,
+  the SPA assets class, web applications, roles/resources (incl. the §15.14 authorization model), the
+  auto-sync task definition (suspended), directories/files on the filesystem (`<mgr>/certs`, the node
+  key) — via a compile-time projection or an explicit `IMPHC.Install` run step embedded in the XML — and
+  is idempotent (re-load = upgrade, keeps data/settings). `Install.Remote` must install from the same
+  artifact (same class set), so manual and remote installs can't drift.
