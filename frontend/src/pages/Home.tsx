@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../lib/apiClient'
 import { MirrorIcon } from '../components/icons'
+import { useLicense } from '../lib/license'
+import { isEnabled } from '../lib/licenseGate'
 
 interface Health {
   status: string
@@ -14,6 +16,7 @@ interface Health {
 /// milestone; this exists so "/" isn't a stub.
 export function HomePage() {
   const [health, setHealth] = useState<Health | 'loading' | 'error'>('loading')
+  const license = useLicense()
 
   useEffect(() => {
     apiFetch<Health>('/health')
@@ -35,6 +38,7 @@ export function HomePage() {
         </p>
       </div>
 
+      {isEnabled(license, 'mirror') && (
       <Link to="/mirror" className="card" style={{ padding: 18, display: 'flex', gap: 14, alignItems: 'center', width: 'fit-content' }}>
         <div className="cardicon">
           <MirrorIcon />
@@ -44,6 +48,7 @@ export function HomePage() {
           <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>View this instance's mirror membership →</div>
         </div>
       </Link>
+      )}
     </>
   )
 }

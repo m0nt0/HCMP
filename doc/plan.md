@@ -668,4 +668,4 @@ and Community (mirror/ecp/sharding/fhir off, crud 48/48); gating logic unit-chec
 **Review note (2026-11-22):** bit 5 `healthShare` is *false* on the IRIS for Health Enterprise key and *true*
 on Community — it means the HealthShare product, not "IRIS for Health". Gate the future Health/FHIR menu
 (M18) on `fhir` + presence of the `HSLIB` namespace, never on `healthShare`. UI rendering of the disabled
-entries/badge is still unverified in a browser (Chrome extension not connected during review).
+entries/badge verified in Chrome on both editions (2026-11-22); search and the Home mirror card are gated too.
