@@ -714,3 +714,20 @@ code path only, not run (it would break the lab's backup); SSL/TLS mirrors, arbi
 (`PendingNewMembers` is listed read-only), connect/disconnect (`StartMirror`/`StopMirror`), no-failover flag, primary-side removal of an async
 member (an async leaves via its own Remove), DR→reporting type change side effects. The SPA pages compile (`npm run build`) and are deployed but were
 not exercised in a browser. Tests: `python3 -I tests/api/mirror_test.py` (39 checks), `crud_test.py` still 48/48.
+
+### 15.9 Wave 1 verification (2026-11-22, main session)
+
+All three branches (license menu, M16, M15) re-tested by the main session before merging into `dev`,
+then the merged `dev` re-tested on the 3-node lab: crud 48/48, mirror 39/39, license PASS (lab);
+m15 94/94 on a fresh licensed instance (needs `IMPHC_CONTAINER` = the instance behind `IMPHC_BASE`).
+Browser-checked: license gating (Community + Enterprise), Mirror Monitor/Setup, Encryption, MFT,
+IntegratedML, xDBC, Licensing, DB delete modal. Fixed during review: license search/Home gating,
+expired-key badge, raw mirror status flags, `Licensing.Features` name clash (M15 → `ReductionFeatures`),
+mirror + IntegratedML leaves gated. Open follow-ups:
+- DB delete with `deleteFile` removes `IRIS.DAT` but leaves the directory (with `stream/`) behind.
+- Mirror role/status strings come back localized (Italian browser → "Primario", "Rilevati") inside an
+  English UI; decide on UI language (localize the SPA, or force English server-side).
+- `POST /mirror/members/remove` is exposed as a "Remove" button but never exercised live.
+- System databases still show a Delete button (refused server-side, but should be hidden/disabled).
+- No IMPHC-specific authorization yet (§10 `%IMPHC_Admin`): any IRIS login with portal rights can
+  run mirror topology / encryption / license actions.
