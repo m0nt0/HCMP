@@ -1,4 +1,5 @@
 import { CrudListPage } from '../components/CrudListPage'
+import { notifyError } from '../components/Notice'
 import { ListPage } from '../components/ListPage'
 import { ChipList, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
@@ -333,7 +334,7 @@ export function DatabasesPage() {
             })
             reload()
           } catch (err) {
-            alert(err instanceof Error ? err.message : String(err))
+            notifyError(err, mount ? 'Mount failed' : 'Dismount failed')
           }
         }
         return isYes(row.mounted) ? (

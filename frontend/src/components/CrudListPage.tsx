@@ -4,6 +4,7 @@ import { useLock } from '../lib/authz'
 import type { Permission } from '../lib/authzGate'
 import { type Column, DataTable } from './DataTable'
 import { InfoIcon } from './icons'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
 import { PageHeader, RowMenu } from './ui'
 
@@ -92,6 +93,8 @@ export function CrudListPage<T extends object>({
   const [busy, setBusy] = useState(false)
   const [uploadingKey, setUploadingKey] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<{ row: T; extra: boolean } | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
@@ -153,16 +156,23 @@ export function CrudListPage<T extends object>({
     }
   }
 
-  const doDelete = async (row: T, extra?: boolean) => {
+  // every delete goes through the ConfirmDialog (no window.confirm/alert); the API error stays inside it
+  const doDelete = (row: T) => {
     if (!api.remove) return
-    if (deleteOption && extra === undefined) return setDeleting({ row, extra: false })
-    if (!deleteOption && !confirm(`Delete "${rowKey(row)}"? This cannot be undone.`)) return
-    setDeleting(null)
+    setDeleteError('')
+    setDeleting({ row, extra: false })
+  }
+  const performDelete = async () => {
+    if (!api.remove || !deleting) return
+    setDeleteBusy(true)
     try {
-      await api.remove(rowKey(row), extra)
+      await api.remove(rowKey(deleting.row), deleteOption ? deleting.extra : undefined)
+      setDeleting(null)
       load()
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      setDeleteError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
@@ -223,27 +233,26 @@ export function CrudListPage<T extends object>({
       )}
 
       {deleting && (
-        <Modal title={`Delete ${rowKey(deleting.row)}`} onClose={() => setDeleting(null)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13 }}>
-            <span>This removes the configuration entry. This cannot be undone.</span>
+        <ConfirmDialog
+          title={`Delete ${rowKey(deleting.row)}`}
+          consequence={<>This removes <b className="mono">{rowKey(deleting.row)}</b>. This cannot be undone.</>}
+          confirmLabel="Delete"
+          busy={deleteBusy}
+          error={deleteError || undefined}
+          onConfirm={performDelete}
+          onClose={() => setDeleting(null)}
+        >
+          {deleteOption && (
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
               <input
                 type="checkbox"
                 checked={deleting.extra}
                 onChange={(e) => setDeleting({ row: deleting.row, extra: e.target.checked })}
               />
-              <span>{deleteOption?.label}</span>
+              <span>{deleteOption.label}</span>
             </label>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn" onClick={() => setDeleting(null)}>
-                Cancel
-              </button>
-              <button className="btn btn-danger" onClick={() => doDelete(deleting.row, deleting.extra)}>
-                Delete
-              </button>
-            </div>
-          </div>
-        </Modal>
+          )}
+        </ConfirmDialog>
       )}
 
       {modal && (
@@ -300,7 +309,7 @@ export function CrudListPage<T extends object>({
                               const res = await uploadFile<{ path: string }>('/certificates/upload', file)
                               setFormValues((v) => ({ ...v, [f.key]: res.path }))
                             } catch (err) {
-                              alert(err instanceof Error ? err.message : String(err))
+                              setFormError(err instanceof Error ? err.message : String(err))
                             } finally {
                               setUploadingKey(null)
                             }

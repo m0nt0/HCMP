@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { notify, notifyError } from '../components/Notice'
 import { CrudListPage } from '../components/CrudListPage'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
@@ -155,9 +156,9 @@ export function MirrorNodesPage() {
                 try {
                   // installs through the node's Atelier API with its stored credentials (IMPHC.Install.Remote)
                   const r = await apiFetch<{ ok: boolean; log: string[] }>(`/nodes/${row.id}/install`, { method: 'POST' })
-                  alert(`IMPHC installed on ${row.hostname}:\n` + r.log.join('\n'))
+                  notify(r.log.join('\n'), `IMPHC installed on ${row.hostname}`)
                 } catch (e) {
-                  alert(e instanceof Error ? e.message : String(e))
+                  notifyError(e, 'Install failed')
                 }
                 reload()
               }}
@@ -170,9 +171,9 @@ export function MirrorNodesPage() {
             onClick={async () => {
               try {
                 const r = await apiFetch<Node & { ok: boolean; error?: string }>(`/nodes/${row.id}/test`, { method: 'POST' })
-                alert(r.ok ? `Connected: IMPHC answers on ${row.hostname}, role ${r.mirrorRole}.` : `Connection failed: ${r.error}`)
+                notify(r.ok ? `IMPHC answers on ${row.hostname}, role ${r.mirrorRole}.` : `Connection failed: ${r.error}`, 'Test connection', r.ok ? 'info' : 'error')
               } catch (e) {
-                alert(e instanceof Error ? e.message : String(e))
+                notifyError(e, 'Test connection')
               }
               reload()
             }}

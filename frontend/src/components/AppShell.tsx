@@ -5,6 +5,7 @@ import { can, requiresText } from '../lib/authzGate'
 import { useLicense } from '../lib/license'
 import { isEnabled } from '../lib/licenseGate'
 import { InfoIcon } from './icons'
+import { NoticeHost } from './Notice'
 import { leafForPath, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import './layout.css'
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const needs = leaf?.needs ?? (leaf ? 'IMPHC_View' : undefined)
   return (
     <div className="app-shell">
+      <NoticeHost />
       <Sidebar drawerOpen={drawer} onClose={closeDrawer} />
       {drawer && <button className="drawer-backdrop" aria-label="Close menu" tabIndex={-1} onClick={closeDrawer} />}
       <div className="main-column">

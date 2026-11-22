@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { notifyError } from '../components/Notice'
 import { InfoIcon } from '../components/icons'
 import { CrudListPage } from '../components/CrudListPage'
 import { DataTable } from '../components/DataTable'
@@ -84,7 +85,7 @@ export function MLConfigsPage() {
           <button
             role="menuitem"
             onClick={() =>
-              apiFetch('/ml-default', { method: 'PUT', body: JSON.stringify({ name: row.name }) }).then(reload, (e) => alert(err(e)))
+              apiFetch('/ml-default', { method: 'PUT', body: JSON.stringify({ name: row.name }) }).then(reload, (e) => notifyError(new Error(err(e)), 'Set default failed'))
             }
           >
             Make default

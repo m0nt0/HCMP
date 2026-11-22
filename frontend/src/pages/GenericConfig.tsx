@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { notifyError } from '../components/Notice'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { ConfigForm, HIDDEN, FieldList, changedFields, useConfigMeta, visibleKeys, type Values } from '../components/ConfigForm'
 import { Modal } from '../components/Modal'
-import { PageHeader } from '../components/ui'
+import { PageHeader, RowMenu } from '../components/ui'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CONFIG_MAPS } from './configMaps'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
@@ -98,7 +100,7 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
       setFormBase(full)
       setModal({ mode: 'edit', name: row.name })
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      notifyError(err, 'Cannot open')
     }
   }
 
@@ -123,13 +125,20 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
     }
   }
 
-  const remove = async (row: ConfigListRow) => {
-    if (!confirm(`Delete "${row.name}"? This cannot be undone.`)) return
+  const [deleting, setDeleting] = useState<ConfigListRow | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const remove = async () => {
+    if (!deleting) return
+    setDeleteBusy(true)
     try {
-      await apiFetch(`/config-list/${area}/detail?name=${encodeURIComponent(row.name)}`, { method: 'DELETE' })
+      await apiFetch(`/config-list/${area}/detail?name=${encodeURIComponent(deleting.name)}`, { method: 'DELETE' })
+      setDeleting(null)
       load()
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      setDeleteError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
@@ -158,15 +167,26 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
           rows={rows}
           rowKey={(r) => r.name}
           renderActions={(row) => (
-            <>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)} {...lockConfig}>
+            <RowMenu label={`Actions for ${row.name}`}>
+              <button role="menuitem" onClick={() => openEdit(row)} {...lockConfig}>
                 Edit
               </button>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)} {...lockConfig}>
-                Delete
+              <button role="menuitem" className="menu-danger" onClick={() => { setDeleteError(''); setDeleting(row) }} {...lockConfig}>
+                Delete…
               </button>
-            </>
+            </RowMenu>
           )}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.name}`}
+          consequence={<>This removes <b className="mono">{deleting.name}</b> from the configuration. This cannot be undone.</>}
+          confirmLabel="Delete"
+          busy={deleteBusy}
+          error={deleteError || undefined}
+          onConfirm={remove}
+          onClose={() => setDeleting(null)}
         />
       )}
 
