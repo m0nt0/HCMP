@@ -1,7 +1,9 @@
 """Mirror management tests (M16): monitor endpoints, confirm-flag refusals, add-DB-to-mirror round trip
 (primary -> visible on backup -> removed), async join/edit/remove against the spare node3.
 Usage: python3 -I tests/api/mirror_test.py   (needs the lab: primary :52773, backup :52774, spare :52775)
-Override with IMPHC_BASE (primary), IMPHC_BACKUP, IMPHC_ASYNC. Role of the nodes is checked, not assumed."""
+Override with IMPHC_BASE (primary), IMPHC_BACKUP, IMPHC_ASYNC. Role of the nodes is checked, not assumed.
+TLS lab (doc/plan.md 15.19): IMPHC_BASE=http://localhost:52801/api/imphc IMPHC_BACKUP=...:52802/api/imphc IMPHC_ASYNC=...:52803/api/imphc
+IMPHC_PRIMARY_HOST=imphc-t1 IMPHC_ASYNC_HOST=imphc-t3 IMPHC_SSL=1 (joins with the <mgr>/certs/node.* files, then the primary authorizes the DN)."""
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
@@ -9,8 +11,9 @@ import api
 PRIMARY = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
 BACKUP = os.environ.get("IMPHC_BACKUP", "http://localhost:52774/api/imphc")
 ASYNC = os.environ.get("IMPHC_ASYNC", "http://localhost:52775/api/imphc")
-PRIMARY_HOST = os.environ.get("IMPHC_PRIMARY_HOST", "imphc-discovery")  # container names as seen from the async member
+PRIMARY_HOST = os.environ.get("IMPHC_PRIMARY_HOST", "imphc-discovery")
 ASYNC_HOST = os.environ.get("IMPHC_ASYNC_HOST", "imphc-node3")
+SSL = os.environ.get("IMPHC_SSL") and {"CertificateFile": "/usr/irissys/mgr/certs/node.pem", "PrivateKeyFile": "/usr/irissys/mgr/certs/node.key", "CAFile": "/usr/irissys/mgr/certs/ca.pem"}
 SUF = str(int(time.time()))  # fresh names per run: a mirrored DB dir cannot be reused once removed from the mirror
 DIR = "/usr/irissys/mgr/ztmir" + SUF + "/"
 NAME = "ZTMIR" + SUF
@@ -38,6 +41,21 @@ def wait(fn, tries=30):
             return v
         time.sleep(2)
     return None
+
+
+def join_async():
+    body = {"mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": PRIMARY_HOST,
+            "asyncType": 0, "ECPAddress": ASYNC_HOST, "MirrorAddress": ASYNC_HOST, "AgentAddress": ASYNC_HOST}
+    if SSL:
+        body["ssl"] = SSL
+    c, r = call(ASYNC, "POST", "/mirror/join/async", body)
+    if SSL and ok(c, r):  # SSL mirror: the joiner waits in the primary's pending list until its DN is authorized
+        pend = wait(lambda: [p for p in call(PRIMARY, "GET", "/mirror/monitor")[1].get("pendingMembers", []) if p["Name"] == "NODE3"], 90)
+        if pend:
+            call(PRIMARY, "POST", "/mirror/members/authorize", {"dns": sorted({p["SSLComputerName"] for p in pend})})
+        # leave only once NODE3 is really a member, so later suites see a full mirror
+        wait(lambda: any(x["MemberName"] == "NODE3" for x in call(PRIMARY, "GET", "/mirror/monitor")[1].get("members", [])), 60)
+    return c, r
 
 
 def db_row(base, name):
@@ -98,9 +116,7 @@ c, a = call(ASYNC, "GET", "/mirror/monitor")
 if a.get("isMember"):  # leftover from an earlier run
     call(ASYNC, "POST", "/mirror/remove", {"confirm": True})
     time.sleep(10)
-c, r = call(ASYNC, "POST", "/mirror/join/async", {
-    "mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": PRIMARY_HOST,
-    "asyncType": 0, "ECPAddress": ASYNC_HOST, "MirrorAddress": ASYNC_HOST, "AgentAddress": ASYNC_HOST})
+c, r = join_async()
 check("join async (DR) on node3", ok(c, r), (c, r))
 c, a = call(ASYNC, "GET", "/mirror/monitor")
 check("node3 role Async, tracks mirror", a.get("role") == "Async" and a.get("mirrorName") == mirror
@@ -132,9 +148,7 @@ gone = wait(lambda: call(ASYNC, "GET", "/mirror/monitor")[1].get("isMember") is 
 check("node3 is no longer a member", gone, "")
 
 # rejoin so the lab keeps a working async member (a later run removes it again first)
-c, r = call(ASYNC, "POST", "/mirror/join/async", {
-    "mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": PRIMARY_HOST,
-    "asyncType": 0, "ECPAddress": ASYNC_HOST, "MirrorAddress": ASYNC_HOST, "AgentAddress": ASYNC_HOST})
+c, r = join_async()
 check("rejoin node3 as async (leave lab populated)", ok(c, r), (c, r))
 
 bad = [l for l, p in results if not p]

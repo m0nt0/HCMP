@@ -11,7 +11,7 @@ export interface MirrorMember {
 
 export type MirrorStatus =
   | { isMember: false }
-  | { isMember: true; mirrorName: string; role: string; members: MirrorMember[] }
+  | { isMember: true; mirrorName: string; role: string; useSSL: number; members: MirrorMember[] }
 
 type State =
   | { status: 'loading' }

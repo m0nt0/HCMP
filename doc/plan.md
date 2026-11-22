@@ -1021,3 +1021,42 @@ unbounded for very large DBs: use manual mode with a snapshot for those); the fi
 temporarily; the transfer is base64 over HTTP (about 1.4x the bytes, single stream); encrypted databases (key must exist on the member),
 an existing non-empty target DB and members with an https registry entry without a trusted certificate were not looked at; one job at a time.
 A `testDelay` option (seconds to hold the freeze) exists for the tests only. Not tested: an actual failover after the copy (data was verified by global counts on the backup and the async, including writes made during the copy), DBs larger than a few MB, encrypted DBs, https node registry entries.
+
+### 15.19 TLS lab + SSL mirror (2026-11-22) - verified live
+
+- **Certs** `scripts/tls/gen-certs.sh`: openssl CA + one cert/key per node (CN `imphc-tN`, SAN = IRIS host, gateway host `imphc-tN-gw`,
+  localhost, 127.0.0.1; server+client EKU) into `<repo>/.tls/` (gitignored with `*.pem *.crt *.key`). Idempotent. Never committed.
+- **Lab** `scripts/tls/lab-up.sh` (`NODES="3"` re-creates one node; `IMPHC_KEY_DIR` = dir with iris.key): `imphc-t1/t2/t3` + gateways
+  `imphc-tN-gw`, host ports http 5280N / https 5281N. Gateway config from `scripts/tls/webgateway/` (`CSP.conf` loads `mod_ssl` +
+  `socache_shmcb`, `Listen 443`, vhost with the node cert mounted at `/tls`). Each instance gets `<mgr>/certs/{ca.pem,node.pem,node.key}`.
+  The mirror is created by `tests/api/tls_test.py` through the IMPHC API, not by the script.
+- **Product**: `SYS.Mirror.CreateNewMirrorSet/JoinMirrorAs*Member` take a by-ref `SSLInfo` (class docs): with `UseSSL=1` on create (join takes
+  it from the primary) they create/update `%MirrorServer` + `%MirrorClient` (`SYS.Mirror.UpdateMirrorSSL`). IMPHC: payload `ssl:{CAFile,
+  CertificateFile, PrivateKeyFile, PrivateKeyPassword, TLSMinVersion, TLSMaxVersion}` (server-side paths, e.g. files in `<mgr>/certs`; omitted
+  = existing configs) on `POST /mirror/create`, `/mirror/join/failover`, `/mirror/join/async` (`MirrorAdmin.SSLInfo`); `PUT /mirror/ssl`
+  (update the two configs and/or `useSSL` via `UpdateMirrorUseSSL`, needs `confirm`; not exercised by a test); `POST /mirror/members/authorize
+  {dns:[...]}`. `useSSL` is in `/mirror/status` and `/mirror/monitor`. Authz: covered by the existing `W /mirror/* IMPHC_Mirror` line.
+- **How an SSL mirror really behaves** (live): a joining member (failover AND async) shows up in the primary's pending list
+  (`SYS.Mirror:PendingNewMembers`, DN in column `SSLComputerName`) and is not part of the mirror until the primary authorizes that DN
+  (`AuthorizePendingMembers`, takes a `$LIST`). The join call itself returns before that; the member becomes Backup/Async some seconds to a
+  minute after the authorization. `SYS.Mirror.AddFailoverMember` on the primary is NOT a substitute: it recorded the wrong DN (broke the
+  pair on failover). A `remove` + rejoin of a member needs a new authorization.
+- **Bugs found and fixed**
+  1. `Mirror.QueryRows`: `PendingNewMembers` has no SQL projection (`%PrepareClassQuery` fails), so the pending list was always empty
+     (also on non-SSL mirrors); falls back to `%ResultSet`.
+  2. Auto-sync replicated `%MirrorServer`/`%MirrorClient` (SSL config + files) from the primary to the members, overwriting each member's own
+     `node.pem/node.key` (mirror identity, DN) with the primary's; fixed in `Sync.Keys` by excluding those two configs (node identity, never
+     synced). `tls_test` has a regression check.
+- **UI**: Mirror Setup: "Use SSL/TLS" checkbox + cert/key/CA/password fields (create and both joins) and a note about authorization; Status:
+  "Encryption"; Monitor: SSL badge + "Authorize pending members" (primary); settings header shows SSL on/off. `tsc` clean, UI not driven in a browser.
+- **Tests (TLS lab, self-signed CA)**: tls_test 30/30 (fresh lab: SSL create + both joins + authorize, failover/failback, https nodes with verifying CA + negative test, reinstall over https, auto-sync over https, SSL config + files and X.509 sync); m15_test on t1 104/104 (the two journal-encryption checks now pass); mirror_test 39/39 (IMPHC_SSL=1); autosync_test 56/56 (AUTOSYNC_HTTPS=1, incl. failover/failback); sync_test 69/69 (http nodes, SSL mirror); authz_test 196/196.
+- **Reproduce**: `IMPHC_KEY_DIR=<repo>/.iriskey bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py` (about 15 min incl. failover and
+  failback); then `m15_test` with `IMPHC_BASE=http://localhost:52801/api/imphc IMPHC_CONTAINER=imphc-t1 IMPHC_KEY_FILE=<repo>/.iriskey/iris.key`;
+  `mirror_test` with `IMPHC_BASE/BACKUP/ASYNC=:52801/2/3 IMPHC_PRIMARY_HOST=imphc-t1 IMPHC_ASYNC_HOST=imphc-t3 IMPHC_SSL=1`; `autosync_test` with
+  `AUTOSYNC_HTTPS=1 IMPHC_BASE/BACKUP/ASYNC=:52801/2/3 IMPHC_NODE2_HOST=imphc-t2-gw IMPHC_NODE3_HOST=imphc-t3-gw IMPHC_C1/C2/C3=imphc-t1/2/3`;
+  `sync_test` with `IMPHC_BASE/BACKUP/ASYNC` and the two NODE hosts (http nodes); `authz_test` with `IMPHC_BASE=:52801`. Teardown:
+  `docker rm -f imphc-t{1,2,3} imphc-t{1,2,3}-gw`.
+- **Limits**: lab certs only (RSA 3072, 365 days, keys readable in the container); the `ssl` payload sets BOTH mirror configs from one
+  cert/key pair (like the portal); typed server-side paths are accepted here, unlike the upload-only rule of Security / SSL; `PUT /mirror/ssl`,
+  the React pages and the `ssl` payload on async-only edits are untested live; `mirror_test` after an SSL rejoin may need a manual
+  authorization if the 60 s pending poll misses it; the join blocks for a while on SSL mirrors.

@@ -231,6 +231,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/create" Method="POST" Call="MirrorCreate"/>
 <Route Url="/mirror/join/failover" Method="POST" Call="MirrorJoinFailover"/>
 <Route Url="/mirror/join/async" Method="POST" Call="MirrorJoinAsync"/>
+<Route Url="/mirror/ssl" Method="PUT" Call="MirrorSSL"/>
+<Route Url="/mirror/members/authorize" Method="POST" Call="MirrorAuthorize"/>
 <Route Url="/mirror/promote" Method="POST" Call="MirrorPromote"/>
 <Route Url="/mirror/demote" Method="POST" Call="MirrorDemote"/>
 <Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
@@ -1651,6 +1653,18 @@ ClassMethod MirrorAddDatabase() As %Status
 ClassMethod MirrorRemoveDatabase() As %Status
 {
     do ..Reply(##class(IMPHC.Portal.MirrorAdmin).RemoveDatabase(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorSSL() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).SSL(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorAuthorize() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorAdmin).Authorize(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 

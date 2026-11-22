@@ -85,14 +85,15 @@ ClassMethod Audit(limit As %Integer = 200) As %DynamicArray
 
 // ---- inventory ------------------------------------------------------------------------------
 
-/// Names in a category -> $LIST of keys.
+/// Names in a category -> $LIST of keys. The SSL configs %MirrorServer/%MirrorClient are node identity (this member's own cert/key
+/// as the mirror DN) and are never synced: replicating them overwrote the members' cert files with the primary's (found in the TLS lab, 15.18).
 ClassMethod Keys(category As %String) As %List [ Private ]
 {
     set list = ""
     if $LISTFIND($LISTBUILD("resource", "role", "user", "webapp", "sslconfig", "x509", "task"), category) {
         set sql = $CASE(category, "resource": "SELECT Name FROM Security.Resources", "role": "SELECT Name FROM Security.Roles",
             "user": "SELECT Name FROM Security.Users", "webapp": "SELECT Name FROM Security.Applications",
-            "sslconfig": "SELECT Name FROM Security.SSLConfigs", "x509": "SELECT Alias AS Name FROM %SYS.X509Credentials",
+            "sslconfig": "SELECT Name FROM Security.SSLConfigs WHERE Name NOT IN ('%MirrorServer','%MirrorClient')", "x509": "SELECT Alias AS Name FROM %SYS.X509Credentials",
             "task": "SELECT Name FROM %SYS.Task WHERE ID > 999 AND TaskClass NOT LIKE 'HS.%' AND TaskClass NOT LIKE 'IMPHC.%'") // IMPHC.* = IMPHC's own auto-sync task, managed per node by IMPHC.Portal.AutoSync // HS.* = product-internal tasks whose Settings blob is runtime state (confirmed live: Mirror OAuth2 config sync task)
         set rs = ##class(%SQL.Statement).%ExecDirect(, sql _ " ORDER BY 1")
         while rs.%Next() { set list = list _ $LISTBUILD(rs.%Get("Name")) }

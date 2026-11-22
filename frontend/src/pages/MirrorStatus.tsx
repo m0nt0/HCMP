@@ -56,6 +56,7 @@ export function MirrorStatusPage() {
         <>
           <div className="card" style={{ padding: 18, display: 'flex', gap: 32, alignItems: 'center' }}>
             <Field label="Mirror name" value={mirror.data.mirrorName} mono />
+            <Field label="Encryption" value={mirror.data.useSSL ? 'SSL/TLS' : 'None'} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '.04em' }}>
                 This node's role
