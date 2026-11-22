@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiFetch } from '../lib/apiClient'
 import { type Column, DataTable } from './DataTable'
 import { InfoIcon } from './icons'
+import { PageHeader } from './ui'
 
 type State<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; rows: T[] }
 
@@ -44,13 +45,7 @@ export function ListPage<T extends object>({
 
   return (
     <>
-      <div>
-        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>{breadcrumb}</div>
-        <h1 style={{ fontSize: 24 }}>{title}</h1>
-        {description && (
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>{description}</p>
-        )}
-      </div>
+      <PageHeader breadcrumb={breadcrumb} title={title} description={description} />
 
       {state.status === 'loading' && (
         <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>

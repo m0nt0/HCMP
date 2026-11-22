@@ -1082,3 +1082,26 @@ during the copy), DBs above ~1 GB, encrypted DBs, https node registry entries, a
   cert/key pair (like the portal); typed server-side paths are accepted here, unlike the upload-only rule of Security / SSL; `PUT /mirror/ssl`,
   the React pages and the `ssl` payload on async-only edits are untested live; `mirror_test` after an SSL rejoin may need a manual
   authorization if the 60 s pending poll misses it; the join blocks for a while on SSL mirrors.
+
+## UI redesign wave A (shared foundation)
+
+Before: white text on the accent (2.5:1), Anthropic fonts that never loaded, several sidebar sections open by
+default, Italian licence strings, 28 px buttons, every row action a visible button, wrapped words in table cells,
+no mobile layout. After (all in shared code; pages only configure):
+
+- **Tokens** (`frontend/src/styles/tokens.css`): `--success`, `--warning`, `--on-accent`, `--on-danger` (+ soft
+  variants), dark and light; contrast ratios are in the file header (light accent 1F62B8 with white 6.0:1, success
+  5.1, warning 5.8, faint text 5.2). Fonts are bundled (`@fontsource-variable/*`, latin subset, no CDN):
+  Inter (UI), Source Serif 4 (titles), JetBrains Mono (identifiers). `scripts/gen-assets.py` now maps
+  `.woff2`/`.woff`; `IMPHC.REST.Static` takes the content type from the generated manifest, so it needed no change.
+- **Buttons**: `.btn` (secondary), `.btn-primary`, `.btn-ghost`, `.btn-danger`, `.iconbtn`; 40 px, 44 px under 900 px.
+  A global `:focus-visible` ring.
+- **Shell**: only the section owning the route is expanded (others show their item count, still toggleable);
+  under 900 px the sidebar is an off-canvas drawer (menu button, Esc/backdrop/navigation close it, focus moves in);
+  dead entries (IMPHC > Settings, Audit Log) removed; Ctrl/Cmd+K focuses the search; instance chip = name + mirror
+  role + dot; `LicenseBadge` (English; amber within 30 days, red only when expired, links to Licensing).
+- **Lists**: `DataTable` (quick filter + optional "Column filters" row, nowrap mono identifiers, ellipsis + title
+  for long text, cards under 900 px), `RowMenu` (the ... menu), `ChipList`, `StatusPill`, `RelTime`, `SystemTag`,
+  `PageHeader` in `components/ui.tsx`; `CrudListPage` gained `isProtected` and `summary`. Users, Roles, Resources and
+  Databases use them. `lib/relativeTime.ts` has a test (`node scripts/relative-time.test.mjs`).
+- Not done: the Users status segmented control from the mockup; a "Disable" menu entry (no API call for it).

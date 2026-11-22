@@ -25,4 +25,4 @@ export function daysToExpiry(license: LicenseInfo | null, now = new Date()): num
   return Math.ceil((Date.parse(license.expirationDate + 'T23:59:59') - now.getTime()) / 86_400_000)
 }
 
-export const EXPIRY_WARN_DAYS = 14
+export const EXPIRY_WARN_DAYS = 30

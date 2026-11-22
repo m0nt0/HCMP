@@ -147,7 +147,6 @@ export function MirrorNodesPage() {
           {row.state === 'NeedsInstall' && (
             <button
               className="btn btn-primary"
-              style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }}
               onClick={async () => {
                 try {
                   // installs through the node's Atelier API with its stored credentials (IMPHC.Install.Remote)
@@ -164,7 +163,6 @@ export function MirrorNodesPage() {
           )}
           <button
             className="btn"
-            style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }}
             onClick={async () => {
               try {
                 const r = await apiFetch<Node & { ok: boolean; error?: string }>(`/nodes/${row.id}/test`, { method: 'POST' })

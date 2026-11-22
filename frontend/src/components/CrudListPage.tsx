@@ -5,6 +5,7 @@ import type { Permission } from '../lib/authzGate'
 import { type Column, DataTable } from './DataTable'
 import { InfoIcon } from './icons'
 import { Modal } from './Modal'
+import { PageHeader, RowMenu } from './ui'
 
 export interface FormField {
   key: string
@@ -54,6 +55,8 @@ export function CrudListPage<T extends object>({
   deleteOption,
   needs,
   canDelete,
+  isProtected,
+  summary,
 }: {
   breadcrumb: string
   title: string
@@ -76,6 +79,10 @@ export function CrudListPage<T extends object>({
   needs?: Permission
   /// Hide the Delete button for rows where this returns false (e.g. system databases; the backend refuses anyway).
   canDelete?: (row: T) => boolean
+  /// System objects (built-in users/roles/databases): tagged "system" and never offered Delete.
+  isProtected?: (row: T) => boolean
+  /// Description line computed from the loaded rows (e.g. "10 users · 3 disabled"); shown instead of `description` once loaded.
+  summary?: (rows: T[]) => string
 }) {
   const lock = useLock(needs)
   const [state, setState] = useState<ListState<T>>({ status: 'loading' })
@@ -159,24 +166,24 @@ export function CrudListPage<T extends object>({
     }
   }
 
+  const canRemove = (row: T) => (canDelete?.(row) ?? true) && !isProtected?.(row)
+
   const visibleFields = modal?.mode === 'edit' ? fields.filter((f) => !f.onlyOnCreate) : fields
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
-          <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>{breadcrumb}</div>
-          <h1 style={{ fontSize: 24 }}>{title}</h1>
-          {description && (
-            <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>{description}</p>
-          )}
-        </div>
-        {api.create && (
-          <button className="btn btn-primary" onClick={openCreate} {...lock}>
-            {createLabel}
-          </button>
-        )}
-      </div>
+      <PageHeader
+        breadcrumb={breadcrumb}
+        title={title}
+        description={state.status === 'ready' && summary ? summary(state.rows) : description}
+        actions={
+          api.create && (
+            <button className="btn btn-primary" onClick={openCreate} {...lock}>
+              {createLabel}
+            </button>
+          )
+        }
+      />
 
       {state.status === 'loading' && (
         <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
@@ -194,26 +201,24 @@ export function CrudListPage<T extends object>({
           columns={columns}
           rows={state.rows}
           rowKey={rowKey}
-          renderActions={(row) => (
-            <>
-              {extraRowActions?.(row, load)}
-              {api.update && (
-                <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)} {...lock}>
-                  Edit
-                </button>
-              )}
-              {api.remove && (canDelete?.(row) ?? true) && (
-                <button
-                  className="btn"
-                  style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }}
-                  onClick={() => doDelete(row)}
-                  {...lock}
-                >
-                  Delete
-                </button>
-              )}
-            </>
-          )}
+          isProtected={isProtected}
+          renderActions={(row) =>
+            (api.update || (api.remove && canRemove(row)) || extraRowActions) && (
+              <RowMenu label={`Actions for ${rowKey(row)}`}>
+                {extraRowActions?.(row, load)}
+                {api.update && (
+                  <button role="menuitem" onClick={() => openEdit(row)} {...lock}>
+                    Edit
+                  </button>
+                )}
+                {api.remove && canRemove(row) && (
+                  <button role="menuitem" className="menu-danger" onClick={() => doDelete(row)} {...lock}>
+                    Delete
+                  </button>
+                )}
+              </RowMenu>
+            )
+          }
         />
       )}
 
@@ -233,7 +238,7 @@ export function CrudListPage<T extends object>({
               <button className="btn" onClick={() => setDeleting(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" onClick={() => doDelete(deleting.row, deleting.extra)}>
+              <button className="btn btn-danger" onClick={() => doDelete(deleting.row, deleting.extra)}>
                 Delete
               </button>
             </div>
