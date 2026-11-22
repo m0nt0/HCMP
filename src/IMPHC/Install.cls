@@ -1,7 +1,8 @@
-/// One-time (and idempotent) local setup: registers the IMPHC REST API and the IMPHC frontend
-/// as real IRIS web applications (doc/plan.md section 4 - the SPA is served from IRIS itself).
-/// Run manually (do ##class(IMPHC.Install).Setup()); IMPHC.Install.Remote runs it on other nodes
-/// through the Atelier REST API (via the SQL procedure SetupProc).
+/// Idempotent local setup: web applications, IMPHC roles/resources, <mgr>/certs and the node key file.
+/// Runs automatically when the single-XML installer (dist/IMPHC.xml, scripts/build-installer.sh) is loaded:
+/// IMPHC.Install.Projection calls Setup after compile. Also callable by hand (do ##class(IMPHC.Install).Setup()),
+/// and by IMPHC.Install.Remote on other nodes through Atelier (SQL procedure SetupProc) when the projection did not fire.
+/// Uninstall removes what Setup created (not the data). See doc/install.md.
 Class IMPHC.Install Extends %RegisteredObject
 {
 
@@ -21,18 +22,80 @@ Parameter StaticRole = "IMPHCStatic";
 /// %Manager as well); only %All passes without a grant per query.
 Parameter EngineRole = "%All";
 
-ClassMethod Setup() As %Status
+/// verbose=1 prints a summary of what was created/updated. Each run increments ^IMPHC.Install("runs") (see Runs).
+ClassMethod Setup(verbose As %Boolean = 0) As %Status
 {
-    set sc = ..SetupSecurity()
-    quit:$$$ISERR(sc) sc
+    new $namespace
+    set $namespace = "%SYS"
+    set sc = ..SetupSecurity(.log)
+    set:$$$ISOK(sc) sc = ..SetupApi(.log)
+    set:$$$ISOK(sc) sc = ..SetupFrontend(.log)
+    set:$$$ISOK(sc) sc = ..SetupFiles(.log)
+    set:$$$ISOK(sc) sc = ##class(IMPHC.Data.Settings).Get().%Save()
+    if $$$ISOK(sc) {
+        set ^IMPHC.Install("runs") = $increment(^IMPHC.Install("runs")), ^IMPHC.Install("version") = ..#Version
+        do ..Note(.log, "settings and data globals kept as they were")
+    }
+    if verbose {
+        write "IMPHC ", ..#Version, " setup ", $select($$$ISOK(sc): "OK", 1: "FAILED: " _ $system.Status.GetErrorText(sc)), !
+        for i = 1:1:+$get(log) write "  ", log(i), !
+    }
+    quit sc
+}
 
-    set sc = ..SetupApi()
-    quit:$$$ISERR(sc) sc
+/// Number of completed Setup runs on this instance (IMPHC.Install.Remote uses it to run Setup exactly once).
+ClassMethod Runs() As %Integer [ SqlProc ]
+{
+    quit +$get(^IMPHC.Install("runs"))
+}
 
-    set sc = ..SetupFrontend()
-    quit:$$$ISERR(sc) sc
+ClassMethod Note(ByRef log, text As %String) [ Private ]
+{
+    set log($increment(log)) = text
+}
 
-    quit ##class(IMPHC.Data.Settings).Get().%Save()
+/// <mgr>/certs (certificate upload target) and the node key (IMPHC.Util.Secrets, never overwritten).
+ClassMethod SetupFiles(ByRef log) As %Status
+{
+    set dir = ##class(%File).NormalizeDirectory("certs", $SYSTEM.Util.ManagerDirectory())
+    if '##class(%File).DirectoryExists(dir) {
+        if '##class(%File).CreateDirectoryChain(dir) quit $$$ERROR($$$GeneralError, "Cannot create " _ dir)
+        do ..Note(.log, "created directory " _ dir)
+    } else { do ..Note(.log, "directory " _ dir _ " present") }
+    set created = ##class(IMPHC.Util.Secrets).EnsureKey()
+    do ..Note(.log, $select(created: "created node key ", 1: "node key kept (unchanged) ") _ ##class(IMPHC.Util.Secrets).KeyFile())
+    quit $$$OK
+}
+
+/// Removes the web applications and the IMPHC roles and resources (IMPHC has no sync task yet). Keeps the classes, the
+/// data globals (node registry, settings, audit log) and the node key file, unless deleteData=1, which also deletes
+/// the data and the key file. Prints a summary.
+ClassMethod Uninstall(deleteData As %Boolean = 0) As %Status
+{
+    new $namespace
+    set $namespace = "%SYS"
+    set sc = $$$OK
+    for app = ..#ApiWebAppPath, ..#FrontendWebAppPath {
+        if ##class(Security.Applications).Exists(app) {
+            set s1 = ##class(Security.Applications).Delete(app)
+            set:$$$ISERR(s1) sc = s1
+            write "web app ", app, " removed", !
+        }
+    }
+    for n = ..#StaticRole, "IMPHC_Administrator", "IMPHC_Operator", "IMPHC_Viewer" {
+        if ##class(Security.Roles).Exists(n) { do ##class(Security.Roles).Delete(n) write "role ", n, " removed", ! }
+    }
+    for n = "IMPHC_View", "IMPHC_Operate", "IMPHC_Security", "IMPHC_Config", "IMPHC_Mirror" {
+        if ##class(Security.Resources).Exists(n) { do ##class(Security.Resources).Delete(n) write "resource ", n, " removed", ! }
+    }
+    kill ^IMPHC.Install
+    if deleteData {
+        do ##class(IMPHC.Data.Node).%KillExtent(), ##class(IMPHC.Data.AuditLog).%KillExtent(), ##class(IMPHC.Data.Settings).%KillExtent()
+        set key = ##class(IMPHC.Util.Secrets).KeyFile()
+        if ##class(%File).Exists(key) do ##class(%File).Delete(key)
+        write "data globals and node key deleted", !
+    } else { write "data globals and node key kept", ! }
+    quit sc
 }
 
 /// AutheEnabled=Password: unauthenticated calls get a clean 401 (no WWW-Authenticate — confirmed
@@ -41,7 +104,7 @@ ClassMethod Setup() As %Status
 /// (see frontend/src/lib/auth.tsx) by collecting credentials and sending an explicit
 /// Authorization: Basic header on every API call, rather than depending on browser-native
 /// challenge/response, which isn't reliable in this setup.
-ClassMethod SetupApi() As %Status
+ClassMethod SetupApi(ByRef log) As %Status
 {
     kill properties
     set properties("NameSpace") = "%SYS"
@@ -52,6 +115,7 @@ ClassMethod SetupApi() As %Status
     set properties("MatchRoles") = ":" _ ..#EngineRole
     set properties("Description") = "IMPHC REST API"
 
+    do ..Note(.log, "web app " _ ..#ApiWebAppPath _ $select(##class(Security.Applications).Exists(..#ApiWebAppPath): " updated", 1: " created"))
     if ##class(Security.Applications).Exists(..#ApiWebAppPath) {
         quit ##class(Security.Applications).Modify(..#ApiWebAppPath, .properties)
     }
@@ -62,7 +126,7 @@ ClassMethod SetupApi() As %Status
 /// generated class IMPHC.Web.Assets (scripts/deploy-frontend.sh). AutheEnabled=Unauthenticated -
 /// the static shell has no sensitive content; the real boundary is the API (SetupApi) plus the
 /// SPA's own login gate.
-ClassMethod SetupFrontend() As %Status
+ClassMethod SetupFrontend(ByRef log) As %Status
 {
     kill properties
     set properties("NameSpace") = "%SYS"
@@ -85,6 +149,7 @@ ClassMethod SetupFrontend() As %Status
     set properties("Path") = ""
     set properties("Description") = "IMPHC frontend (served from IRIS)"
 
+    do ..Note(.log, "web app " _ ..#FrontendWebAppPath _ $select(##class(Security.Applications).Exists(..#FrontendWebAppPath): " updated", 1: " created") _ ", role " _ ..#StaticRole)
     if ##class(Security.Applications).Exists(..#FrontendWebAppPath) {
         quit ##class(Security.Applications).Modify(..#FrontendWebAppPath, .properties)
     }
@@ -96,7 +161,7 @@ ClassMethod SetupFrontend() As %Status
 /// are accepted by IRIS (confirmed live) but IMPHC_* keeps them clearly apart from the system ones.
 /// Roles carry the IMPHC resource AND the IRIS resources the underlying calls need (Security.*, Config.*,
 /// SYS.* check the caller's own privileges), so a role can really do what its IMPHC resources allow.
-ClassMethod SetupSecurity() As %Status
+ClassMethod SetupSecurity(ByRef log) As %Status
 {
     set resources = $LISTBUILD("IMPHC_View|Read any IMPHC page", "IMPHC_Operate|IMPHC runtime operations: processes, locks, sessions, tasks, mount/dismount, SQL, globals", "IMPHC_Security|IMPHC security administration: users, roles, applications, SSL, encryption, licence", "IMPHC_Config|IMPHC system configuration: namespaces, databases, mappings, Config areas", "IMPHC_Mirror|IMPHC mirror topology, node registry, config sync, remote install, sharding")
     for i = 1:1:$LISTLENGTH(resources) {
@@ -128,6 +193,7 @@ ClassMethod SetupSecurity() As %Status
         }
         quit:$$$ISERR(sc)
     }
+    do ..Note(.log, "IMPHC resources and roles (IMPHC_View/Operate/Security/Config/Mirror, IMPHC_Viewer/Operator/Administrator) ensured")
     quit sc
 }
 

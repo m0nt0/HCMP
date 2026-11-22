@@ -56,6 +56,10 @@ ClassMethod Install(baseUrl As %String, user As %String, password As %String, Ou
     }
     do ..Log(.log, "Target: " _ info("iris") _ $select(info("installed"): "; IMPHC " _ info("version") _ " present, upgrading", 1: "; IMPHC not installed"))
 
+    // IMPHC.Install.Projection runs Setup when it is compiled (same as loading dist/IMPHC.xml); remember the run counter so
+    // step 3 only runs Setup when the compile did not (e.g. an upgrade where the projection class itself is unchanged).
+    set runs0 = ..Runs(baseUrl, user, password)
+
     // 1. source of every IMPHC class from the local instance (no repo needed)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ? ORDER BY Name", ..#ClassPrefix)
     set names = [], n = 0
@@ -84,8 +88,12 @@ ClassMethod Install(baseUrl As %String, user As %String, password As %String, Ou
     quit:$$$ISERR(sc) ..Fail(.log, sc)
     do ..Log(.log, "Compiled OK")
 
-    // 3. run IMPHC.Install.Setup there. Atelier has no "execute" call; action/query runs SQL, and
-    // IMPHC.Install.SetupProc is a SQL procedure wrapping Setup().
+    // 3. Setup runs from the projection during compile; if it did not (run counter unchanged), run it now. Atelier has no
+    // "execute" call; action/query runs SQL, and IMPHC.Install.SetupProc is a SQL procedure wrapping Setup().
+    if ..Runs(baseUrl, user, password) > runs0 {
+        do ..Log(.log, "IMPHC.Install.Setup ran during compile (projection)")
+        set sc = $$$OK
+    } else {
     do ..Log(.log, "Registering web applications (IMPHC.Install.Setup)")
     set sc = ..Call(baseUrl, user, password, "POST", "/api/atelier/v1/%25SYS/action/query", {"query": "SELECT IMPHC.Install_SetupProc()"}, .code, .resp)
     set:$$$ISOK(sc) sc = ..CheckAtelier(code, resp, "run Setup")
@@ -94,6 +102,7 @@ ClassMethod Install(baseUrl As %String, user As %String, password As %String, Ou
         if resp.result.content.%Size() { set it = resp.result.content.%Get(0).%GetIterator() do it.%GetNext(.k, .val) }
         set:val'="OK" sc = $$$ERROR($$$GeneralError, "IMPHC.Install.Setup failed on the target: " _ val)
         set:(val [ "Access Denied") sc = $$$ERROR($$$GeneralError, "Missing privileges on the target while registering the web applications: the account also needs %Admin_Secure (" _ val _ ")")
+    }
     }
     quit:$$$ISERR(sc) ..Fail(.log, sc)
 
@@ -109,6 +118,16 @@ ClassMethod Install(baseUrl As %String, user As %String, password As %String, Ou
     }
     quit:'$get(info("installed")) ..FailText(.log, "IMPHC did not answer on /api/imphc/health within " _ ..#HealthTimeout _ "s")
     quit $$$OK
+}
+
+/// IMPHC.Install.Runs() on the target through Atelier's SQL call; 0 when IMPHC is not installed there (or on any error).
+ClassMethod Runs(baseUrl As %String, user As %String, password As %String) As %Integer [ Private ]
+{
+    set sc = ..Call(baseUrl, user, password, "POST", "/api/atelier/v1/%25SYS/action/query", {"query": "SELECT IMPHC.Install_Runs()"}, .code, .resp)
+    quit:($$$ISERR(sc) || (code '= 200) || '$isobject(resp.result) || '$isobject(resp.result.content) || 'resp.result.content.%Size()) 0
+    set it = resp.result.content.%Get(0).%GetIterator(), val = ""
+    do it.%GetNext(.k, .val)
+    quit +val
 }
 
 /// Low-level Atelier/REST call. resp = parsed JSON body (or an empty object). Only transport problems

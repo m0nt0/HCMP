@@ -860,3 +860,23 @@ journal encryption needs mirror UseSSL; 104/104 on non-mirrored instances). View
 non-empty lists as _SYSTEM. Gate bypass probes (case, //, /./, %-encoding, ;, query, trailing slash,
 X-HTTP-Method-Override, no auth, bad password) all refused. Note: every non-de-escalated handler runs as
 %All — the Authz policy table is the only barrier; keep it default-deny and review it with every new route.
+
+### 15.17 Wave 3c status - single-XML installer (2026-11-22)
+
+Done and verified live on a bare 2026.3 container (`imphc-inst` behind `imphc-inst-gw`). Operator doc: `doc/install.md`.
+- **Build**: `scripts/build-installer.sh` -> `dist/IMPHC.xml` (git-ignored; 53 classes, ~1.2 MB). IRIS does the export (a throwaway container
+  imports `src/IMPHC` + generated `IMPHC.Web.Assets`, compiles, `$SYSTEM.OBJ.Export("IMPHC.*.CLS")`), not a hand-written XML generator,
+  so the file is guaranteed loadable and carries class definitions exactly as IRIS stores them.
+- **Auto setup**: `IMPHC.Install.Projection` (`%Projection.AbstractProjection`, `DependsOn` Install/Settings/Node/AuditLog/Secrets) calls
+  `IMPHC.Install.Setup(1)` from `CreateProjection`. Verified: fires exactly once on Load+compile (counter `^IMPHC.Install("runs")`,
+  `IMPHC.Install.Runs()`), does not fire when an unrelated class (`IMPHC.Util.Json`) is compiled.
+- **Setup** now also creates `<mgr>/certs` and the node key (`Secrets.EnsureKey`, never overwrites), prints a created/updated summary.
+  `IMPHC.Install.Uninstall(deleteData=0)` removes web apps, `IMPHC_*` roles/resources, `IMPHCStatic`; keeps data globals and the key
+  unless `deleteData=1`. No auto-sync task definition exists in the codebase yet, so none is created.
+- **Remote.Install**: same class set (Projection included); it reads `Runs()` before/after the compile and runs `SetupProc` only if the
+  projection did not fire (an unchanged-class self-install showed the compile does NOT re-fire it: counter 1 -> 2 via the fallback).
+- **Tests**: `tests/api/installer_test.py` 44/44 (bare -> load -> health, SPA, crud 48/48, authz 196/196 without peer, license,
+  certs/key mode 600 -> node + settings -> reload same XML, modified-Version XML (upgrade), uninstall, reinstall; node secret decrypts,
+  test connection authenticates, settings/audit/key hash unchanged).
+- **Not verified**: Remote.Install onto a truly bare second instance with the projection firing during the Atelier compile (only the
+  fallback path was exercised, self-install); the 2026.2 or older IRIS versions; a non-`irisowner` OS user.
