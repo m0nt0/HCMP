@@ -1,0 +1,82 @@
+/// System Operations → Processes. Backed by the same %SYS.ProcessQuery:CONTROLPANEL query the
+/// stock Management Portal's Processes page uses (confirmed against a live instance in Phase 0 —
+/// see doc/portal-inventory.md). List is read-only live state; Get/Terminate add the detail
+/// drill-down and kill action the stock portal has (M9).
+Class IMPHC.Portal.Processes Extends %RegisteredObject
+{
+
+ClassMethod List() As %DynamicArray
+{
+    set result = []
+    set statement = ##class(%SQL.Statement).%New()
+    set sc = statement.%PrepareClassQuery("%SYS.ProcessQuery", "CONTROLPANEL")
+    quit:$$$ISERR(sc) result
+    set resultset = statement.%Execute(1, "")
+    while resultset.%Next() {
+        do result.%Push({
+            "job": (resultset.%Get("Job#")),
+            "pid": (resultset.%Get("Pid")),
+            "username": (resultset.%Get("Username")),
+            "namespace": (resultset.%Get("Nspace")),
+            "routine": (resultset.%Get("Routine")),
+            "state": (resultset.%Get("State")),
+            "device": (resultset.%Get("Device")),
+            "clientIP": (resultset.%Get("IP Address")),
+            "cpuTime": (resultset.%Get("CPUTime")),
+            "elapsedTime": (resultset.%Get("ElapsedTime"))
+        })
+    }
+    quit result
+}
+
+/// Full detail row for one job (same columns as List plus the ones the summary table hides:
+/// Commands/Globals counters, OS username, parent PID, and the three Can-Be-* capability flags
+/// the real portal uses to decide whether to show Suspend/Terminate/Examine buttons at all).
+ClassMethod Get(job As %String, Output sc As %Status) As %DynamicObject
+{
+    set sc = $$$OK
+    set statement = ##class(%SQL.Statement).%New()
+    do statement.%PrepareClassQuery("%SYS.ProcessQuery", "CONTROLPANEL")
+    set resultset = statement.%Execute(1, "")
+    set found = 0
+    while resultset.%Next() {
+        if resultset.%Get("Job#") = job {
+            set found = 1
+            quit
+        }
+    }
+    if 'found {
+        set sc = $$$ERROR($$$GeneralError, "Process not found")
+        quit {}
+    }
+    quit {
+        "job": (resultset.%Get("Job#")),
+        "pid": (resultset.%Get("Pid")),
+        "username": (resultset.%Get("Username")),
+        "namespace": (resultset.%Get("Nspace")),
+        "routine": (resultset.%Get("Routine")),
+        "commands": (resultset.%Get("Commands")),
+        "globals": (resultset.%Get("Globals")),
+        "state": (resultset.%Get("State")),
+        "device": (resultset.%Get("Device")),
+        "clientName": (resultset.%Get("Client Name")),
+        "exeName": (resultset.%Get("EXE Name")),
+        "clientIP": (resultset.%Get("IP Address")),
+        "osUsername": (resultset.%Get("OSUserName")),
+        "parentPid": (resultset.%Get("ParentPid")),
+        "cpuTime": (resultset.%Get("CPUTime")),
+        "elapsedTime": (resultset.%Get("ElapsedTime")),
+        "canBeTerminated": (resultset.%Get("Can Be Terminated")),
+        "canBeSuspended": (resultset.%Get("Can Be Suspended")),
+        "canBeExamined": (resultset.%Get("Can Be Examined"))
+    }
+}
+
+ClassMethod Terminate(job As %String, Output sc As %Status) As %DynamicObject
+{
+    set ok = $SYSTEM.Process.Terminate(+job, 1)
+    set sc = $S(ok:$$$OK, 1:$$$ERROR($$$GeneralError, "Terminate failed"))
+    quit {"job": (job), "ok": (ok)}
+}
+
+}

@@ -1,0 +1,653 @@
+# IMPHC — Implementation Plan for Build Agent
+
+> Source: `doc/idea` (product request) + `doc/zIA.xml` (existing internal ObjectScript backup/restore
+> routine — treat as a reference implementation for "which config items matter" and "how IRIS exposes
+> them programmatically", not as production code to reuse as-is).
+
+This document is the spec to hand to the coding agent that will build the application. It intentionally
+leaves some technical decisions to be confirmed during Phase 0, because they depend on facts (product
+docs, local instance behavior) that must be verified empirically rather than assumed.
+
+---
+
+## 0. Naming
+
+The idea doc defines the name as **IMPHC** — "**I**ntersystems **M**anagement **P**ortal **H**ard**C**ore".
+The working directory this project lives in is `IMHC` (no P). Treat this as a naming inconsistency to
+resolve on day one:
+
+- Use **IMPHC** everywhere (package name, web application name, REST namespace, UI title, repo-internal
+  identifiers) since that's the name with an explicit expansion in the source spec.
+- Flag the directory-name mismatch to the user once; don't silently rename the working directory yourself.
+
+## 1. Goals
+
+1. Re-implement, in a new application, every functional area of the stock InterSystems IRIS Management
+   Portal (System Operations, Security Management, System Administration/Configuration, SQL tools,
+   task manager, web application management, etc.) — full feature parity, not a subset.
+2. Make the new portal **mirror-aware**: detect if the local instance participates in a mirror, and if so,
+   show its role and the other members.
+3. Add a capability the stock portal does not have: **cross-node configuration replication for mirror
+   members**, gated behind an explicit, off-by-default setting, with a safety confirmation on first
+   enable and a selective preview of what will be copied.
+4. Make IMPHC **self-propagating** across mirror nodes: install it once on the first node; from then on,
+   adding a node to IMPHC's own node registry causes IMPHC to install itself there too.
+5. Ship a frontend with real UX/UI design behind it, not a raw admin-tool skin — see §13.
+
+## 2. Non-goals / explicit exclusions
+
+- Not a replacement for InterSystems' own installer, licensing, or upgrade tooling.
+- Not required to support every legacy portal page that only exists for deprecated components (verify
+  against current docs in Phase 0 which pages are still live in the current IRIS version installed
+  locally — build against what's actually present, not against every historical Zen page ever shipped).
+- Does not need to manage OS-level provisioning (creating VMs, installing IRIS itself on a brand-new
+  host). "Self-install across nodes" (§10) means installing **IMPHC** onto hosts that **already run
+  IRIS** and are already configured as mirror members — not standing up IRIS itself.
+
+## 3. Phase 0 — Discovery (do this before writing application code)
+
+This directly implements the first sentence of `doc/idea`: gather the actual functionality list before
+building against it.
+
+1. **Enumerate the stock Management Portal.** Using `doc.intersystems.com` (System Administration Guide,
+   Security Administration Guide, and the Management Portal reference pages) plus a locally running IRIS
+   Community Edition instance (install one via the official Docker image if none is running), walk every
+   menu/tab in the real portal (`/csp/sys/UtilHome.csp` and children) and produce a structured checklist:
+   area → page → fields/actions → backing IRIS class/API. Save this as `doc/portal-inventory.md` (or
+   equivalent) — it becomes the acceptance checklist for "full feature parity."
+2. **Confirm what the local Community Edition instance actually supports.** In particular verify:
+   - Whether Community Edition permits configuring/joining a **mirror** at all, or whether mirroring is
+     gated by license (historically Community Edition has not supported mirroring). If it doesn't, mirror
+     development/testing needs a licensed instance (e.g. a time-limited eval key, or InterSystems' public
+     mirroring-lab container images) — flag this back to the user before deep mirror work starts, don't
+     silently skip the mirror features.
+   - Which ObjectScript classes are actually present/callable for each portal area (`Config.*`,
+     `Security.*`, `%SYS.Task`, `SYS.Database`, `%SYS.Namespace`, `Ens.Config.DefaultSettings`, mirror
+     classes such as `Config.MirrorMember`/`Config.Mirror`/`%SYS.Mirror` or their current equivalents —
+     names drift across versions, confirm against the installed version's class reference, not memory).
+3. **Verify the "one request at a time" constraint** mentioned in `doc/idea` before designing the
+   frontend's networking layer:
+   - Check current InterSystems docs for the private/bundled web server's connection-handling behavior,
+     and the CSP Gateway's `Server Connections` / `Maximum Server Connections` settings for Community
+     Edition specifically (this is a licensing-tied concurrency limit historically, not a hard protocol
+     limit).
+   - Empirically confirm against the local instance: fire several concurrent XHRs at a CSP/REST endpoint
+     and observe whether they serialize.
+   - Record the finding and design the frontend request layer accordingly (see §13.3) regardless of the
+     outcome — a single-in-flight-request client is cheap insurance either way.
+4. Output of Phase 0 is a short written report (portal inventory + mirror-support finding + concurrency
+   finding) committed to `doc/` before Phase 1 implementation starts, since it changes scope/estimates.
+
+## 4. Architecture
+
+- **Backend**: native IRIS application. All server logic in ObjectScript classes, in a dedicated package
+  (e.g. `IMPHC.*`), installed into `%SYS` (needed for privileged access to `Security.*`, `Config.*`,
+  system-level `%SYS.Task`, etc. — verify least-privilege alternatives in Phase 0 rather than defaulting
+  to `%SYS` everywhere). Expose functionality as a JSON REST API via `%CSP.REST` dispatch classes — this
+  is what both the SPA frontend and inter-node replication calls use. Do not reimplement portal pages as
+  server-rendered CSP/Zen pages; keep all UI in the SPA and have the backend be API-only.
+- **Frontend**: a single-page application (React + TypeScript, or the stack the design phase in §13
+  settles on) served as static assets from an IRIS web application, talking only to the REST API. Own
+  its state client-side; no dependence on CSP session-per-page mechanics.
+- **Inter-node communication**: IMPHC-to-IMPHC REST calls over HTTPS, authenticated with credentials
+  stored in the node registry (§6). This is the same REST API surface used by the frontend, plus a set of
+  node-to-node-only endpoints (inventory export/import, install probe/bootstrap, health check).
+- **Persistence**: IMPHC's own config/state (node registry, sync settings, audit log) lives in dedicated
+  IRIS persistent classes in a private namespace/globals — not stored as ad hoc globals the way the
+  reference `zIA` routine does.
+
+## 5. Data model (IMPHC-owned persistent classes)
+
+- `IMPHC.Node` — one row per mirror member IMPHC knows about:
+  `Id, Hostname/IP, SuperServerPort, WebServerPort, IRISUsername, IRISPasswordEncrypted,
+  InstallCredential (SSH user / auth method / encrypted secret or key ref), MirrorMemberName,
+  MirrorRole (Primary/Backup/Async/Unknown), IMPHCInstalled (bool), LastSeen, LastSyncStatus.`
+- `IMPHC.Settings` — singleton: `KeepMirrorConfigInSync (bool, default 0)`, sync interval, last full-scan
+  timestamp.
+- `IMPHC.SyncItem` — one row per trackable config object across the categories in §7.2 (type, name/key,
+  content hash, which nodes currently have it, selected-for-replication flag from the last preview).
+- `IMPHC.AuditLog` — every replication action, install action, and settings change: who, when, what, from
+  which node, to which node(s), result.
+
+All secrets (`IRISPasswordEncrypted`, SSH secrets) must be encrypted at rest (use IRIS's built-in
+encryption facilities — confirm current API in Phase 0) and never written to the audit log or any
+application log in plaintext.
+
+## 6. Feature parity matrix (seed list — Phase 0 must validate/complete this)
+
+Cross-reference: these are exactly the categories the existing `zIA.xml` routine already treats as
+"things worth backing up/restoring for an instance," which is strong evidence they're the mirror-relevant
+config surface too. Use it as the seed for the replication-relevant subset (§7.2), and as partial coverage
+of the full parity matrix (§7.1) — the portal has more than this (System Operations/monitoring pages,
+SQL tools, process/lock management have no equivalent in zIA.xml and must be sourced from Phase 0's
+inventory instead).
+
+| Portal area | Backing IRIS API (seed, confirm in Phase 0) | Mirror-relevant? |
+|---|---|---|
+| Namespaces | `%SYS.Namespace`, `Config.Namespaces` | Yes |
+| Databases | `Config.Databases`, `SYS.Database` | Yes |
+| Global/Routine/Package mappings | `Config.MapGlobals/MapRoutines/MapPackages` | Yes |
+| Security: Resources | `Security.Resources` | Yes |
+| Security: Roles | `Security.Roles` | Yes |
+| Security: Users | `Security.Users` | Yes |
+| Security: Web Applications | `Security.Applications` | Yes |
+| Security: SSL/TLS Configs + cert/key files | `Security.SSLConfigs` + files under `mgr/certs` | Yes |
+| Security: X.509 Credentials | `%SYS.X509Credentials` | Yes |
+| Security: X.509 Users | `Security.X509Users` | Yes |
+| Task Manager (scheduled tasks) | `%SYS.Task` | Yes |
+| Interoperability default settings (per namespace) | `Ens.Config.DefaultSettings` | Yes, if Interoperability enabled |
+| Relevant `iris.cpf` sections (startup, journal, ECP, etc.) | direct file + `Config.*` classes | Partially — cherry-pick node-identity-independent sections only |
+| Mirroring configuration itself | mirror class(es), confirm exact name in Phase 0 | No — this is what defines the mirror; don't let sync clobber it |
+| System Operations: processes, locks, system logs, background tasks | TBD from Phase 0 | No (live/runtime state) |
+| SQL tools, Explain Plans | TBD from Phase 0 | No |
+| Monitoring/dashboards, alerts | TBD from Phase 0 | No |
+
+Use Phase 0's inventory to fill in every remaining portal page and mark each Yes/No for mirror-relevance;
+the table above is a starting point, not the final scope.
+
+## 7. Mirror detection
+
+On login / dashboard load, IMPHC must detect:
+- Whether the local instance is a mirror member at all.
+- Its role (Primary / Backup / Async / DR async).
+- The full member list (name, host, ports) as configured locally.
+
+Surface this as a "Mirror" dashboard section regardless of whether config-sync is enabled — this is
+read-only situational awareness and should work even with the sync flag off.
+
+## 8. The "keep all mirror member configs up to date" feature
+
+This is the core differentiating feature. Implement it as a distinct flow, in this order:
+
+### 8.1 Setting & warning
+
+- Add `KeepMirrorConfigInSync` toggle in IMPHC settings, **default off**.
+- Flipping it **on** must show a blocking confirmation dialog with (at minimum) the exact warning from
+  the spec: *"All the local information on the primary node will be copied to the other ones."* Only
+  proceed on explicit confirmation; leave the toggle off if declined.
+
+### 8.2 Baseline scan & selective preview (first enable only)
+
+On confirmation:
+1. Run an inventory scan of every mirror-relevant category (§6 table, "Yes" rows) on the **primary**
+   node.
+2. Call each registered mirror member's IMPHC REST API to fetch the same inventory.
+3. Diff, per item: present a review screen listing every item with its category, name, and per-node
+   presence/status (missing on member / present-and-identical / present-and-different).
+4. Default-check items that are **missing** on a given member (matches the spec: "if they are missing
+   from other mirror members, they can be replicated"); leave "present but different" items unchecked by
+   default since overwriting a divergent config is a more destructive action than filling a gap — surface
+   them but don't presume the user wants an overwrite in the first pass.
+5. Let the user adjust checkboxes per item per target node, then execute replication only for the
+   selected set. This uses the same export/import class methods `zIA.xml` demonstrates (e.g.
+   `Security.Resources`/`Roles`/`Users`/`Applications`/`SSLConfigs`/`X509Credentials`/`X509Users`
+   `.Export()`/`.Import()`, `Config.Databases.Create`, `Config.Namespaces.Create`,
+   `Config.MapGlobals/MapRoutines/MapPackages.Create`, `%SYS.Task.ExportTasks`/`ImportTasks`) — transport
+   the exported payload (and, for SSL configs, the referenced cert/key/CA file bytes) over the
+   node-to-node REST API and apply it with the corresponding `Import`/`Create` call on the target.
+6. Record every applied item in `IMPHC.AuditLog` and update `IMPHC.SyncItem` baselines.
+
+### 8.3 Ongoing auto-sync (while the flag stays on)
+
+- Per the spec: once enabled, subsequent primary-side configuration changes replicate to all other
+  members **without asking for confirmation**.
+- Implementation approach: IRIS has no generic "on any config change" trigger, so implement this as a
+  periodic background job (`%SYS.Task`, interval configurable in `IMPHC.Settings`) that re-runs the same
+  inventory/diff from §8.2 and auto-applies any new/changed item in the mirror-relevant categories to
+  every registered member with `IMPHCInstalled = true`, no preview gate. Complement this with
+  synchronous push-on-change from within IMPHC's own UI actions (when an admin edits something in
+  IMPHC itself, push immediately rather than waiting for the next poll) — but the periodic job is the
+  source of truth since changes can also happen outside IMPHC (native portal, terminal, ^%SYS routines).
+  Document this polling-vs-trigger tradeoff back to the user; it's a real design decision, not a detail.
+- SSL certificates: when a `Security.SSLConfigs` entry changes, also replicate the underlying cert/key/CA
+  files into the target node's `<install-dir>/mgr/certs/` directory (transport as base64 over the
+  authenticated REST channel), so the imported SSL config isn't left pointing at files that don't exist
+  on the target.
+- Never let auto-sync touch the mirror topology configuration itself (see §6 table "No" row) — that would
+  risk breaking the mirror while trying to keep it consistent.
+
+## 9. Node registry & self-install across nodes
+
+1. Admin installs IMPHC manually on the first (primary) node.
+2. From IMPHC's UI, admin adds additional nodes, supplying: hostname/IP, IRIS superserver/web ports, an
+   IRIS user+password IMPHC will use for its REST API, and install-time credentials (an OS-level account
+   IMPHC can use to deploy itself — see below).
+3. On adding a node, IMPHC:
+   - Probes the target for an existing IMPHC health endpoint. If already installed and reachable, just
+     registers it.
+   - If not installed, bootstraps it: transfer the IMPHC package (exported class XML + built frontend
+     static assets) to the target and remotely trigger load/compile + enable the IMPHC web application
+     there, then re-probe until its health endpoint responds.
+4. **Open technical decision for the agent to resolve in Phase 0/1, not assume:** IRIS has no built-in
+   generic "push code to another instance and run it" REST endpoint. The realistic mechanism is shelling
+   out to OS-level SSH/SCP (IRIS can invoke OS commands) using the install credential, then driving
+   `iris session <instance>` (or equivalent) on the target to import and compile the transferred classes
+   and start the web application. This requires the "install credential" to be real OS/SSH credentials,
+   which is a materially different trust boundary than the IRIS REST credential also being collected —
+   make sure the UI clearly separates "IRIS application credential" from "OS/SSH install credential" and
+   explains why both are needed.
+   - Prefer SSH key-based auth: on first use of a password credential, have IMPHC generate a keypair and
+     install its public key on the target (`authorized_keys`) so the plaintext password doesn't need to
+     be retained after bootstrap. Treat password retention as a fallback, not the default, and warn in
+     the UI if a password must be stored long-term.
+5. All credentials in the node registry are encrypted at rest (§5); all inter-node traffic is HTTPS.
+
+## 10. Security & audit
+
+- IMPHC needs its own authorization layer on top of IRIS auth: gate mirror-sync settings changes, node
+  management, and install actions behind a dedicated resource/role (e.g. `%IMPHC_Admin`), not just
+  generic `%Manager`/`%All`.
+- Log every settings change, replication action (what/where/who), and install action to `IMPHC.AuditLog`,
+  visible in the UI.
+- Secrets: encrypted at rest, never logged, never returned in plaintext by any REST response after
+  initial entry (write-only fields in the API).
+
+## 11. Frontend / UX
+
+1. Once the feature/API surface from Phase 0 + §6 is finalized, run a dedicated UX/UI design pass over
+   the full information architecture (nav tree mirroring the feature matrix, node-management screens, the
+   mirror-sync preview/diff screen, dashboards) before building screens ad hoc — this was explicitly
+   requested ("pass the web frontend to the designer application") and should produce wireframes/a
+   component design system as an artifact the frontend implementation then follows, rather than skipping
+   straight to markup.
+2. The mirror-sync preview screen (§8.2) is the highest-risk UX surface — it's presenting a diff the user
+   will trust to decide what gets overwritten across production nodes, so give it real design attention
+   (clear per-item status, obvious primary-vs-target framing, no ambiguity about what "checked" will do).
+3. **Dark mode is a first-class requirement, not a stretch goal.** Build the token system so every color is
+   a CSS custom property on a themed root element (never a hardcoded hex in component markup), with a
+   light set and a dark set, so the whole app reskins by flipping one attribute. Respect
+   `prefers-color-scheme` for the initial value, let the user override it from IMPHC Settings, and persist
+   the override (per-user, server-side alongside the rest of `IMPHC.Data.Settings`, not just
+   `localStorage`, so it follows the admin across devices). The UI mockup (see the published Design
+   artifact from this planning phase) already proves this out with a working light/dark toggle driven
+   entirely by CSS custom properties — carry that same token structure into the real frontend rather than
+   inventing a second theming approach later.
+4. **Networking layer**: regardless of what Phase 0's concurrency investigation (§3.3) concludes, build
+   the API client with a single global request queue (max one in-flight HTTP request to the IRIS server
+   at a time, FIFO, with a lightweight loading indicator) and design backend endpoints so a given screen
+   needs as few round trips as possible (batch related reads into one JSON response rather than one
+   request per widget). This is cheap to build defensively either way and avoids the app silently
+   breaking if the constraint turns out to be real.
+
+## 12. Testing strategy
+
+- Unit tests for ObjectScript backend classes (`%UnitTest` or current recommended framework).
+- Integration tests against a real local IRIS Community Edition instance (Docker).
+- A multi-node test lab (docker-compose, 2–3 IRIS containers configured as a mirror, licensing permitting
+  per the Phase 0 finding) to exercise: mirror detection, baseline sync preview/apply, ongoing auto-sync,
+  and self-install-on-add — these flows cannot be meaningfully tested single-node.
+- Explicit regression check for the "one request at a time" constraint once Phase 0 determines whether
+  it's real: a test that fires concurrent requests and asserts the client-side queue serializes them
+  without errors either way.
+
+## 13. Suggested milestones
+
+1. **M0** — Phase 0 discovery report (portal inventory, mirror/licensing finding, concurrency finding).
+2. **M1** — Backend skeleton + read-only parity for non-mirror-relevant portal areas (System Operations,
+   SQL tools, monitoring) — proves out the REST/SPA architecture end to end.
+3. **M2** — Security Management + System Administration/Configuration areas (the §6 "Yes" rows), still
+   single-node, read/write parity with the stock portal. **Superseded in scope by M8–M13 below** — a
+   full live audit (`doc/portal-functions.md`, 2026-09-30) found M2 only covered a fraction of each
+   area's real fields (e.g. the real Edit User page has ~20 fields; Web Applications has ~45), so
+   M8–M13 is the real completion of what M2 started, not new work on top of a finished M2.
+4. **M3** — Mirror detection dashboard (read-only).
+5. **M4** — Node registry + manual baseline sync (§8.1–8.2), single confirmation, selective preview,
+   no auto-sync yet.
+6. **M5** — Self-install-on-add (§9).
+7. **M6** — Ongoing auto-sync while flag is on (§8.3), including SSL cert file replication.
+8. **M7** — UX design pass + frontend polish (§11), security/audit hardening (§10), full test suite.
+
+**M8–M13 (added 2026-09-30) — full parity completion, sequenced ahead of M4–M6 per the standing
+build-sequencing decision (§14): everything non-mirror first, mirror-sync last.** Ground truth for
+scope is `doc/portal-functions.md` — live introspection of all 308 real Management Portal page/dialog
+classes (fields, backing queries, actions), not the class-name-only pass M1/M2 worked from. Each
+milestone below lists concrete areas with a ✅/⚠️/❌ status; treat `doc/portal-functions.md` as the
+authoritative per-page detail, this list as the sequencing.
+
+9. **M8** — Security Management completion (highest value, extends the area that's already strongest).
+   **Status (2026-09-30): done except SSL/TLS cert file upload.**
+   - ✅ **Users** expanded to the real ~16-field form (password confirmation, `ChangePassword`/
+     `PasswordNeverExpires`/`AccountNeverExpires`, `ExpirationDate`, startup `NameSpace`/`Routine`,
+     `EmailAddress`/`PhoneNumber`/`PhoneProvider`). Deferred: SMS/TOTP key-generation flow, `CopyUser`
+     clone-on-create — both genuinely separate wizards, not just more fields.
+   - ✅ **Applications** expanded from 5 to 19 fields (CORS, session/cookie scope, `MatchRoles`,
+     login/error/change-password pages). Deferred: the four-subtype split (Web/Client/
+     Privileged-Routine/DocDB) — still one generic form.
+   - ✅ **Services** (`IMPHC.Portal.Services`, `/services`) — enable/disable + settings, fixed set,
+     includes `%Service_Mirror`.
+   - ✅ **Auditing** (`IMPHC.Portal.Auditing`, `/audit/events` + `/audit/log`) — event catalog
+     enable/disable, plus a filterable Audit Log Viewer reading `%SYS.Audit` directly via SQL.
+   - ✅ **System Security Settings** (`IMPHC.Portal.SecuritySettings`, `/security-settings`) —
+     singleton form over `Security.System`: auditing on/off, password policy, login throttling,
+     sessions, two-factor defaults, security domains.
+   - ✅ **Two-Factor Phone Providers** (`IMPHC.Portal.PhoneProviders`, `/phone-providers`) — full CRUD.
+   - ✅ **X.509 Credentials** (`IMPHC.Portal.X509Credentials`, `/x509-credentials`) — view/edit
+     metadata/delete; no Create (the real portal's own creation path is a CSR/cert-import wizard,
+     not a form save — confirmed live `%SYS.X509Credentials` has no `Create` method at all).
+   - ✅ **LDAP** (`IMPHC.Portal.LDAPConfigs`, `/ldap-configs`) — full CRUD over
+     `Security.LDAPConfigs` (per-connection configs; system-wide LDAP defaults are the `LDAP*`
+     fields already exposed on System Security Settings).
+   - ✅ **OAuth 2.0/OpenID Connect** (`IMPHC.Portal.OAuth2Clients`, `/oauth2-clients`) — view/edit/
+     delete existing `OAuth2.Client` rows; no Create (confirmed live it requires a pre-existing
+     `ServerDefinition` object plus `ClientType`/`SSLConfiguration` up front — a multi-step wizard
+     the real portal also splits into a separate Server Definition page first).
+   - ✅ **SSL/TLS Configs cert/key/CA file upload** (`IMPHC.Portal.Certificates`,
+     `/certificates/*`) — product decision (2026-09-30): every cert/key/CA file lives in
+     `<mgr>/certs` (created on first use), uploaded only, never a typed-in server path. When both a
+     cert and a key are present, verified as a matching pair before saving (RSA sign with the key,
+     verify with the certificate's public key — confirmed live this reliably detects mismatches
+     without parsing ASN.1 by hand) on both SSL Configs and the new X.509 Credentials Create.
+     Enabled **X.509 Credentials Create** as a side effect: confirmed live the real portal's own
+     "New Credential" dialog has no lower-level Create method either — it's `%New()` +
+     `LoadCertificate(path)`/`LoadPrivateKey(path)` + `%Save()`, the same file-path-based mechanism
+     IMPHC now uses, fed from an upload instead of a typed path. Frontend: new `FormField.type =
+     'certFile'` in `CrudListPage` (upload button, shows the resulting server path, no manual entry)
+     and `uploadFile()` in `apiClient.ts` (multipart, bypasses `apiFetch`'s forced
+     `application/json` header). Full round-trip (upload, matching pair succeeds, mismatched pair
+     blocked, on both SSLConfigs and X509Credentials) verified live.
+10. **M9** — System Operations completion.
+    **Status (2026-09-30): done except xDBC Error Log (abandoned) and Shadowing (skipped, legacy).**
+    - ✅ **Processes** (`IMPHC.Portal.Processes.Get/Terminate`, `/processes/:job`,
+      `/processes/:job/terminate`) — detail drill-down (commands/globals counters, OS username,
+      parent PID, the three Can-Be-* capability flags) + Terminate via `$SYSTEM.Process.Terminate`.
+    - ✅ **Background Tasks** (`IMPHC.Portal.BackgroundTasks`, `/background-tasks*`) — Compact and
+      Defragment run as real async jobs through `%CSP.UI.System.BackgroundTask:RunTask` (confirmed
+      live this is the exact same public launcher the stock portal's own wizards call — nothing
+      reimplemented); Truncate runs synchronously via `SYS.Database:ReturnUnusedSpace`, matching
+      the real portal's own Truncate dialog. List surfaces the `%SYS.BackgroundTask` extent (any
+      running/finished background job, not just these three). All three verified live end-to-end
+      against a throwaway test database.
+    - ✅ **CSP Sessions** (`IMPHC.Portal.CSPSessions`, `/csp-sessions`) — `%CSP.Session:SessionInfo`
+      query + End Session via `$$DeleteSession^%SYS.cspServer`, the real portal's own entry point.
+    - ✅ **Licensing** (`IMPHC.Portal.Licensing`, `/licensing/*`) — key details, active connections,
+      active license servers via `$SYSTEM.License`. No key upload/activation (file-upload scope cut,
+      same reasoning as SSL/TLS certs in M8).
+    - ✅ **Transactions** (`IMPHC.Portal.Monitoring`, `/monitoring/transactions`) — turned out to be
+      a "top 5 longest-running local/ECP transactions" dashboard fed by System Monitor's live
+      metrics (`^IRIS.Temp.SysMetrics`), not an in-doubt/two-phase-commit viewer as originally
+      guessed; confirmed by reading the real portal's own `DrawHTML` method. Needs System Monitor
+      running to show data, same as the real page.
+    - ❌ **xDBC Error Log** — investigated and abandoned: `%SQL.Manager.Catalog:XdbcErrors` (the
+      real page's own data source) hung in an actual infinite loop burning CPU in this environment
+      (confirmed live — had to `$SYSTEM.Process.Terminate` a runaway job). Likely depends on gateway
+      infrastructure (External Language Servers / JDBC-ODBC bridge) not configured in this
+      container; needs re-investigation against an environment that has it before attempting again.
+    - ✅ **System Logs** (`IMPHC.Portal.SystemLogs`, `/system-logs*`) — no single real-portal page
+      covers this generically (only `%CSP.UI.Portal.ViewLog`, specifically "View System Monitor
+      Log", one entry under the System Logs menu); generalized the same tail-large-files behavior
+      confirmed live in that class to every real log file under `<mgr>` (messages.log, journal.log,
+      alerts.log, SystemMonitor.log, ensinstall.log, iboot.log) via a fixed whitelist, never an
+      arbitrary path.
+    - ✅ **System Monitor Dashboard** (`IMPHC.Portal.Monitoring.Dashboard`, `/monitoring/dashboard`)
+      — the per-subsystem OK/Warning/Troubled status grid from `^IRIS.Temp.SysMetrics`, folded into
+      the same page as Transactions (now tabbed "System Monitor": Dashboard + Transactions).
+    - ❌ **Shadowing** — confirmed the classes still exist (`SYS.Shadowing.*`, `Config.Shadows`) but
+      per the plan's own hedge this is legacy, superseded by Mirroring; skipped rather than building
+      a legacy feature nobody will use ahead of the still-pending mirror-sync work (M4–M6).
+11. **M10** — System Explorer completion. **Status (2026-09-30): done.**
+    - ✅ **Classes** (`IMPHC.Portal.Classes`, `/classes*`) — list (namespace-scoped, via
+      `%Library.RoutineMgr:StudioOpenDialog`, the same query Studio's Open dialog and the real
+      portal use; requires a `filter` once a namespace has more than 300 classes since that query's
+      own `Filter` param confirmed live not to behave as a substring match), view source (via
+      `$SYSTEM.OBJ.ExportUDL` to a temp file, read as UTF-8, temp file deleted), delete.
+    - ✅ **Routines** (`IMPHC.Portal.Routines`, `/routines*`) — identical mechanism, scoped to
+      `*.mac,*.int,*.inc`.
+    - ✅ **Globals** (`IMPHC.Portal.Globals`, `/globals*`) — list via `%SYS.GlobalQuery:NameSpaceList`;
+      browse node values via `%Library.Global:Get` (paginated via `LastNode`, confirmed live this is
+      the same mechanism the real portal's own global viewer uses); set/kill a node via
+      `%Studio.Global:Set/Kill` (confirmed live this is what the real portal's delete-node action
+      calls). Full list/browse/set/kill round-trip verified live.
+    - ✅ **SQL extensions** (`IMPHC.Portal.SqlAdmin`, `/sql/current-statements*`,
+      `/sql/cached-queries*`) — currently-running statements (any namespace) with Cancel via
+      `$SYSTEM.SQL.CancelQuery`, and the per-namespace statement cache doubling as the runtime-
+      statistics view (`StatCount`/`StatAverage`/`StatTotal`/`StatStdDev` are columns on the same
+      row) with a Purge action. Both confirmed live to be plain `INFORMATION_SCHEMA.CURRENT_
+      STATEMENTS`/`.STATEMENTS` views under the hood — no bespoke data source, same as the real
+      portal's own Current Statements page. "Saved queries"
+      (`%SQL.Manager.API:GetQueryHistory`) turned out to be per-session command history, not
+      named/persistent queries — skipped, low value for a stateless REST API. New page
+      `pages/SqlAdmin.tsx` ("SQL Activity", tabbed).
+    - ✅ **Troubleshooting report generator** — needed no new code: it's
+      `%SYS.Task.DiagnosticReport`, a normal `%SYS.Task` type already fully usable through the
+      generic Task Manager built in M1/M7 (confirmed live it already appears in `/task-types` with
+      a working settings schema). The "loader" half (viewing a previously-generated report) is just
+      opening the zip file `ArchiveDirectory` points at — not worth a dedicated feature.
+    - ✅ Frontend: `pages/CodeBrowser.tsx` (shared Classes/Routines browser: namespace + filter +
+      list + view-source modal + delete) and `pages/Globals.tsx` (namespace + mask list, drill-down
+      browse modal with paginated node list, inline edit/kill) — routed and in the sidebar. `tsc
+      --noEmit` and `vite build` both clean; deployed and smoke-tested live.
+12. **M11** — System Administration/Configuration completion.
+    **Status (2026-09-30): done except Source Control, Managed File Transfer, IntegratedML
+    Configurations (not applicable/not found), Compatibility, LogDaemon, SQL Data Types
+    (not found as separate config areas).**
+    - Key discovery that shaped this whole milestone: confirmed live that almost every `Config.*`
+      area shares one of exactly two shapes — a **singleton** `Get(&Properties)`/`Modify(&Properties)`
+      (same as `Security.System`), or a **keyed list** `ListExecute/Fetch` (row 1 = Name) +
+      `Create/Get/Modify/Delete(Name,&Properties)` (same as `Security.Users`). Rather than one
+      near-identical Portal class per area, built two **generic, whitelisted** wrappers —
+      `IMPHC.Portal.ConfigSingleton` and `IMPHC.Portal.ConfigList` — that `$CLASSMETHOD`-dispatch
+      onto `Config.<area>` for any area on a fixed allow-list (never built from unchecked request
+      input beyond picking from that list), plus two generic frontend pages
+      (`pages/GenericConfig.tsx`: `ConfigSingletonPage`/`ConfigListPage`) that render every returned
+      property as a plain field rather than hand-maintaining a field list per area.
+    - ✅ **Memory and Startup** (`ConfigSingleton` area `Startup`).
+    - ✅ **ECP** (`ConfigSingleton` area `ECP`) + **ECP App/Data Servers** (`ConfigList` area
+      `ECPServers`).
+    - ✅ **External Language Servers** (`ConfigList` area `Gateways`).
+    - ✅ **Journal** (`ConfigSingleton` area `Journal`).
+    - ✅ **Work Queue Manager** (`ConfigList` area `WorkQueues`).
+    - ✅ **National Language Support** (`ConfigList` area `NLS.Locales` — same shape, confirmed live).
+    - ✅ **Additional Settings**: Advanced (`Miscellaneous`, singleton), Cluster (singleton), Telnet
+      (singleton), MagTapes (list), Devices (list). Compatibility/LogDaemon/SQL Data Types weren't
+      found as separate `Config.*` classes — likely folded into Miscellaneous/elsewhere; not chased
+      further given the plan's own "genuinely low-value" framing for this batch.
+    - ✅ **Namespaces edit support** — turned out to already exist (`IMPHC.Portal.Namespaces.Modify`
+      shipped with M2); nothing to add.
+    - ✅ **Remote Databases** — turned out to be the *same* `Config.Databases` rows as Local
+      Databases, just with `Server` set instead of `Directory` (confirmed live via the real
+      portal's own Remote Databases page — same class, same query, different filter). Extended
+      `IMPHC.Portal.Databases` (not a new area) to accept `server` on Create, skipping all local
+      file/`SYS.Database` work when set.
+    - ✅ **Local Databases remaining fields** (size/expansion/encryption/mirroring) — `Get` now
+      merges in the live `SYS.Database` object's `Size`/`MaxSize`/`ExpansionSize`/`EncryptedDB`/
+      `ReadOnly`/`Mirrored`/`MirrorDBName`/`MirrorSetName`; `Create` accepts initial size/max
+      size/expansion size/encrypted (passed straight to `SYS.Database:CreateDatabase`, confirmed
+      live it takes all of these positionally); `Modify` can resize/toggle read-only on the live
+      object. Re-encrypting an existing database and moving `Directory` both need dedicated
+      wizards — still out of scope, same as before.
+    - ✅ **Local Databases (operational, under System Operations)** (2026-09-30) — user caught this
+      live: `doc/portal-functions.md` actually lists "Local Databases" twice, once under System
+      Operations (operational: mount/dismount + free-space monitoring) and once under System
+      Administration/Configuration (provisioning CRUD), confirmed as one of the real portal's
+      genuine intentional menu splits (same underlying `Config.Databases`/`SYS.Database` data, two
+      different jobs). IMPHC only had the Configuration entry. Added `Mount`/`Dismount` to
+      `IMPHC.Portal.Databases` (`SYS.Database:MountDatabase`/`DismountDatabase`, confirmed live) +
+      a `mounted` column, a `CrudListPage.extraRowActions` prop so the Mount/Dismount buttons could
+      go on the *same* page instead of a forked copy, and a second sidebar entry ("Local Databases"
+      under System Operations) pointing at it — one page, two doors in the menu, matching the real
+      portal. Full mount/dismount round-trip verified live against a throwaway test database.
+    - ✅ **Report Servers** (`IMPHC.Portal.ReportServers`, `/report-servers`) — backed by
+      `%Report.ServerDefinition`, confirmed live a plain `%Persistent` class with no `Create`/`Get`/
+      `Modify` convenience wrappers (unlike every `Security.*`/`Config.*` area), so this one uses
+      `%New`/`%Save`/`%OpenId`/`%DeleteId` directly, looked up by `Name` via SQL. **Zen Report
+      Servers**: investigated `%SYS.ZENReportServer` — it's a runtime rendering utility, not a
+      configuration store; found no separate config class distinct from Report Servers above, so
+      nothing more to build here.
+    - ❌ **Source Control** — investigated (`%CSP.UI.Portal.SourceControl`, `%Studio.SourceControl.*`);
+      it's a hook into an *external* source control system (a class name IRIS calls back into), not
+      configuration data of its own — skipped as out of scope for a self-contained management
+      portal.
+    - ❌ **Managed File Transfer**, **IntegratedML Configurations** — no matching classes found in
+      this Community Edition install; likely not present in this product tier. Not built.
+13. **M12** — Sharding. **Status (2026-09-30): investigated, deliberately not built.** Confirmed
+    live `%SYSTEM.Sharding` is a real, callable API (`EnableSharding`/`AssignShard`/`ListShards`/
+    `Rebalance`/etc., not license-blocked like Mirroring) — but every meaningful operation
+    (assigning a shard, rebalancing) only does something real against a genuine multi-node shard
+    cluster, which this single-container discovery environment can't provide. Building a topology
+    wizard here would mean shipping unverified code — the exact thing this session's audit
+    (`doc/portal-functions.md`) was started to stop doing. Revisit with a real multi-node
+    environment to test against.
+14. **M13** — Connectivity & Servers + Deployment/Kits.
+    **Status (2026-09-30): Servers done; Deployment/Kits excluded per user decision (2026-09-30) —
+    out of scope, it's about installing/updating IRIS itself, not managing a running one.**
+    - ✅ **Servers** (`IMPHC.Portal.Servers`, `/servers`) — SuperServer listener configurations
+      (which protocols — ECP/Mirror/CSP/Sharding/etc. — each port+bind-address accepts), backed by
+      `Security.Servers`, confirmed live via the real portal's own Servers page. Compound key
+      (Port, BindAddress), same query-param detail pattern as Applications. Only List/Get verified
+      live in this session — Create/Modify/Delete deliberately *not* exercised against the running
+      instance's own listener (port 1972, the one this very session is connected through) to avoid
+      self-disconnecting; trust the implementation by pattern-parity with the many other
+      `Security.*` CRUD areas already verified this session, but flag this one for a real
+      before-you-rely-on-it test.
+    - ❌ **Machines** — no matching `Config.*`/`Security.*` class found; not built.
+
+## 14. Open questions to resolve early and report back on (don't silently assume)
+
+1. ~~Does the local Community Edition instance support mirroring at all?~~ **Resolved in Phase 0 —
+   no.** Verified empirically: enabling `%Service_Mirror` on Community Edition 2026.1 fails with
+   `ERROR #2099: Mirroring is unavailable for current license`. Mirror-feature development/testing
+   (plan §7–§9, §12) requires a licensed instance (eval key or licensed container) — Community Edition
+   alone is insufficient. See `doc/portal-inventory.md` Finding 1.
+2. ~~Exact current class names for mirror configuration/status~~ **Resolved in Phase 0** — confirmed
+   live against the installed version: detection via `%SYSTEM.Mirror.IsMember/IsPrimary/IsBackup/
+   IsAsyncMember/MirrorName/GetStatus`; lifecycle via `SYS.Mirror.CreateNewMirrorSet/AddFailoverMember/
+   JoinMirrorAsFailoverMember/JoinMirrorAsAsyncMember/Promote/RemoveMirrorConfiguration`; iris.cpf
+   section CRUD via `Config.Mirrors`/`Config.MirrorMember`/`Config.MapMirrors`. See
+   `doc/portal-inventory.md` "Open item carried forward".
+3. Confirmed mechanism for "self-install onto a new node" — SSH+`iris session` is the working assumption
+   above; confirm there isn't a cleaner IRIS-native remote-code-load path before committing to it.
+   **Mostly resolved (2026-11-22)** — an IRIS-native path exists and was verified live in the 2-node lab:
+   NODE1 used `%Net.HttpRequest` against NODE2's Atelier REST API (`PUT /api/atelier/v1/<ns>/doc/<cls>`
+   + `POST .../action/compile`) and the pushed class ran on NODE2. No SSH/OS credential needed — see §15.4.
+4. ~~Is the "one request at a time" limitation real?~~ **Resolved in Phase 0 — no, not as stated.**
+   Empirically, 10 concurrent requests to the private web server completed in parallel (~0.10s total,
+   not ~0.4s+). The CSP Gateway connection pool (`CSP.ini`) defaults to `Minimum_Server_Connections=3`/
+   `Maximum_Session_Connections=6`, not 1. The real constraint is that the Community Edition license is
+   `Concurrent User` type with only 8 total license units shared across *all* connection types
+   (terminal/JDBC/ODBC/CSP/superserver) — a system-wide connection cap, not a per-request web-server
+   throttle. Keep the defensive single-in-flight-request client (§13.3) regardless — cheap, and it also
+   conserves license units — but don't design around "the web server serializes requests" as fact. See
+   `doc/portal-inventory.md` Finding 2.
+5. ~~Final naming: IMPHC vs. IMHC~~ **Resolved** — product/app name is **IMPHC**; the working directory
+   stays `IMHC` (cosmetic, not worth renaming).
+
+**Build sequencing decision (confirmed with user, 2026-09-28):** a licensed IRIS instance for mirror
+testing is obtainable, but not yet in hand. Build order is: everything non-mirror first (M1–M3), mirror
+baseline/self-install/auto-sync (M4–M6) last, once the licensed multi-node lab is available. M3's
+detection dashboard can still be built and partially tested now (`%SYSTEM.Mirror.IsMember()` etc. work
+fine on a non-mirrored instance, just returning "not a member") — only M4–M6's actual cross-node sync
+behavior needs the licensed lab.
+
+---
+
+## 15. Licensed re-baseline (2026-11-22) — the new plan
+
+Everything above was built and verified against **Community Edition 2026.1** (8 license units, no
+mirroring). This section re-baselines on a **licensed** instance and replaces §13's remaining sequencing.
+
+### 15.1 Environment (verified live)
+
+- **IRIS for Health 2026.3 (Build 212U)**, Ubuntu 24.04 ARM64 container,
+  `containers.intersystems.com/intersystems/irishealth:2026.3`.
+- Key: *ISC Development — Advanced Server Enterprise, 1024 units, Concurrent User,
+  Container(Ubuntu-ARM64)* (`lic/ISC Development_Keys_(2026)/YKD41-2 …`), mounted from `.iriskey/`
+  (git-ignored). **Expires 2026-11-30** — every lab instance stops being licensed then.
+- **No embedded web server any more** (`iris.cpf WebServer=0`, no `httpd/`): every node needs an external
+  Web Gateway (`intersystems/webgateway:2026.3`). Config in `scripts/webgateway*/CSP.ini|CSP.conf`
+  (routes `/` to IRIS as `CSPSystem`). Phase 0 Finding 2's "private web server" measurement no longer
+  applies; the concurrency question is now the Gateway pool, not the license.
+- **2-node mirror lab**: `scripts/lab-up.sh` → `imphc-discovery` (NODE1, :52773) + `imphc-node2`
+  (NODE2, :52774), mirror `IMPHCMIR`, IMPHC installed on both. Local credentials `_SYSTEM` / `sys`.
+
+### 15.2 What was verified this session
+
+| Check | Result |
+|---|---|
+| All 60 GET endpoints (every area, incl. `%`-named resources/roles/services) | 60/60 → 200 |
+| Write round-trips `tests/api/crud_test.py` (security, DB mount/dismount/compact, namespace, mappings, globals, SQL DDL/DML/explain, web apps, tasks, WQM, phone providers, report servers, LDAP) | 48/48, idempotent, on both nodes as primary |
+| `%Service_Mirror` enable | OK (was `ERROR #2099` on Community) |
+| Mirror create (NODE1) / join failover (NODE2) / failover on NODE1 stop / failback | all OK; IMPHC `/mirror/status` reports roles + members correctly on both nodes |
+| `$SYSTEM.Sharding.EnableSharding()` | OK |
+| MFT (`%SYS.MFT.Connection.*`) and IntegratedML (`%SYS.ML.*Configuration`) classes | present (were "not found" in M11) |
+| xDBC Error Log (`%SQL.Manager.Catalog:XdbcErrors`) | no longer hangs; needs a namespace arg (`<SUBSCRIPT>` without it) |
+| Remote code load NODE1 → NODE2 via Atelier REST | OK (§14 Q3) |
+| `%CSP.UI.Portal.*` page set 2026.3 vs 2026.1 inventory | identical (308 classes) |
+
+**Bugs found and fixed this session** (all reloaded and re-verified on both nodes):
+- `IMPHC.Portal.Mirror.Status`: member list always empty (passed 2 args to the 1-arg
+  `SYS.Mirror:MemberStatusList`, failed silently). Now uses `CurrentRole`/`CurrentStatus`.
+- `IMPHC.Portal.SQL.Execute`: any DDL/INSERT/UPDATE/DELETE crashed `<INVALID OREF>`, and runtime SQL
+  errors (SQLCODE<0) were returned as an empty success. Now errors are reported and non-SELECTs return
+  `rowCount`.
+- `POST /databases/:name/mount` crashed without a JSON body.
+- Every write endpoint returned `{"ok":0}` with **no reason**; new `Dispatch.Reply()` adds `error`
+  (status text) and `apiClient.ts` shows it instead of raw JSON.
+- `/licensing/key` `expirationDate` was a raw `$H` integer → ISO date.
+
+**Not verified yet** (carry into M14): the SPA in a browser on the licensed instance, Servers CRUD (still
+never exercised — §13 M13 caveat), Defragment/Truncate, certificate upload, OAuth2 edit, CSP session
+end, process terminate, task run-now.
+
+### 15.3 Gaps vs. the stock portal (new or newly unblocked)
+
+1. **Database delete keeps `IRIS.DAT`** — IMPHC only removes the `Config.Databases` entry; the real
+   portal's delete dialog also deletes the file. Add an explicit, confirmed "also delete database file".
+2. **Mirror management** — IMPHC is read-only; the portal has `Mirror.Create`, `Mirror.Join(Failover|Async)`,
+   `Mirror.Edit*`, `Mirror.Monitor` (+ add DB to mirror, promote, remove). Now buildable and testable.
+3. **Encryption** (`EncryptionCreate/Database/Manage`) — ❌ in `doc/portal-functions.md`, never covered
+   by M8–M13.
+4. **MFT connections**, **IntegratedML configurations** — classes exist on this tier; build them.
+5. **xDBC Error Log** — re-attempt (namespace-scoped).
+6. **License key activation** (`Dialog.LicenseActivate`) — upload via the existing certificate upload
+   pattern.
+7. **Sharding** — now testable with the 2-node lab (M12 was blocked only by the lack of nodes).
+8. **Interoperability + Health menus** — not in any inventory: ~148 `EnsPortal.*` pages
+   (productions, message viewer, rules/DTL/BPL editors, credentials, default settings, PubSub, workflow,
+   HL7/X12/ASTM schemas, DICOM…) plus `HS.*` Health pages (FHIR server config, Foundation namespace
+   installer). `Ens.Config.DefaultSettings` and Interoperability **credentials** are also mirror-sync
+   candidates (§6). Scope needs a decision (§15.6).
+
+### 15.4 Self-install mechanism (replaces the SSH plan in §9.4)
+
+Use the target's **Atelier REST API** (`/api/atelier`, present on every IRIS with a Web Gateway):
+1. Probe `GET http(s)://<node>/api/imphc/health`; if 200, just register.
+2. Else `PUT /api/atelier/v1/%SYS/doc/<IMPHC class>.cls` for every class, `POST .../action/compile`,
+   then call a bootstrap endpoint (or `IMPHC.Install.Setup` via a compiled helper) to create the web apps.
+3. Frontend assets: Atelier can't write into `/usr/irissys/csp/imphc`; serve the SPA **from IRIS** instead
+   (bundle stored in a class XData/global, served by a small `%CSP.REST`/`%CSP.StreamServer` route) so the
+   whole app is just classes. This also removes the `docker cp` step from `deploy-frontend.sh`.
+4. Credentials needed: one IRIS account with `%Developer` + `%Admin_Secure` on the target (encrypted in
+   `IMPHC.Data.Node`). No OS/SSH credential → the §9.4 dual-trust-boundary UI goes away.
+Caveat: the target must have `/api/atelier` enabled; fall back to "install manually" if it is disabled.
+
+### 15.5 Milestones (new order — licensed work first, keys expire 2026-11-30)
+
+**Before 2026-11-30 (needs the licensed lab):**
+- **M14 — Licensed regression baseline** (mostly done 2026-11-22): lab script, `tests/api/`, the five
+  fixes above. Remaining: browser pass over every SPA page, the §15.2 "not verified yet" list, API suite
+  against the backup (document what is refused there).
+- **M16 — Full mirror management** (§15.6 Q2): create mirror, join failover/async, edit, add/remove
+  mirrored DBs, promote, remove member/configuration, plus the full Mirror Monitor (latency, mirrored DB
+  status, async members). Add a third container to the lab as async member. Finishes M3.
+- **M4 — Node registry + baseline sync preview** on the lab.
+- **M5 — Self-install via Atelier only** (§15.4, §15.6 Q3), including serving the SPA from IRIS.
+  Drop the SSH/OS-credential parts of §9.
+- **M6 — Auto-sync** + SSL cert file replication.
+- **M17 — Sharding** (needs the 2 nodes).
+
+**After expiry (works on `intersystems/irishealth-community`, no key):**
+- **M15 — Unblocked parity**: §15.3 items 1, 3, 4, 5, 6 (DB file delete, Encryption, MFT, IntegratedML,
+  xDBC, license activation UI). Encryption/MFT/ML availability on Community must be re-checked first.
+- **M18 — Interoperability + Health, full parity** (§15.6 Q1): Phase-0-style inventory of the ~148
+  `EnsPortal.*` pages + `HS.*` Health pages first (same introspection as `doc/portal-functions.md`),
+  then build including the graphical BPL/DTL/rule and schema editors. Largest milestone by far — split
+  it into sub-milestones after the inventory.
+- **M7 — UX pass + hardening** (unchanged).
+
+### 15.6 Decisions (user, 2026-11-22)
+
+1. Interoperability/Health: **full parity**, including graphical editors.
+2. Mirror: **full management** in IMPHC, not read-only (supersedes §7 "read-only" and §13 M3 framing).
+3. Self-install: **Atelier REST only**; no SSH fallback. If `/api/atelier` is disabled on a target, the
+   UI tells the admin to install manually.
+4. Licensing: **no new keys** — do the licensed work before 2026-11-30, then continue on Community.

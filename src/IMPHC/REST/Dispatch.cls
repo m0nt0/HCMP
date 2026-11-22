@@ -1,0 +1,1195 @@
+/// Root REST dispatch for the IMPHC API. Every route just delegates to an IMPHC.Portal.* or
+/// IMPHC.Data.* class and writes its %DynamicObject/%DynamicArray result as JSON — see
+/// doc/plan.md §4 (backend is API-only; the SPA owns all rendering).
+Class IMPHC.REST.Dispatch Extends %CSP.REST
+{
+
+Parameter HandleCorsRequest = 1;
+
+Parameter CONTENTTYPE = "application/json";
+
+XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
+{
+<Routes>
+<Route Url="/health" Method="GET" Call="Health"/>
+
+<Route Url="/processes" Method="GET" Call="ProcessesList"/>
+<Route Url="/processes/:job" Method="GET" Call="ProcessesGet"/>
+<Route Url="/processes/:job/terminate" Method="POST" Call="ProcessesTerminate"/>
+
+<Route Url="/background-tasks" Method="GET" Call="BackgroundTasksList"/>
+<Route Url="/background-tasks/compact" Method="POST" Call="BackgroundTasksCompact"/>
+<Route Url="/background-tasks/defragment" Method="POST" Call="BackgroundTasksDefragment"/>
+<Route Url="/background-tasks/truncate" Method="POST" Call="BackgroundTasksTruncate"/>
+
+<Route Url="/csp-sessions" Method="GET" Call="CSPSessionsList"/>
+<Route Url="/csp-sessions/:id" Method="DELETE" Call="CSPSessionsEnd"/>
+
+<Route Url="/licensing/key" Method="GET" Call="LicensingKey"/>
+<Route Url="/licensing/connections" Method="GET" Call="LicensingConnections"/>
+<Route Url="/licensing/servers" Method="GET" Call="LicensingServers"/>
+
+<Route Url="/monitoring/transactions" Method="GET" Call="MonitoringTransactions"/>
+<Route Url="/monitoring/dashboard" Method="GET" Call="MonitoringDashboard"/>
+
+<Route Url="/system-logs" Method="GET" Call="SystemLogsList"/>
+<Route Url="/system-logs/detail" Method="GET" Call="SystemLogsRead"/>
+
+<Route Url="/tasks" Method="GET" Call="TasksList"/>
+<Route Url="/tasks" Method="POST" Call="TasksCreate"/>
+<Route Url="/tasks/:id" Method="GET" Call="TasksGet"/>
+<Route Url="/tasks/:id" Method="PUT" Call="TasksModify"/>
+<Route Url="/tasks/:id" Method="DELETE" Call="TasksDelete"/>
+<Route Url="/task-types" Method="GET" Call="TaskTypesList"/>
+<Route Url="/task-types/:taskClass/schema" Method="GET" Call="TaskTypeSchema"/>
+
+<Route Url="/namespaces" Method="GET" Call="NamespacesList"/>
+<Route Url="/namespaces" Method="POST" Call="NamespacesCreate"/>
+<Route Url="/namespaces/:name" Method="GET" Call="NamespacesGet"/>
+<Route Url="/namespaces/:name" Method="PUT" Call="NamespacesModify"/>
+<Route Url="/namespaces/:name" Method="DELETE" Call="NamespacesDelete"/>
+
+<Route Url="/databases" Method="GET" Call="DatabasesList"/>
+<Route Url="/databases" Method="POST" Call="DatabasesCreate"/>
+<Route Url="/databases/:name" Method="GET" Call="DatabasesGet"/>
+<Route Url="/databases/:name" Method="PUT" Call="DatabasesModify"/>
+<Route Url="/databases/:name" Method="DELETE" Call="DatabasesDelete"/>
+<Route Url="/databases/:name/mount" Method="POST" Call="DatabasesMount"/>
+<Route Url="/databases/:name/dismount" Method="POST" Call="DatabasesDismount"/>
+
+<Route Url="/locks" Method="GET" Call="LocksList"/>
+
+<Route Url="/mappings/:namespace/globals" Method="GET" Call="MappingsListGlobals"/>
+<Route Url="/mappings/:namespace/routines" Method="GET" Call="MappingsListRoutines"/>
+<Route Url="/mappings/:namespace/packages" Method="GET" Call="MappingsListPackages"/>
+<Route Url="/mappings" Method="POST" Call="MappingsCreate"/>
+<Route Url="/mappings/:type/:namespace/:name" Method="DELETE" Call="MappingsDelete"/>
+
+<Route Url="/sql" Method="POST" Call="SqlExecute"/>
+<Route Url="/sql/explain" Method="POST" Call="SqlExplain"/>
+<Route Url="/sql/current-statements" Method="GET" Call="SqlCurrentStatements"/>
+<Route Url="/sql/current-statements/cancel" Method="POST" Call="SqlCancelStatement"/>
+<Route Url="/sql/cached-queries" Method="GET" Call="SqlCachedQueries"/>
+<Route Url="/sql/cached-queries/purge" Method="POST" Call="SqlPurgeCache"/>
+
+<Route Url="/users" Method="GET" Call="UsersList"/>
+<Route Url="/users" Method="POST" Call="UsersCreate"/>
+<Route Url="/users/:name" Method="GET" Call="UsersGet"/>
+<Route Url="/users/:name" Method="PUT" Call="UsersModify"/>
+<Route Url="/users/:name" Method="DELETE" Call="UsersDelete"/>
+
+<Route Url="/roles" Method="GET" Call="RolesList"/>
+<Route Url="/roles" Method="POST" Call="RolesCreate"/>
+<Route Url="/roles/:name" Method="GET" Call="RolesGet"/>
+<Route Url="/roles/:name" Method="PUT" Call="RolesModify"/>
+<Route Url="/roles/:name" Method="DELETE" Call="RolesDelete"/>
+
+<Route Url="/resources" Method="GET" Call="ResourcesList"/>
+<Route Url="/resources" Method="POST" Call="ResourcesCreate"/>
+<Route Url="/resources/:name" Method="GET" Call="ResourcesGet"/>
+<Route Url="/resources/:name" Method="PUT" Call="ResourcesModify"/>
+<Route Url="/resources/:name" Method="DELETE" Call="ResourcesDelete"/>
+
+<Route Url="/applications" Method="GET" Call="ApplicationsList"/>
+<Route Url="/applications" Method="POST" Call="ApplicationsCreate"/>
+<!-- Application names are themselves paths (e.g. "/csp/imphctest"), which breaks a
+     single :name path-segment route even URL-encoded: the gateway decodes %2F before
+     routing, so it looks like extra path segments. Use a query param instead (confirmed
+     live in Phase 2: the :name path-segment version 404s on any name containing a slash). -->
+<Route Url="/applications/detail" Method="GET" Call="ApplicationsGet"/>
+<Route Url="/applications/detail" Method="PUT" Call="ApplicationsModify"/>
+<Route Url="/applications/detail" Method="DELETE" Call="ApplicationsDelete"/>
+
+<Route Url="/certificates" Method="GET" Call="CertificatesList"/>
+<Route Url="/certificates/upload" Method="POST" Call="CertificatesUpload"/>
+<Route Url="/certificates/verify-match" Method="POST" Call="CertificatesVerifyMatch"/>
+
+<Route Url="/ssl-configs" Method="GET" Call="SSLConfigsList"/>
+<Route Url="/ssl-configs" Method="POST" Call="SSLConfigsCreate"/>
+<Route Url="/ssl-configs/:name" Method="GET" Call="SSLConfigsGet"/>
+<Route Url="/ssl-configs/:name" Method="PUT" Call="SSLConfigsModify"/>
+<Route Url="/ssl-configs/:name" Method="DELETE" Call="SSLConfigsDelete"/>
+
+<Route Url="/services" Method="GET" Call="ServicesList"/>
+<Route Url="/services/:name" Method="GET" Call="ServicesGet"/>
+<Route Url="/services/:name" Method="PUT" Call="ServicesModify"/>
+
+<Route Url="/security-settings" Method="GET" Call="SecuritySettingsGet"/>
+<Route Url="/security-settings" Method="PUT" Call="SecuritySettingsModify"/>
+
+<Route Url="/audit/events" Method="GET" Call="AuditEventsList"/>
+<Route Url="/audit/events/detail" Method="PUT" Call="AuditEventsSet"/>
+<Route Url="/audit/log" Method="GET" Call="AuditLogList"/>
+<Route Url="/audit/log/detail" Method="GET" Call="AuditLogGet"/>
+
+<Route Url="/phone-providers" Method="GET" Call="PhoneProvidersList"/>
+<Route Url="/phone-providers" Method="POST" Call="PhoneProvidersCreate"/>
+<Route Url="/phone-providers/:name" Method="GET" Call="PhoneProvidersGet"/>
+<Route Url="/phone-providers/:name" Method="PUT" Call="PhoneProvidersModify"/>
+<Route Url="/phone-providers/:name" Method="DELETE" Call="PhoneProvidersDelete"/>
+
+<Route Url="/x509-credentials" Method="GET" Call="X509CredentialsList"/>
+<Route Url="/x509-credentials" Method="POST" Call="X509CredentialsCreate"/>
+<Route Url="/x509-credentials/:alias" Method="GET" Call="X509CredentialsGet"/>
+<Route Url="/x509-credentials/:alias" Method="PUT" Call="X509CredentialsModify"/>
+<Route Url="/x509-credentials/:alias" Method="DELETE" Call="X509CredentialsDelete"/>
+
+<Route Url="/ldap-configs" Method="GET" Call="LDAPConfigsList"/>
+<Route Url="/ldap-configs" Method="POST" Call="LDAPConfigsCreate"/>
+<Route Url="/ldap-configs/:name" Method="GET" Call="LDAPConfigsGet"/>
+<Route Url="/ldap-configs/:name" Method="PUT" Call="LDAPConfigsModify"/>
+<Route Url="/ldap-configs/:name" Method="DELETE" Call="LDAPConfigsDelete"/>
+
+<Route Url="/oauth2-clients" Method="GET" Call="OAuth2ClientsList"/>
+<Route Url="/oauth2-clients/:name" Method="GET" Call="OAuth2ClientsGet"/>
+<Route Url="/oauth2-clients/:name" Method="PUT" Call="OAuth2ClientsModify"/>
+<Route Url="/oauth2-clients/:name" Method="DELETE" Call="OAuth2ClientsDelete"/>
+
+<Route Url="/classes" Method="GET" Call="ClassesList"/>
+<Route Url="/classes/detail" Method="GET" Call="ClassesGet"/>
+<Route Url="/classes/detail" Method="DELETE" Call="ClassesDelete"/>
+
+<Route Url="/routines" Method="GET" Call="RoutinesList"/>
+<Route Url="/routines/detail" Method="GET" Call="RoutinesGet"/>
+<Route Url="/routines/detail" Method="DELETE" Call="RoutinesDelete"/>
+
+<Route Url="/globals" Method="GET" Call="GlobalsList"/>
+<Route Url="/globals/browse" Method="GET" Call="GlobalsBrowse"/>
+<Route Url="/globals/node" Method="PUT" Call="GlobalsSetNode"/>
+<Route Url="/globals/node" Method="DELETE" Call="GlobalsKillNode"/>
+
+<Route Url="/config-singleton/:area" Method="GET" Call="ConfigSingletonGet"/>
+<Route Url="/config-singleton/:area" Method="PUT" Call="ConfigSingletonModify"/>
+
+<Route Url="/config-list/:area" Method="GET" Call="ConfigListList"/>
+<Route Url="/config-list/:area" Method="POST" Call="ConfigListCreate"/>
+<Route Url="/config-list/:area/detail" Method="GET" Call="ConfigListGet"/>
+<Route Url="/config-list/:area/detail" Method="PUT" Call="ConfigListModify"/>
+<Route Url="/config-list/:area/detail" Method="DELETE" Call="ConfigListDelete"/>
+
+<Route Url="/report-servers" Method="GET" Call="ReportServersList"/>
+<Route Url="/report-servers" Method="POST" Call="ReportServersCreate"/>
+<Route Url="/report-servers/:name" Method="GET" Call="ReportServersGet"/>
+<Route Url="/report-servers/:name" Method="PUT" Call="ReportServersModify"/>
+<Route Url="/report-servers/:name" Method="DELETE" Call="ReportServersDelete"/>
+
+<Route Url="/servers" Method="GET" Call="ServersList"/>
+<Route Url="/servers" Method="POST" Call="ServersCreate"/>
+<Route Url="/servers/detail" Method="GET" Call="ServersGet"/>
+<Route Url="/servers/detail" Method="PUT" Call="ServersModify"/>
+<Route Url="/servers/detail" Method="DELETE" Call="ServersDelete"/>
+
+<Route Url="/mirror/status" Method="GET" Call="MirrorStatus"/>
+</Routes>
+}
+
+/// Instance name via $ZU(86) (the CPF path with "*InstanceName" appended — confirmed live this is
+/// reliable; none of the newer $SYSTEM.* classes expose instance name directly). SystemMode is the
+/// real portal's own "is this Live/Test/Development" flag (Config.Startup, editable from
+/// Configuration → Memory and Startup) — surfaced here read-only for the top bar badge.
+ClassMethod Health() As %Status
+{
+    set sc = ##class(Config.Startup).Get(.props)
+    write {
+        "status": "ok",
+        "app": "IMPHC",
+        "version": ($SYSTEM.Version.GetVersion()),
+        "instanceName": ($PIECE($ZU(86), "*", 2)),
+        "systemMode": ($S($$$ISOK(sc): props("SystemMode"), 1: ""))
+    }.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ProcessesList() As %Status
+{
+    write ##class(IMPHC.Portal.Processes).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ProcessesGet(job As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Processes).Get(job, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ProcessesTerminate(job As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Processes).Terminate(job, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksList() As %Status
+{
+    write ##class(IMPHC.Portal.BackgroundTasks).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksCompact() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.BackgroundTasks).Compact(payload.directory, payload.targetPercent, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksDefragment() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.BackgroundTasks).Defragment(payload.directory, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksTruncate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.BackgroundTasks).Truncate(payload.directory, payload.targetSize, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod CSPSessionsList() As %Status
+{
+    write ##class(IMPHC.Portal.CSPSessions).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod CSPSessionsEnd(id As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.CSPSessions).EndSession(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicensingKey() As %Status
+{
+    write ##class(IMPHC.Portal.Licensing).Key().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LicensingConnections() As %Status
+{
+    write ##class(IMPHC.Portal.Licensing).Connections().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LicensingServers() As %Status
+{
+    write ##class(IMPHC.Portal.Licensing).Servers().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SystemLogsList() As %Status
+{
+    write ##class(IMPHC.Portal.SystemLogs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SystemLogsRead() As %Status
+{
+    set tailBytes = +%request.Get("tailBytes")
+    if (tailBytes = 0) set tailBytes = 1048576
+    set result = ##class(IMPHC.Portal.SystemLogs).Read(%request.Get("name"), tailBytes, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MonitoringTransactions() As %Status
+{
+    write ##class(IMPHC.Portal.Monitoring).Transactions().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MonitoringDashboard() As %Status
+{
+    write ##class(IMPHC.Portal.Monitoring).Dashboard().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TasksList() As %Status
+{
+    write ##class(IMPHC.Portal.Tasks).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TasksGet(id As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Tasks).Get(id, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TasksCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Tasks).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod TasksModify(id As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Tasks).Modify(id, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod TasksDelete(id As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Tasks).Delete(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod TaskTypesList() As %Status
+{
+    write ##class(IMPHC.Portal.Tasks).ListTypes().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TaskTypeSchema(taskClass As %String) As %Status
+{
+    write ##class(IMPHC.Portal.Tasks).GetTypeSchema(taskClass).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NamespacesList() As %Status
+{
+    write ##class(IMPHC.Portal.Namespaces).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NamespacesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Namespaces).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod NamespacesGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Namespaces).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NamespacesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Namespaces).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NamespacesDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Namespaces).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesList() As %Status
+{
+    write ##class(IMPHC.Portal.Databases).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DatabasesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Databases).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod DatabasesGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Databases).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DatabasesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Databases).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Databases).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesMount(name As %String) As %Status
+{
+    // body is optional (readOnly defaults to 0); %FromJSON on an empty request errors
+    set payload = $SELECT(%request.Content = "": {}, 1: {}.%FromJSON(%request.Content))
+    set result = ##class(IMPHC.Portal.Databases).Mount(name, payload.readOnly, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesDismount(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Databases).Dismount(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LocksList() As %Status
+{
+    write ##class(IMPHC.Portal.Locks).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsListGlobals(namespace As %String) As %Status
+{
+    write ##class(IMPHC.Portal.Mappings).ListGlobals(namespace).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsListRoutines(namespace As %String) As %Status
+{
+    write ##class(IMPHC.Portal.Mappings).ListRoutines(namespace).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsListPackages(namespace As %String) As %Status
+{
+    write ##class(IMPHC.Portal.Mappings).ListPackages(namespace).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Mappings).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod MappingsDelete(type As %String, namespace As %String, name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Mappings).Delete(type, namespace, name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SqlExecute() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SQL).Execute(payload."namespace", payload.query, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK")
+    if $$$ISERR(sc) {
+        write {"error": ($SYSTEM.Status.GetErrorText(sc))}.%ToJSON()
+    } else {
+        write result.%ToJSON()
+    }
+    quit $$$OK
+}
+
+ClassMethod SqlExplain() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SQL).Explain(payload."namespace", payload.query, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK")
+    if $$$ISERR(sc) {
+        write {"error": ($SYSTEM.Status.GetErrorText(sc))}.%ToJSON()
+    } else {
+        write result.%ToJSON()
+    }
+    quit $$$OK
+}
+
+ClassMethod SqlCurrentStatements() As %Status
+{
+    write ##class(IMPHC.Portal.SqlAdmin).CurrentStatements().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SqlCancelStatement() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SqlAdmin).CancelStatement(payload.processId, payload.sqlStatementId, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SqlCachedQueries() As %Status
+{
+    write ##class(IMPHC.Portal.SqlAdmin).CachedQueries(%request.Get("namespace")).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SqlPurgeCache() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SqlAdmin).PurgeCache(payload.namespace, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod UsersList() As %Status
+{
+    write ##class(IMPHC.Portal.Users).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod UsersGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Users).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod UsersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Users).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod UsersModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Users).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod UsersDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Users).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RolesList() As %Status
+{
+    write ##class(IMPHC.Portal.Roles).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RolesGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Roles).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RolesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Roles).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod RolesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Roles).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RolesDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Roles).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ResourcesList() As %Status
+{
+    write ##class(IMPHC.Portal.Resources).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ResourcesGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Resources).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ResourcesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Resources).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ResourcesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Resources).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ResourcesDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Resources).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ApplicationsList() As %Status
+{
+    write ##class(IMPHC.Portal.Applications).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ApplicationsGet() As %Status
+{
+    set name = %request.Get("name")
+    set result = ##class(IMPHC.Portal.Applications).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ApplicationsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Applications).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ApplicationsModify() As %Status
+{
+    set name = %request.Get("name")
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Applications).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ApplicationsDelete() As %Status
+{
+    set name = %request.Get("name")
+    set result = ##class(IMPHC.Portal.Applications).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod CertificatesList() As %Status
+{
+    write ##class(IMPHC.Portal.Certificates).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod CertificatesUpload() As %Status
+{
+    set result = ##class(IMPHC.Portal.Certificates).Upload(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod CertificatesVerifyMatch() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Certificates).VerifyMatch(payload.certPath, payload.keyPath, payload.keyPassword)
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsList() As %Status
+{
+    write ##class(IMPHC.Portal.SSLConfigs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.SSLConfigs).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SSLConfigs).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SSLConfigs).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.SSLConfigs).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ServicesList() As %Status
+{
+    write ##class(IMPHC.Portal.Services).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServicesGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.Services).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServicesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Services).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SecuritySettingsGet() As %Status
+{
+    set result = ##class(IMPHC.Portal.SecuritySettings).Get(.sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SecuritySettingsModify() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.SecuritySettings).Modify(payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod AuditEventsList() As %Status
+{
+    write ##class(IMPHC.Portal.Auditing).EventsList().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod AuditEventsSet() As %Status
+{
+    set source = %request.Get("source")
+    set type = %request.Get("type")
+    set name = %request.Get("name")
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Auditing).EventsSet(source, type, name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod AuditLogList() As %Status
+{
+    set filters = {}
+    do filters.%Set("begin", %request.Get("begin"))
+    do filters.%Set("end", %request.Get("end"))
+    do filters.%Set("source", %request.Get("source"))
+    do filters.%Set("type", %request.Get("type"))
+    do filters.%Set("event", %request.Get("event"))
+    do filters.%Set("username", %request.Get("username"))
+    do filters.%Set("namespace", %request.Get("namespace"))
+    do filters.%Set("limit", %request.Get("limit"))
+    write ##class(IMPHC.Portal.Auditing).LogList(filters).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod AuditLogGet() As %Status
+{
+    set result = ##class(IMPHC.Portal.Auditing).LogGet(%request.Get("utcTimeStamp"), %request.Get("systemId"), %request.Get("auditIndex"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersList() As %Status
+{
+    write ##class(IMPHC.Portal.PhoneProviders).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.PhoneProviders).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.PhoneProviders).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.PhoneProviders).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.PhoneProviders).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsList() As %Status
+{
+    write ##class(IMPHC.Portal.X509Credentials).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.X509Credentials).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsGet(alias As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.X509Credentials).Get(alias, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsModify(alias As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.X509Credentials).Modify(alias, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsDelete(alias As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.X509Credentials).Delete(alias, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsList() As %Status
+{
+    write ##class(IMPHC.Portal.LDAPConfigs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.LDAPConfigs).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.LDAPConfigs).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.LDAPConfigs).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.LDAPConfigs).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsList() As %Status
+{
+    write ##class(IMPHC.Portal.OAuth2Clients).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.OAuth2Clients).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.OAuth2Clients).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.OAuth2Clients).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ClassesList() As %Status
+{
+    write ##class(IMPHC.Portal.Classes).List(%request.Get("namespace"), %request.Get("filter")).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ClassesGet() As %Status
+{
+    set result = ##class(IMPHC.Portal.Classes).Get(%request.Get("namespace"), %request.Get("name"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ClassesDelete() As %Status
+{
+    set result = ##class(IMPHC.Portal.Classes).Delete(%request.Get("namespace"), %request.Get("name"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RoutinesList() As %Status
+{
+    write ##class(IMPHC.Portal.Routines).List(%request.Get("namespace"), %request.Get("filter")).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RoutinesGet() As %Status
+{
+    set result = ##class(IMPHC.Portal.Routines).Get(%request.Get("namespace"), %request.Get("name"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RoutinesDelete() As %Status
+{
+    set result = ##class(IMPHC.Portal.Routines).Delete(%request.Get("namespace"), %request.Get("name"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod GlobalsList() As %Status
+{
+    set mask = %request.Get("mask")
+    if mask = "" set mask = "*"
+    write ##class(IMPHC.Portal.Globals).List(%request.Get("namespace"), mask).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod GlobalsBrowse() As %Status
+{
+    set maxRows = +%request.Get("maxRows")
+    if maxRows = 0 set maxRows = 100
+    write ##class(IMPHC.Portal.Globals).Browse(%request.Get("namespace"), %request.Get("ref"), %request.Get("lastNode"), maxRows).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod GlobalsSetNode() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Globals).SetNode(%request.Get("namespace"), %request.Get("ref"), payload.value, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod GlobalsKillNode() As %Status
+{
+    set killSubtree = +%request.Get("killSubtree", 1)
+    set result = ##class(IMPHC.Portal.Globals).KillNode(%request.Get("namespace"), %request.Get("ref"), killSubtree, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigSingletonGet(area As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.ConfigSingleton).Get(area, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigSingletonModify(area As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.ConfigSingleton).Modify(area, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigListList(area As %String) As %Status
+{
+    write ##class(IMPHC.Portal.ConfigList).List(area).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigListCreate(area As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.ConfigList).Create(area, payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ConfigListGet(area As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.ConfigList).Get(area, %request.Get("name"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigListModify(area As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.ConfigList).Modify(area, %request.Get("name"), payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigListDelete(area As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.ConfigList).Delete(area, %request.Get("name"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ReportServersList() As %Status
+{
+    write ##class(IMPHC.Portal.ReportServers).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ReportServersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.ReportServers).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ReportServersGet(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.ReportServers).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ReportServersModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.ReportServers).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ReportServersDelete(name As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.ReportServers).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ServersList() As %Status
+{
+    write ##class(IMPHC.Portal.Servers).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServersGet() As %Status
+{
+    set result = ##class(IMPHC.Portal.Servers).Get(%request.Get("port"), %request.Get("bindAddress"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Servers).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ServersModify() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(IMPHC.Portal.Servers).Modify(%request.Get("port"), %request.Get("bindAddress"), payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ServersDelete() As %Status
+{
+    set result = ##class(IMPHC.Portal.Servers).Delete(%request.Get("port"), %request.Get("bindAddress"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorStatus() As %Status
+{
+    write ##class(IMPHC.Portal.Mirror).Status().%ToJSON()
+    quit $$$OK
+}
+
+/// Maps a %Status to an HTTP status line: okStatus if sc succeeded, errStatus (default
+/// "400 Bad Request") otherwise.
+/// Writes the JSON result; on error adds the status text as "error" so the UI can show why it failed.
+ClassMethod Reply(result, sc As %Status, okStatus As %String) [ Private ]
+{
+    set %response.Status = ..StatusCode(sc, okStatus)
+    set:'$ISOBJECT(result) result = {}
+    set:$$$ISERR(sc) result.error = $SYSTEM.Status.GetErrorText(sc)
+    write result.%ToJSON()
+}
+
+ClassMethod StatusCode(sc As %Status, okStatus As %String, errStatus As %String = "400 Bad Request") As %String
+{
+    quit $S($$$ISOK(sc):okStatus, 1:errStatus)
+}
+
+}

@@ -1,0 +1,1003 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+<Routine name="zIA" type="MAC" languagemode="0"><![CDATA[
+#include %occStatus
+#include %syConfig
+
+LOG(borr, facility, message)
+	// borr backup or restore
+	if (borr = "b") {
+		set LogSub = "BLog"
+	} else {
+		set LogSub = "RLog"
+	}
+	set ^["%SYS"]IA(LogSub) = ^["%SYS"]IA(LogSub) + 1
+	set ^["%SYS"]IA(LogSub,^["%SYS"]IA(LogSub)) = "["_ $ZDATETIME($ZTIMESTAMP,3,1,0) _ "] [" _ facility _  "] - " _ message
+	quit
+
+
+BACKUP
+	zn "%SYS"
+	set BasePath="/tmp/ia/"
+	kill ^IA
+	set ^IA = $zt
+	set ^IA("BLog") = 0
+	
+	//SDS
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "SDS", "Start")
+	set ResourcesPath=BasePath_"sds/"
+	set FName = ResourcesPath_"x.xml"
+	set IASub = "sds"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "SDS", "Created dir " _ ResourcesPath)
+	}
+	set statement = ##class(%SQL.Statement).%New()
+	set status = statement.%PrepareClassQuery("%SYS.Namespace", "List")
+	set resultset = statement.%Execute()
+	do LOG^|"%SYS"|zIA("b", "SDS", "Got NameSpaces")
+	while resultset.%Next() {
+		set ns = resultset.%Get("Nsp")
+		do LOG^|"%SYS"|zIA("b", "SDS", "Switching to " _ ns)
+		zn ns
+		try {
+			set sc = ##class(Ens.Config.DefaultSettings).%Export(ResourcesPath _ ns _ ".xml")
+			if $$$ISERR(sc) {
+				do LOG^|"%SYS"|zIA("b", "SDS", "Error exporting for " _ ns _ " - " _ sc)
+    			quit
+			} else {
+				set FStream = ##class(%FileBinaryStream).%New()
+				set FStream.Filename = ResourcesPath _ ns _ ".xml"
+				set ^|"%SYS"|IA(IASub) = ""
+				while 'FStream.AtEnd {
+					set line = FStream.Read()
+					set ^|"%SYS"|IA(IASub, ns) = ^|"%SYS"|IA(IASub, ns) _ line
+				}
+				do LOG^|"%SYS"|zIA("b", "SDS", "Read for " _ ns)
+				kill FStream				
+			}
+		} catch err {
+    		zn "%SYS"
+		}
+		zn "%SYS"
+	}	
+	do LOG^|"%SYS"|zIA("b", "SDS", "Done")
+	
+	
+	// Resources
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "RES", "Start")
+	set ResourcesPath=BasePath_"resources/"
+	set FName = ResourcesPath_"resources.xml"
+	set IASub = "resources"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "RES", "Created dir "_ ResourcesPath)
+	}
+	do ##class(Security.Resources).Export(FName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("b", "RES", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub)_line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "RES", "Done")
+	
+	
+	// Roles
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "ROL", "Start")
+	set ResourcesPath=BasePath_"roles/"
+	set FName = ResourcesPath_"roles.xml"
+	set IASub = "roles"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "ROL", "Created dir "_ ResourcesPath)
+	}
+	do ##class(Security.Roles).Export(FName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("b", "ROL", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "ROL", "Done")
+
+
+	// SSL
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "SSL", "Start")
+	set ResourcesPath=BasePath_"sslcfgs/"
+	set FName = ResourcesPath_"sslcfgs.xml"
+	set IASub = "sslcfgs"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "SSL", "Created dir "_ ResourcesPath)
+	}
+	do ##class(Security.SSLConfigs).Export(FName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("b", "SSL", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "SSL", "Done")
+	
+	
+	//ssl files
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "SSF", "Start")
+	set ResourcesPath=BasePath_"sslcfgs/certs/"
+	set FName = ResourcesPath_"sslcfgs.xml"
+	set IASub = "sslcfgs"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "SSF", "Created dir "_ ResourcesPath)
+	}
+	kill statement
+	set statement = ##class(%SQL.Statement).%New()
+	set status = statement.%PrepareClassQuery("Security.SSLConfigs", "Detail")
+	set resultset = statement.%Execute()
+	while resultset.%Next() {
+		try {
+			set SslName = resultset.%Get("Name")
+			do LOG^|"%SYS"|zIA("b", "SSF", "Backing up files for " _ SslName)
+
+			set ca = resultset.%Get("CAFile")
+			if (ca = "") {
+				set ^IA(IASub, SslName, "ca") = ""
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": No CA")
+			} else {
+				kill FStream
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": Backing up " _ ca)
+				set FStream = ##class(%FileBinaryStream).%New()
+				set FStream.Filename = ca
+				while 'FStream.AtEnd {
+					set line = FStream.Read()
+					set ^IA(IASub, SslName, "ca") = ^IA(IASub, SslName, "ca") _ line 
+				}
+				kill FStream
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": CA Saved")
+			}
+
+			set crt = resultset.%Get("CertificateFile")
+			if (crt = "") {
+				set ^IA(IASub, SslName, "crt") = ""
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": No Certificate")
+			} else {
+				kill FStream
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": Backing up " _ crt)
+				set FStream = ##class(%FileBinaryStream).%New()
+				set FStream.Filename = crt
+				while 'FStream.AtEnd {
+					set line = FStream.Read()
+					set ^IA(IASub, SslName, "crt") = ^IA(IASub, SslName, "crt") _ line 
+				}
+				kill FStream
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": CRT Saved")
+			}
+
+			set key = resultset.%Get("PrivateKeyFile")
+			if (key = "") {
+				set ^IA(IASub, SslName, "key") = ""
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": No private key")
+			} else {
+				kill FStream
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": Backing up " _ key)
+				set FStream = ##class(%FileBinaryStream).%New()
+				set FStream.Filename = key
+				while 'FStream.AtEnd {
+					set line = FStream.Read()
+					set ^IA(IASub, SslName, "key") = ^IA(IASub, SslName, "key") _ line 
+				}
+				kill FStream
+				do LOG^|"%SYS"|zIA("b", "SSF", SslName _ ": private key saved")
+			}
+
+		} catch err {
+			do LOG^|"%SYS"|zIA("b", "SSF", "Error")
+			do LOG^|"%SYS"|zIA("b", "SSF", err)
+    		set ^IA(IASub, SslName, "ca") = ""
+    		set ^IA(IASub, SslName, "crt") = ""
+    		set ^IA(IASub, SslName, "key") = ""
+		}
+	}
+	do LOG^|"%SYS"|zIA("b", "SSF", "Done")
+
+	
+	// WebApps
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "WAP", "Start")
+	set ResourcesPath=BasePath_"apps/"
+	set FName = ResourcesPath_"apps.xml"
+	set IASub = "apps"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "WAP", "Created dir "_ ResourcesPath)
+	}
+	do ##class(Security.Applications).Export(FName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("b", "WAP", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "WAP", "Done")
+	
+	
+	// Users
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "USR", "Start")
+	set ResourcesPath=BasePath_"users/"
+	set FName = ResourcesPath_"users.xml"
+	set IASub = "users"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "USR", "Created dir "_ ResourcesPath)
+	}
+	do ##class(Security.Users).Export(FName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("b", "USR", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "USR", "Done")
+	
+	
+	// X509 Credentials
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "5CR", "Start")
+	set ResourcesPath=BasePath_"x509/"
+	set FName = ResourcesPath_"x509.xml"
+	set IASub = "x509c"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "5CR", "Created dir "_ ResourcesPath)
+	}
+	do ##class(%SYS.X509Credentials).Export(FName, .ExportedResource,,1)
+	do LOG^|"%SYS"|zIA("b", "5CR", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "5CR", "Done")
+	
+
+	//tasks
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "TSK", "Start")
+	set ResourcesPath=BasePath_"tasks/"
+	set FName = ResourcesPath_"tasks.xml"
+	set IASub = "tasks"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "TSK", "Created dir "_ ResourcesPath)
+	}
+	set TaskIdTBE = ""
+	set statement = ##class(%SQL.Statement).%New()
+	set status = statement.%PrepareClassQuery("%SYS.Task", "TaskList")
+	set resultset = statement.%Execute()
+	while resultset.%Next() { 
+		if (resultset.%Get("ID") > 999) { 
+			set TaskIdTBE = TaskIdTBE _ $lb(resultset.%Get("ID"))
+		}
+	}
+	do ##class(%SYS.Task).ExportTasks(TaskIdTBE, FName)
+	do LOG^|"%SYS"|zIA("b", "TSK", "Task exported")
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "TSK", "Done")
+	
+	
+	//databases
+	do LOG^|"%SYS"|zIA("b", "DBS", "Start")
+	set IASub = "dbs"
+	set statement = ##class(%SQL.Statement).%New()
+	set status = statement.%PrepareClassQuery("Config.Databases", "List")
+	set resultset = statement.%Execute()
+	set ^IA(IASub) = ""
+	while resultset.%Next() {
+		set DbLine = resultset.%Get("Name") _ "=" _ resultset.%Get("Directory")
+		if (resultset.%Get("MountAtStartup") = 1) {
+			set DbLine = DbLine _ ",,1"
+		}
+		set ^IA(IASub) = ^IA(IASub) _ DbLine _ $CHAR(10)
+	}	
+	do LOG^|"%SYS"|zIA("b", "DBS", "Done")
+
+
+	//namespaces
+	do LOG^|"%SYS"|zIA("b", "NSP", "Start")
+	set IASub = "ns"
+	set statement = ##class(%SQL.Statement).%New()
+	set status = statement.%PrepareClassQuery("Config.Namespaces", "List")
+	set resultset = statement.%Execute()
+	set ^IA(IASub) = ""
+	while resultset.%Next() {
+		set NsLine = resultset.%Get("Namespace") _ "=" _ resultset.%Get("Globals")		
+		if (resultset.%Get("Globals") '= resultset.%Get("Routines")) {
+			set NsLine = NsLine _ "," _ resultset.%Get("Routines")
+		}
+		set ^IA(IASub) = ^IA(IASub) _ NsLine _ $CHAR(10)
+	}
+	do LOG^|"%SYS"|zIA("b", "NSP", "Done")
+
+
+	//mappings
+	do LOG^|"%SYS"|zIA("b", "MAP", "Start")
+	set IASub = "map"
+	set statement = ##class(%SQL.Statement).%New()
+	set status = statement.%PrepareClassQuery("Config.Namespaces", "List")
+	set resultset = statement.%Execute()
+	set ^IA(IASub) = ""
+	while resultset.%Next() {
+		do LOG^|"%SYS"|zIA("b", "MAP", "Adding map for " _ resultset.%Get("Namespace"))
+		//globals
+		set MapStatement = ##class(%SQL.Statement).%New()
+		set MapStatus = MapStatement.%PrepareClassQuery("Config.MapGlobals", "List")
+		set MapResultset = MapStatement.%Execute(resultset.%Get("Namespace"))
+		set ^IA(IASub, resultset.%Get("Namespace")) = ""
+		while MapResultset.%Next() {
+			set MapLine = "Global_" _ MapResultset.%Get("Global") _ MapResultset.%Get("Subscript") _ "=" _ MapResultset.%Get("Database") _ $CHAR(10)
+			set ^IA(IASub, resultset.%Get("Namespace")) = ^IA(IASub, resultset.%Get("Namespace")) _ MapLine
+		}
+		//routines
+		set MapStatement = ##class(%SQL.Statement).%New()
+		set MapStatus = MapStatement.%PrepareClassQuery("Config.MapRoutines", "List")
+		set MapResultset = MapStatement.%Execute(resultset.%Get("Namespace"))
+		while MapResultset.%Next() {
+			set MapLine = "Routine_" _ MapResultset.%Get("Routine") _ "=" _ MapResultset.%Get("Database") _ $CHAR(10)
+			set ^IA(IASub, resultset.%Get("Namespace")) = ^IA(IASub, resultset.%Get("Namespace")) _ MapLine
+		}
+
+		//packages
+		set MapStatement = ##class(%SQL.Statement).%New()
+		set MapStatus = MapStatement.%PrepareClassQuery("Config.MapPackages", "List")
+		set MapResultset = MapStatement.%Execute(resultset.%Get("Namespace"))
+		while MapResultset.%Next() {
+			set MapLine = "Package_" _ MapResultset.%Get("Package") _ "=" _ MapResultset.%Get("Database") _ $CHAR(10)
+			set ^IA(IASub, resultset.%Get("Namespace")) = ^IA(IASub, resultset.%Get("Namespace")) _ MapLine
+		}
+	}	
+	do LOG^|"%SYS"|zIA("b", "MAP", "Done")
+
+
+	//x509 Users
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "5US", "Start")
+	set ResourcesPath=BasePath_"x509User/"
+	set FName = ResourcesPath_"x509User.xml"
+	set IASub = "x509u"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("b", "5US", "Created dir "_ ResourcesPath)
+	}
+	do ##class(Security.X509Users).Export(FName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("b", "5US", "Exported number: "_ ExportedResource)
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "5US", "Done")
+	
+	
+	//iris.cpf
+	kill DirExists
+	do LOG^|"%SYS"|zIA("b", "CPF", "Start")
+	set FName = ResourcesPath_"iris.cpf"
+	set IASub = "cpf"
+	set FStream = ##class(%FileBinaryStream).%New()
+	set FStream.Filename = FName
+	set ^IA(IASub) = ""
+	while 'FStream.AtEnd {
+		set line = FStream.Read()
+		set ^IA(IASub) = ^IA(IASub) _ line
+	}
+	kill FStream
+	do LOG^|"%SYS"|zIA("b", "CPF", "Done")
+	
+
+	//save ^IA global to FS
+	do LOG^|"%SYS"|zIA("b", "GBL", "Exporting global to FS: " _ BasePath _ "IA.exp")
+	set InstName = ##class(%SYS.System).GetInstanceName()
+	do ##class(%Library.Global).Export("%SYS", "^IA", BasePath _ "IA.exp", 7, , , , , "IA global backup to disk from " _ InstName)
+	do LOG^|"%SYS"|zIA("b", "GBL", "Done")
+	quit
+	
+
+RESTORE
+	zn "%SYS"
+	set BckPath = "/trak/backup/itv4/"
+	set BasePath = "/tmp/ia/"
+	
+	kill ^IA
+	set ^IA = $zt
+	set ^IA("RLog") = 0
+
+
+	do LOG^|"%SYS"|zIA("r", "IST", "Instance data Start")
+	set InstName = $ZCONVERT(##class(%SYS.System).GetInstanceName(), "L")
+	do LOG^|"%SYS"|zIA("r", "IST", "Instance name: " _ InstName)
+	set InstType = $EXTRACT( InstName, *-2, * )
+	if ( InstType '= "int") {
+		//naming convention is wrong, better exit and check
+	do LOG^|"%SYS"|zIA("r", "IST", "Not INT instance: " _ InstType)
+		quit
+	}
+	do LOG^|"%SYS"|zIA("r", "IST", "Done")
+		
+			
+	do LOG^|"%SYS"|zIA("r", "GBL", "Starting IA import: " _ BckPath _ "IA.exp")
+	set sc = ##class(%Library.Global).Import("%SYS", "*" , BckPath _ "IA.exp", 7)
+	if ($$$ISERR(sc)) {
+		write "Error importing the ^IA global",!
+		write "File to import: " _ BckPath _ "IA.exp",!
+		do $SYSTEM.OBJ.DisplayError(%objlasterror)
+		quit
+	}
+	do LOG^|"%SYS"|zIA("r", "GBL", "Done")
+	//if we are here, the global is loaded
+	
+	/////////////////////////////////////////
+	//       RESTORE STARTS HERE!          //
+	/////////////////////////////////////////
+
+
+
+	
+
+
+
+	//quit
+
+
+
+
+
+
+
+
+
+
+	// Resources
+	do LOG^|"%SYS"|zIA("r", "RES", "Start")
+	kill DirExists
+	set ResourcesPath=BasePath_"resources/"
+	set FName = ResourcesPath_"resources.xml"
+	set BFName = ResourcesPath_"bck_resources.xml"
+	set IASub = "resources"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "RES", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "RES", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "RES", "Backing up")
+	do ##class(Security.Resources).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "RES", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "RES", "Importing")
+	do ##class(Security.Resources).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "RES", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "RES", "Restoring")
+	do ##class(Security.Resources).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "RES", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "RES", "Done")
+
+
+	// Roles
+	do LOG^|"%SYS"|zIA("r", "ROL", "Start")
+	kill DirExists
+	set ResourcesPath=BasePath_"roles/"
+	set FName = ResourcesPath_"roles.xml"
+	set BFName = ResourcesPath_"bck_roles.xml"
+	set IASub = "roles"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "ROL", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "ROL", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Backing up")
+	do ##class(Security.Roles).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Importing")
+	do ##class(Security.Roles).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Restoring")
+	do ##class(Security.Roles).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "ROL", "Done")
+
+
+	//databases
+	set IASub = "dbs"
+	do LOG^|"%SYS"|zIA("r", "DBS", "Start")
+	set key = $ORDER(^IA(IASub,""))
+	set counter = 1
+	set SubDir=$EXTRACT( InstName, 1, *-3 )
+	set DbDir = $PIECE( $PIECE( $PIECE( ^IA( "dbs" ), $C(10), counter), "=" ,2 ), "," )
+	set RealDbDir = $REPLACE(DbDir, $PIECE(DbDir, "/", 3), SubDir)
+	while (DbDir '= "") {
+		if (##class(SYS.Database).%ExistsId(RealDbDir) = 0) {
+			set DbName = $PIECE( $PIECE( ^IA( "dbs" ), $C(10), counter), "=" ,1 )
+			set DbAutomount = $PIECE( $PIECE( $PIECE( ^IA( "dbs" ), $C(10), counter), "=" ,2 ), ",", 3 )
+			do LOG^|"%SYS"|zIA("r", "DBS", "Creating: " _ DbName _ "=" _ RealDbDir _ ",," _ DbAutomount)
+			set DirExists=##class(%Library.File).DirectoryExists(RealDbDir)
+			if ('DirExists) {
+					do ##class(%Library.File).CreateDirectoryChain(RealDbDir)
+			}
+			set db = ##Class(SYS.Database).%New()
+			set db.Directory = RealDbDir
+			set db.BlockSize = 8192
+			//TODO: add to cluster if present
+			set status = db.%Save()
+			if ($$$ISERR(status)) {
+				do LOG^|"%SYS"|zIA("r", "DBS", "Cannot create DB")
+			} else {
+				do LOG^|"%SYS"|zIA("r", "DBS", "DB created")
+				set Properties("Directory") = RealDbDir
+				set Properties("MountAtStartup") = DbAutomount
+				set sc = ##Class(Config.Databases).Create( DbName, .Properties )
+				if ($$$ISERR(sc)) {
+					do LOG^|"%SYS"|zIA("r", "DBS", "Cannot mount db")
+				} else {
+					do LOG^|"%SYS"|zIA("r", "DBS", "DB mounted")
+				}
+			}
+			kill db
+		} else {
+			do LOG^|"%SYS"|zIA("r", "DBS", "DB Exists: " _ RealDbDir)
+
+			set DbName = $PIECE( $PIECE( ^IA( "dbs" ), $C(10), counter), "=" ,1 )
+			set DbAutomount = $PIECE( $PIECE( $PIECE( ^IA( "dbs" ), $C(10), counter), "=" ,2 ), ",", 3 )
+			if ( DbAutomount = "" ) {
+				set DbAutomount = 0
+			}
+			set Properties("Directory") = RealDbDir
+			set Properties("MountAtStartup") = DbAutomount
+			set Properties("MountRequired") = DbAutomount
+			set sc = ##Class(Config.Databases).Create( DbName, .Properties )
+			if ($$$ISERR(sc)) {
+				do LOG^|"%SYS"|zIA("r", "DBS", "Cannot create db")
+			} else {
+				do LOG^|"%SYS"|zIA("r", "DBS", "DB " _ DbName _ " mounted")
+			}
+		}
+		set counter = counter + 1
+		set DbDir = $PIECE( $PIECE( $PIECE( ^IA( "dbs" ), $C(10), counter), "=" ,2 ), "," )
+		set RealDbDir = $REPLACE(DbDir, $PIECE(DbDir, "/", 3), SubDir)
+	}
+	do LOG^|"%SYS"|zIA("r", "DBS", "Done")
+
+
+	//namespaces
+	do LOG^|"%SYS"|zIA("r", "NSP", "Start")
+	set counter = 1
+	set NsName = $PIECE( $PIECE( ^IA( "ns" ), $C(10), counter), "=" , 1)
+	while (NsName '= "") {
+		if (##class(%SYS.Namespace).Exists(NsName) = 0) {
+			do LOG^|"%SYS"|zIA("r", "NSP", "NS Creating: " _ NsName)
+			kill Properties
+			set Properties("Globals") = $PIECE( $PIECE( $PIECE( ^IA( "ns" ), $C(10), counter), "=" , 2), ",", 1)
+			set Properties("Routines") = $PIECE( $PIECE( $PIECE( ^IA( "ns" ), $C(10), counter), "=" , 2), ",", 2)
+			if (Properties("Routines") = "") {
+				kill Properties("Routines")
+			}
+			set status = ##Class(Config.Namespaces).Create(NsName, .Properties)
+			if ($$$ISERR(status)) {
+				do LOG^|"%SYS"|zIA("r", "NSP", "Cannot create " _ NsName)
+			} else {
+				do LOG^|"%SYS"|zIA("r", "NSP", "Created " _ NsName)
+				do LOG^|"%SYS"|zIA("r", "NSP", "Enabling ensemble " _ NsName)
+				do ##class(%EnsembleMgr).EnableNamespace(NsName, 1)
+				do LOG^|"%SYS"|zIA("r", "NSP", "Done")
+			}
+		} else {
+			do LOG^|"%SYS"|zIA("r", "NSP", "NS Exists: " _ NsName)
+		}
+		set counter = counter + 1
+		set NsName = $PIECE( $PIECE( ^IA( "ns" ), $C(10), counter), "=" , 1)
+	}
+	do LOG^|"%SYS"|zIA("r", "NSP", "Done")
+
+
+	//mappings
+	do LOG^|"%SYS"|zIA("r", "MAP", "Start")
+	set IASub = "map"
+	set NSExcluded = $LISTBUILD("%SYS", "%ALL", "HSCUSTOM", "HSLIB", "HSSYS", "JREPORT", "USER")
+	set key = ""
+	for {
+		set key = $ORDER(^IA(IASub, key))		
+		if (key = "") {
+			quit
+		}
+		// skipping default NS
+		if ($LISTFIND(NSExcluded, key) = 0) {
+			do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Enabling ensemble")
+			do ##class(%EnsembleMgr).EnableNamespace(key, 1)		
+			do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Restoring mapping")
+			set counter = 1
+			set mapping = $PIECE(^IA(IASub, key), $C(10), counter)
+			set Flags=$$$CPFMappingEdit
+			while (mapping '= "") {
+				set MapType = $PIECE(mapping , "_", 1)
+				if (MapType = "Global") {
+					kill map
+					set Name = $PIECE( $PIECE( mapping , "_", 2, *), "=", 1 )
+					set Db("Database") = $PIECE( $PIECE( mapping , "_", 2, *), "=", 2 )
+					if (##class(Config.MapGlobals).Exists(key , Name, .map) = 0) {
+						do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Created G - " _ Name _ "=" _ Db("Database"))
+						set sc = ##class(Config.MapGlobals).Create(key, Name, .Db)
+						do $SYSTEM.OBJ.DisplayError(sc)
+					}
+				}
+				if (MapType = "Routine") {
+					kill map
+					set Name = $PIECE( $PIECE( mapping , "_", 2), "=", 1 )
+					if (##class(Config.MapRoutines).Exists(key , Name, .map) = 0) {
+						do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Created R - " _ Name _ "=" _ Db("Database"))
+						set sc = ##class(Config.MapRoutines).Create(key, Name, .Db)
+						do $SYSTEM.OBJ.DisplayError(sc)
+					}
+				}
+				if (MapType = "Package") {
+					kill map
+					set Name = $PIECE( $PIECE( mapping , "_", 2), "=", 1 )
+					if (##class(Config.MapPackages).Exists(key , Name, .map) = 0) {
+						do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Created R - " _ Name _ "=" _ Db("Database"))
+						set sc = ##class(Config.MapPackages).Create(key, Name, .Db)
+						do $SYSTEM.OBJ.DisplayError(sc)
+					}
+				}
+				
+				set counter = counter + 1
+				set mapping = $PIECE(^IA(IASub, key), $C(10), counter)
+			}
+
+			if (##class(Config.MapGlobals).Exists() = 0) {
+				
+			} else {		
+				do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Skipping " _ mapping)
+			}
+		
+			do LOG^|"%SYS"|zIA("r", "MAP", key _ ": Done")
+		} else {
+			do LOG^|"%SYS"|zIA("r", "MAP", "Skipping " _ key)
+		}
+	}
+	do LOG^|"%SYS"|zIA("r", "MAP", "Done")
+
+
+	// Users
+	do LOG^|"%SYS"|zIA("r", "USR", "Start")
+	kill DirExists
+	set ResourcesPath=BasePath_"users/"
+	set FName = ResourcesPath_"users.xml"
+	set BFName = ResourcesPath_"bck_users.xml"
+	set IASub = "users"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "USR", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "USR", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "USR", "Backing up")
+	do ##class(Security.Users).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "USR", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "USR", "Importing")
+	do ##class(Security.Users).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "USR", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "USR", "Restoring")
+	do ##class(Security.Users).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "USR", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "USR", "Done")
+	
+		
+	// WebApps
+	kill DirExists
+	do LOG^|"%SYS"|zIA("r", "WAP", "Start")
+	set ResourcesPath=BasePath_"apps/"
+	set FName = ResourcesPath_"apps.xml"
+	set BFName = ResourcesPath_"bck_apps.xml"
+	set IASub = "apps"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "WAP", "Created dir "_ ResourcesPath)
+	}
+	set NewFile = ""
+	set counter = 1
+	set TmpLine = $PIECE(^IA(IASub), $c(10), counter)
+	while (TmpLine '= "") {
+		if ( $PIECE(TmpLine, "<Path>", 2) '= "") {
+			set DaDir = $PIECE($PIECE(TmpLine, "<Path>", 2), "</Path>", 1)
+			set DirExists = ##class(%Library.File).DirectoryExists(DaDir)
+			if ('DirExists) {
+				set counter2 = 2
+				set TmpLine2 = $PIECE(DaDir, "/", counter2)
+				while ((TmpLine2 '= "iris") && (TmpLine2 '= "")) {
+					set counter2 = counter2 + 1
+					set TmpLine2 = $PIECE(DaDir, "/", counter2)
+				}
+				if (TmpLine2 = "iris") {
+					//set DaDir = "/trak/" _ "" _ "int/" _ $PIECE(DaDir, "/", counter2, *)
+					set DaDir = ##class(%SYSTEM.Util).InstallDirectory() _ $PIECE(DaDir, "/", counter2 + 1, *)
+				}
+				set DirExists2 = ##class(%Library.File).DirectoryExists(DaDir)
+				do LOG^|"%SYS"|zIA("r", "WAP", "Changed dir "_ DaDir)
+				if ('DirExists2) {
+					do ##class(%Library.File).CreateDirectoryChain(DaDir)
+					do LOG^|"%SYS"|zIA("r", "WAP", "Created dir "_ DaDir)
+				}
+			}
+			set NewFile = NewFile _ "    <Path>" _ DaDir  _ "</Path>" _ $CHAR(10)
+		} else {
+			set NewFile = NewFile _ TmpLine _ $CHAR(10)
+		}
+		set counter = counter + 1
+		set TmpLine = $PIECE(^IA(IASub), $c(10), counter)
+	}
+	
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(NewFile)
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "WAP", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Backing up")
+	do ##class(Security.Applications).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Importing")
+	do ##class(Security.Applications).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Restoring")
+	do ##class(Security.Applications).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "WAP", "Done")
+	
+		
+	//tasks
+	kill DirExists
+	do LOG^|"%SYS"|zIA("r", "TSK", "Start")
+	set ResourcesPath=BasePath_"tasks/"
+	set FName = ResourcesPath_"tasks.xml"
+	set IASub = "tasks"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "TSK", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "TSK", "Importing")
+	set status = ##class(%SYS.Task).ImportTasks(FName)
+	if ($$$ISERR(status)) {
+		do LOG^|"%SYS"|zIA("r", "TSK", "Error importing tasks")	
+	} else {
+		do LOG^|"%SYS"|zIA("r", "TSK", "Tasks imported")	
+	}
+	do LOG^|"%SYS"|zIA("r", "TSK", "Done")
+
+
+	//x509 Users
+	//TODO: Check paths
+	kill DirExists
+	do LOG^|"%SYS"|zIA("r", "5US", "Start")
+	set ResourcesPath=BasePath_"x509User/"
+	set FName = ResourcesPath_"x509User.xml"
+	set BFName = ResourcesPath_"bck_x509User.xml"	
+	set IASub = "x509u"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "5US", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "5US", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "5US", "Backing up")
+	do ##class(Security.X509Users).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "5US", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "5US", "Importing")
+	do ##class(Security.X509Users).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5US", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5US", "Restoring")
+	do ##class(Security.X509Users).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5US", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5US", "Done")
+	
+	
+	// X509
+	//TODO: Check paths
+	do LOG^|"%SYS"|zIA("r", "5CR", "Start")
+	kill DirExists
+	set ResourcesPath=BasePath_"x509/"
+	set FName = ResourcesPath_"x509.xml"
+	set BFName = ResourcesPath_"bck_x509.xml"
+	set IASub = "x509u"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "5CR", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "5CR", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Backing up")
+	do ##class(%SYS.X509Credentials).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Importing")
+	do ##class(%SYS.X509Credentials).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Restoring")
+	do ##class(%SYS.X509Credentials).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "5CR", "Done")
+	
+
+	//SDS
+	do LOG^|"%SYS"|zIA("r", "SDS", "Start")
+	kill DirExists
+	set ResourcesPath=BasePath_"sds/"
+	set IASub = "sds"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "SDS", "Created dir "_ ResourcesPath)
+	}
+	do LOG^|"%SYS"|zIA("r", "SDS", "Exported conf: start")
+	set key = ""
+	for {
+		set key = $ORDER(^IA(IASub, key))		
+		if (key = "") {
+			quit
+		}
+		do LOG^|"%SYS"|zIA("r", "SDS", "Exported conf: " _ key)
+		set BFName = ResourcesPath _ key _ ".xml"
+		set FStream = ##class(%Stream.FileCharacter).%New()
+		set FStream.Filename = FName
+		do FStream.Write(^IA(IASub,key))
+		do FStream.%Save()
+		kill FStream
+	}
+	do LOG^|"%SYS"|zIA("r", "SDS", "Exported conf: end")
+	set statement=##class(%SQL.Statement).%New()
+	set status=statement.%PrepareClassQuery("%SYS.Namespace", "List")
+	set resultset=statement.%Execute()
+	while resultset.%Next() {
+		set ns = resultset.%Get("Nsp")
+		zn ns
+		try {
+			set fileExists = ##class(%File).Exists(ResourcesPath _ ns _ ".xml")
+			if (fileExists) {
+				do LOG^|"%SYS"|zIA("r", "SDS", ns _ ": Export old SDS")
+				set sc = ##class(Ens.Config.DefaultSettings).%Export(ResourcesPath _ "bck_" _ ns _ ".xml")
+				do LOG^|"%SYS"|zIA("r", "SDS", ns _ ": Start import")
+				w ResourcesPath _ ns _ ".xml",!
+				set sc = ##class(Ens.Config.DefaultSettings).%Import(ResourcesPath _ ns _ ".xml")
+				if $$$ISERR(sc) {
+					do LOG^|"%SYS"|zIA("r", "SDS", ns _ ": Error: " _ sc)
+    				zn "%SYS"
+				}
+				do LOG^|"%SYS"|zIA("r", "SDS", ns _ ": Done")
+			} else {
+				do LOG^|"%SYS"|zIA("r", "SDS", ns _ ": No SDS found")
+			}
+		} catch err {
+			do LOG^|"%SYS"|zIA("r", "SDS", ns _ ": Error (try ko)")
+    		zn "%SYS"
+		}
+		zn "%SYS"
+	}
+
+	
+
+
+	
+	w !,!,!,"TBD!!",!,!,!
+	quit 
+		
+
+
+	
+	// SSL
+	do LOG^|"%SYS"|zIA("r", "SSL", "Start")
+	kill DirExists
+	set ResourcesPath=BasePath_"sslcfgs/"
+	set FName = ResourcesPath_"sslcfgs.xml"
+	set BFName = ResourcesPath_"bck_sslcfgs.xml"
+	set IASub = "sslcfgs"
+	set DirExists=##class(%Library.File).DirectoryExists(ResourcesPath)
+	if ('DirExists) {
+		do ##class(%Library.File).CreateDirectoryChain(ResourcesPath)
+		do LOG^|"%SYS"|zIA("r", "SSL", "Created dir "_ ResourcesPath)
+	}
+	set FStream = ##class(%Stream.FileCharacter).%New()
+	set FStream.Filename = FName
+	do FStream.Write(^IA(IASub))
+	do FStream.%Save()
+	kill FStream
+	do LOG^|"%SYS"|zIA("r", "SSL", "Wrote to file: " _ FName)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Backing up")
+	do ##class(Security.SSLConfigs).Export(BFName, .ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Exported number: " _ ExportedResource)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Importing")
+	w FName,!
+	do ##class(Security.SSLConfigs).Import(FName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Imported number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Restoring")
+	do ##class(Security.SSLConfigs).Import(BFName, .ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Restored number: "_ ImportedResource)
+	do LOG^|"%SYS"|zIA("r", "SSL", "Done")
+
+
+
+	quit
+
+]]></Routine>
+</Export>

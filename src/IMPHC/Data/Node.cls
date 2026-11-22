@@ -1,0 +1,92 @@
+/// One registered mirror-member node IMPHC knows about. See doc/plan.md §5/§9.
+/// Credential fields are write-only from the REST layer (never serialized back) — see
+/// IMPHC.Portal.Nodes for the JSON projection that enforces this.
+Class IMPHC.Data.Node Extends %Persistent
+{
+
+Property Hostname As %String(MAXLEN = 255) [ Required ];
+
+Property SuperServerPort As %Integer [ InitialExpression = 1972 ];
+
+Property WebServerPort As %Integer [ InitialExpression = 52773 ];
+
+Property IRISUsername As %String(MAXLEN = 128);
+
+/// Encrypted at rest — see doc/plan.md §5. Placeholder plaintext storage until the
+/// encryption-at-rest helper (IMPHC.Security.Secrets, not yet built) lands; do not ship
+/// this class to anything beyond the local dev sandbox before that's in place.
+Property IRISPasswordEncrypted As %String(MAXLEN = 512);
+
+Property SSHUser As %String(MAXLEN = 128);
+
+Property SSHAuthMethod As %String(VALUELIST = ",password,key") [ InitialExpression = "key" ];
+
+Property SSHSecretEncrypted As %String(MAXLEN = 4096);
+
+Property MirrorMemberName As %String(MAXLEN = 255);
+
+Property MirrorRole As %String(VALUELIST = ",Primary,Backup,Async,Unknown") [ InitialExpression = "Unknown" ];
+
+Property IMPHCInstalled As %Boolean [ InitialExpression = 0 ];
+
+Property LastSeenUTC As %TimeStamp;
+
+Property LastSyncStatus As %String(MAXLEN = 255);
+
+Index HostnameIdx On Hostname [ Unique ];
+
+Storage Default
+{
+<Data name="NodeDefaultData">
+<Value name="1">
+<Value>%%CLASSNAME</Value>
+</Value>
+<Value name="2">
+<Value>Hostname</Value>
+</Value>
+<Value name="3">
+<Value>SuperServerPort</Value>
+</Value>
+<Value name="4">
+<Value>WebServerPort</Value>
+</Value>
+<Value name="5">
+<Value>IRISUsername</Value>
+</Value>
+<Value name="6">
+<Value>IRISPasswordEncrypted</Value>
+</Value>
+<Value name="7">
+<Value>SSHUser</Value>
+</Value>
+<Value name="8">
+<Value>SSHAuthMethod</Value>
+</Value>
+<Value name="9">
+<Value>SSHSecretEncrypted</Value>
+</Value>
+<Value name="10">
+<Value>MirrorMemberName</Value>
+</Value>
+<Value name="11">
+<Value>MirrorRole</Value>
+</Value>
+<Value name="12">
+<Value>IMPHCInstalled</Value>
+</Value>
+<Value name="13">
+<Value>LastSeenUTC</Value>
+</Value>
+<Value name="14">
+<Value>LastSyncStatus</Value>
+</Value>
+</Data>
+<DataLocation>^IMPHC.Data.NodeD</DataLocation>
+<DefaultData>NodeDefaultData</DefaultData>
+<IdLocation>^IMPHC.Data.NodeD</IdLocation>
+<IndexLocation>^IMPHC.Data.NodeI</IndexLocation>
+<StreamLocation>^IMPHC.Data.NodeS</StreamLocation>
+<Type>%Storage.Persistent</Type>
+}
+
+}

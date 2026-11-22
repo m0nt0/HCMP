@@ -1,0 +1,135 @@
+import { HashRouter, Route, Routes } from 'react-router-dom'
+import { AppShell } from './components/AppShell'
+import { LoginGate } from './components/LoginGate'
+import { AuthProvider } from './lib/auth'
+import { ThemeProvider } from './lib/theme'
+import { HomePage } from './pages/Home'
+import {
+  ApplicationsPage,
+  DatabasesPage,
+  LDAPConfigsPage,
+  LocksPage,
+  NamespacesPage,
+  OAuth2ClientsPage,
+  PhoneProvidersPage,
+  ReportServersPage,
+  ResourcesPage,
+  RolesPage,
+  ServersPage,
+  ServicesPage,
+  SSLConfigsPage,
+  UsersPage,
+  X509CredentialsPage,
+} from './pages/lists'
+import { AuditingPage } from './pages/Auditing'
+import { BackgroundTasksPage } from './pages/BackgroundTasks'
+import { ClassesPage, RoutinesPage } from './pages/CodeBrowser'
+import { CSPSessionsPage } from './pages/CSPSessions'
+import { ConfigListPage, ConfigSingletonPage } from './pages/GenericConfig'
+import { GlobalsPage } from './pages/Globals'
+import { LicensingPage } from './pages/Licensing'
+import { MappingsPage } from './pages/Mappings'
+import { MirrorStatusPage } from './pages/MirrorStatus'
+import { MonitoringPage } from './pages/Monitoring'
+import { ProcessesPage } from './pages/Processes'
+import { SqlAdminPage } from './pages/SqlAdmin'
+import { SystemLogsPage } from './pages/SystemLogs'
+import { SecuritySettingsPage } from './pages/SecuritySettings'
+import { SqlPage } from './pages/Sql'
+import { TasksPage } from './pages/Tasks'
+
+// HashRouter for now since IMPHC is served as a Security.Applications web app path
+// (doc/plan.md §4) rather than from a server that can rewrite arbitrary sub-paths to
+// index.html; revisit if/when the web app config adds that rewrite.
+function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <LoginGate>
+          <HashRouter>
+            <AppShell>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/mirror" element={<MirrorStatusPage />} />
+                <Route path="/processes" element={<ProcessesPage />} />
+                <Route path="/locks" element={<LocksPage />} />
+                <Route path="/tasks" element={<TasksPage />} />
+                <Route path="/background-tasks" element={<BackgroundTasksPage />} />
+                <Route path="/csp-sessions" element={<CSPSessionsPage />} />
+                <Route path="/licensing" element={<LicensingPage />} />
+                <Route path="/monitoring" element={<MonitoringPage />} />
+                <Route path="/system-logs" element={<SystemLogsPage />} />
+                <Route path="/sql" element={<SqlPage />} />
+                <Route path="/sql-activity" element={<SqlAdminPage />} />
+                <Route path="/classes" element={<ClassesPage />} />
+                <Route path="/routines" element={<RoutinesPage />} />
+                <Route path="/globals" element={<GlobalsPage />} />
+                <Route path="/users" element={<UsersPage />} />
+                <Route path="/roles" element={<RolesPage />} />
+                <Route path="/resources" element={<ResourcesPage />} />
+                <Route path="/applications" element={<ApplicationsPage />} />
+                <Route path="/ssl-configs" element={<SSLConfigsPage />} />
+                <Route path="/services" element={<ServicesPage />} />
+                <Route path="/security-settings" element={<SecuritySettingsPage />} />
+                <Route path="/auditing" element={<AuditingPage />} />
+                <Route path="/phone-providers" element={<PhoneProvidersPage />} />
+                <Route path="/x509-credentials" element={<X509CredentialsPage />} />
+                <Route path="/ldap-configs" element={<LDAPConfigsPage />} />
+                <Route path="/oauth2-clients" element={<OAuth2ClientsPage />} />
+                <Route path="/namespaces" element={<NamespacesPage />} />
+                <Route path="/databases" element={<DatabasesPage />} />
+                <Route path="/mappings" element={<MappingsPage />} />
+                <Route
+                  path="/config/Startup"
+                  element={<ConfigSingletonPage area="Startup" title="Memory and Startup" breadcrumb="Configuration / Memory and Startup" />}
+                />
+                <Route path="/config/ECP" element={<ConfigSingletonPage area="ECP" title="ECP" breadcrumb="Configuration / ECP" />} />
+                <Route
+                  path="/config-list/ECPServers"
+                  element={<ConfigListPage area="ECPServers" title="ECP App/Data Servers" breadcrumb="Configuration / ECP App/Data Servers" />}
+                />
+                <Route
+                  path="/config-list/Gateways"
+                  element={<ConfigListPage area="Gateways" title="External Language Servers" breadcrumb="Configuration / External Language Servers" />}
+                />
+                <Route path="/config/Journal" element={<ConfigSingletonPage area="Journal" title="Journal" breadcrumb="Configuration / Journal" />} />
+                <Route
+                  path="/config-list/WorkQueues"
+                  element={<ConfigListPage area="WorkQueues" title="Work Queue Manager" breadcrumb="Configuration / Work Queue Manager" />}
+                />
+                <Route
+                  path="/config/Miscellaneous"
+                  element={<ConfigSingletonPage area="Miscellaneous" title="Advanced Settings" breadcrumb="Configuration / Additional Settings / Advanced" />}
+                />
+                <Route
+                  path="/config/Cluster"
+                  element={<ConfigSingletonPage area="Cluster" title="Cluster Settings" breadcrumb="Configuration / Additional Settings / Cluster" />}
+                />
+                <Route
+                  path="/config/Telnet"
+                  element={<ConfigSingletonPage area="Telnet" title="Telnet Settings" breadcrumb="Configuration / Additional Settings / Telnet" />}
+                />
+                <Route
+                  path="/config-list/MagTapes"
+                  element={<ConfigListPage area="MagTapes" title="Magnetic Tapes" breadcrumb="Configuration / Additional Settings / MagTapes" />}
+                />
+                <Route
+                  path="/config-list/Devices"
+                  element={<ConfigListPage area="Devices" title="Devices" breadcrumb="Configuration / Additional Settings / Devices" />}
+                />
+                <Route path="/report-servers" element={<ReportServersPage />} />
+                <Route path="/servers" element={<ServersPage />} />
+                <Route
+                  path="/config-list/NLS.Locales"
+                  element={<ConfigListPage area="NLS.Locales" title="NLS Locales" breadcrumb="Configuration / National Language Support" />}
+                />
+              </Routes>
+            </AppShell>
+          </HashRouter>
+        </LoginGate>
+      </AuthProvider>
+    </ThemeProvider>
+  )
+}
+
+export default App
