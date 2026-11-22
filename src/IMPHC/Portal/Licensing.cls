@@ -38,13 +38,13 @@ ClassMethod Validate(filename As %String, Output sc As %Status) As %DynamicObjec
         for {
             set k = $ORDER(red(k))
             quit:k=""
-            do reductions.%Push(k _ ": " _ $S(k = "Feature": ..Features(.red), 1: $LISTGET(red(k), 1) _ " -> " _ $LISTGET(red(k), 2)))
+            do reductions.%Push(k _ ": " _ $S(k = "Feature": ..ReductionFeatures(.red), 1: $LISTGET(red(k), 1) _ " -> " _ $LISTGET(red(k), 2)))
         }
     }
     quit {"valid": 1, "requiresRestart": (+restart), "restartReason": ($GET(reason)), "reductions": (reductions)}
 }
 
-ClassMethod Features(ByRef red) As %String
+ClassMethod ReductionFeatures(ByRef red) As %String
 {
     set (f, out) = ""
     for {
@@ -85,6 +85,34 @@ ClassMethod UploadedPath(filename As %String, Output sc As %Status) As %String
     set path = ##class(IMPHC.Portal.Certificates).CertsDirectory() _ ##class(%File).GetFilename(filename)
     if (filename = "") || '##class(%File).Exists(path) set sc = $$$ERROR($$$GeneralError, "Key file not uploaded: " _ filename)
     quit path
+}
+
+/// Menu gating (doc/plan.md §15 "License-gated menu"). THE single feature-name -> license-check map:
+/// bit numbers from %LMF.inc ($SYSTEM.License.GetFeature(n)); mirror/ecp have no bit, they follow
+/// NetworkEnabled()/MaxECPServers() (verified live: Community refuses %Service_Mirror, Enterprise allows).
+ClassMethod Features() As %DynamicObject
+{
+    set bit = {
+        "interoperability": 1, "analytics": 9, "healthShare": 5, "sharding": 18,
+        "integratedML": 19, "fhir": 24, "columnar": 25, "vectorSearch": 28
+    }
+    set f = {}
+    do f.%Set("mirror", $SYSTEM.License.NetworkEnabled() = 1, "boolean")
+    do f.%Set("ecp", $SYSTEM.License.MaxECPServers() > 0, "boolean")
+    set iter = bit.%GetIterator()
+    while iter.%GetNext(.name, .n) { do f.%Set(name, $SYSTEM.License.GetFeature(n) = 1, "boolean") }
+    set exp = $SYSTEM.License.KeyExpirationDate()
+    set status = $SYSTEM.License.GetKeyStatus() // Valid | Troubled (expiring) | Invalid
+    set r = {
+        "product": ($SYSTEM.License.KeyProduct()),
+        "capacity": ($SYSTEM.License.KeyLicenseCapacity()),
+        "status": (status),
+        "expirationDate": ($case(exp, "": "", : $ZDATE(exp, 3))),
+        "features": (f)
+    }
+    do r.%Set("community", $SYSTEM.License.KeyLicenseCapacity() [ "Community", "boolean")
+    do r.%Set("valid", status '= "Invalid", "boolean")
+    quit r
 }
 
 /// Columns confirmed live from %Dictionary.CompiledQuery on %SYSTEM.License||ConnectionList:

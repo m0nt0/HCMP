@@ -1,0 +1,18 @@
+// Run: node scripts/license-gate.test.mjs  (transpiles the TS module with the repo's typescript)
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import ts from 'typescript'
+
+const src = readFileSync(new URL('../src/lib/licenseGate.ts', import.meta.url), 'utf8')
+const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
+const { isEnabled, daysToExpiry } = await import('data:text/javascript,' + encodeURIComponent(js))
+
+const comm = { expirationDate: '', features: { mirror: false, ecp: false, fhir: false } }
+const ent = { expirationDate: '2026-11-30', features: { mirror: true, ecp: true, fhir: true } }
+assert.equal(isEnabled(comm, 'mirror'), false)
+assert.equal(isEnabled(comm, undefined), true)
+assert.equal(isEnabled(ent, 'ecp'), true)
+assert.equal(isEnabled(null, 'mirror'), true) // not loaded yet -> fail open
+assert.equal(daysToExpiry(comm), null)
+assert.equal(daysToExpiry(ent, new Date('2026-11-22T10:00:00')), 9)
+console.log('license-gate: all assertions passed')

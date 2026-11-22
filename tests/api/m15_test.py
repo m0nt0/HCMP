@@ -1,7 +1,7 @@
 """M15 (unblocked parity) round-trip tests: DB delete + file, Encryption, MFT, IntegratedML, xDBC errors,
 license key activation. Needs `docker exec` access to the IRIS container (to prove the .DAT is really gone
 and to make a JDBC client raise an xDBC error).
-Usage: [IMPHC_BASE=http://localhost:52780/api/imphc] [IMPHC_CONTAINER=imphc-m15] python3 -I tests/api/m15_test.py
+Usage: IMPHC_BASE=<gateway>/api/imphc IMPHC_CONTAINER=<iris container of that gateway> python3 -I tests/api/m15_test.py
 License activation only re-activates the key file already active (IMPHC_KEY_FILE) so the instance never loses its license."""
 import base64, json, os, subprocess, sys, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

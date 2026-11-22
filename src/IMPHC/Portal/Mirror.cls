@@ -12,7 +12,9 @@ ClassMethod Status() As %DynamicObject
         quit {"isMember": false}
     }
 
+    // $SYSTEM.Mirror.MirrorName() is empty on an async member (confirmed live); the CPF name is not
     set mirrorName = $SYSTEM.Mirror.MirrorName()
+    set:mirrorName="" mirrorName = ##class(Config.Mirrors).GetMirrorName()
     set role = "Unknown"
     if ($SYSTEM.Mirror.IsPrimary()) {
         set role = "Primary"
@@ -45,6 +47,72 @@ ClassMethod Status() As %DynamicObject
         "role": (role),
         "members": (members)
     }
+}
+
+/// Runs a class query and returns its rows as an array of objects keyed by column name.
+ClassMethod QueryRows(class As %String, query As %String, args...) As %DynamicArray [ Private ]
+{
+    set rows = []
+    set statement = ##class(%SQL.Statement).%New()
+    quit:$$$ISERR(statement.%PrepareClassQuery(class, query)) rows
+    set resultset = statement.%Execute(args...)
+    set columns = resultset.%GetMetadata().columns
+    while resultset.%Next() {
+        set row = {}
+        for i = 1:1:columns.Count() {
+            set name = columns.GetAt(i).colName
+            do row.%Set(name, resultset.%Get(name))
+        }
+        do rows.%Push(row)
+    }
+    quit rows
+}
+
+/// Mirror → Monitor, same sources as %CSP.UI.Portal.Mirror.Monitor (confirmed live on 2026.3):
+/// SYS.Mirror queries MemberStatusList / MirroredDatabaseList / MissingMirroredDatabases /
+/// AsyncMemberList (primary side) / MirrorTrackedByAsyncMember (async side) / PendingNewMembers.
+ClassMethod Monitor() As %DynamicObject
+{
+    set status = ..Status()
+    quit:'status.isMember status
+    set name = status.mirrorName
+    set status.info = $SYSTEM.Mirror.GetInfo()
+    set status.members = ..QueryRows("SYS.Mirror", "MemberStatusList", name)
+    set status.databases = ..QueryRows("SYS.Mirror", "MirroredDatabaseList")
+    set status.missingDatabases = ..QueryRows("SYS.Mirror", "MissingMirroredDatabases", name)
+    set status.asyncMembers = ..QueryRows("SYS.Mirror", "AsyncMemberList")
+    set status.trackedMirrors = ..QueryRows("SYS.Mirror", "MirrorTrackedByAsyncMember")
+    set status.pendingMembers = ..QueryRows("SYS.Mirror", "PendingNewMembers", name)
+    quit status
+}
+
+/// Editable mirror settings: Config.Mirrors (set-wide) + Config.MirrorMember (this member, keys prefixed "member").
+ClassMethod Settings(Output sc As %Status) As %DynamicObject
+{
+    set result = {}
+    set sc = ##class(Config.MirrorMember).Get(.member)
+    set name = ##class(Config.Mirrors).GetMirrorName()
+    if $$$ISOK(sc), name '= "" set sc = ##class(Config.Mirrors).Get(name, .mirror)
+    quit:$$$ISERR(sc) result
+    set result.mirrorName = name
+    set key = "" for { set key = $order(mirror(key)) quit:key=""  do result.%Set(key, mirror(key)) }
+    set key = "" for { set key = $order(member(key)) quit:key=""  do result.%Set("member" _ key, member(key)) }
+    quit result
+}
+
+/// All local databases with their mirror flags — the "add existing DB to mirror" picker.
+ClassMethod Databases() As %DynamicArray
+{
+    set result = []
+    set iter = ##class(IMPHC.Portal.Databases).List().%GetIterator()
+    while iter.%GetNext(, .db) {
+        continue:'##class(SYS.Database).%ExistsId(db.directory)
+        set sys = ##class(SYS.Database).%OpenId(db.directory)
+        set db.mirrored = +sys.Mirrored
+        set db.mirrorDBName = sys.MirrorDBName
+        do result.%Push(db)
+    }
+    quit result
 }
 
 }

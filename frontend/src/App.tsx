@@ -2,6 +2,7 @@ import { HashRouter, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { LoginGate } from './components/LoginGate'
 import { AuthProvider } from './lib/auth'
+import { LicenseProvider } from './lib/license'
 import { ThemeProvider } from './lib/theme'
 import { HomePage } from './pages/Home'
 import {
@@ -29,6 +30,7 @@ import { ConfigListPage, ConfigSingletonPage } from './pages/GenericConfig'
 import { GlobalsPage } from './pages/Globals'
 import { LicensingPage } from './pages/Licensing'
 import { MappingsPage } from './pages/Mappings'
+import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
 import { MirrorStatusPage } from './pages/MirrorStatus'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
@@ -48,11 +50,14 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <LoginGate>
+          <LicenseProvider>
           <HashRouter>
             <AppShell>
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/mirror" element={<MirrorStatusPage />} />
+                <Route path="/mirror/monitor" element={<MirrorMonitorPage />} />
+                <Route path="/mirror/setup" element={<MirrorSetupPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
@@ -133,6 +138,7 @@ function App() {
               </Routes>
             </AppShell>
           </HashRouter>
+          </LicenseProvider>
         </LoginGate>
       </AuthProvider>
     </ThemeProvider>
