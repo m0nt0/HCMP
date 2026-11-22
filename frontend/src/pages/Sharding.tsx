@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Modal } from '../components/Modal'
+import { PageHeader, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
 
@@ -132,10 +134,11 @@ export function ShardingPage() {
   }
 
   const header = (
-    <div>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Administration / Configuration</div>
-      <h1 style={{ fontSize: 24 }}>Sharding</h1>
-    </div>
+    <PageHeader
+      breadcrumb="System Administration / Configuration"
+      title="Sharding"
+      description="Node-level sharding: enable it, initialize or join a cluster, rebalance data between shards."
+    />
   )
   if (!st) return <>{header}{error ? <Callout danger>{error}</Callout> : <p>Loading…</p>}</>
   if (!st.licensed) return <>{header}<Callout>Sharding is not available with the current license.</Callout></>
@@ -204,7 +207,7 @@ export function ShardingPage() {
                 <button className="btn" title={lock.title} disabled={lock.disabled || busy} onClick={() => act('/sharding/verify', {}, 'POST', 'Verification completed successfully.')}>
                   Verify shards
                 </button>
-                <button className="btn" disabled={lock.disabled || busy || !local || local.nodeId === 1} title={lock.title ?? (local?.nodeId === 1 ? 'Node 1 cannot be detached' : 'Detach this instance')} onClick={() => setConfirmDetach(true)}>
+                <button className="btn btn-danger" disabled={lock.disabled || busy || !local || local.nodeId === 1} title={lock.title ?? (local?.nodeId === 1 ? 'Node 1 cannot be detached' : 'Detach this instance')} onClick={() => setConfirmDetach(true)}>
                   Detach this node
                 </button>
               </div>
@@ -216,7 +219,11 @@ export function ShardingPage() {
                 { key: 'host', label: 'Host', mono: true },
                 { key: 'port', label: 'Port' },
                 { key: 'shardDatabase', label: 'Shard database' },
-                { key: 'status', label: 'Status' },
+                {
+                  key: 'status',
+                  label: 'Status',
+                  render: (n) => <StatusPill tone={n.pendingRemoval ? 'warning' : n.active ? 'success' : 'danger'}>{n.status}</StatusPill>,
+                },
               ]}
               rows={st.nodes.map((n) => ({ ...n, status: (n.pendingRemoval ? 'pending removal' : n.active ? 'active' : 'inactive') + (n.local ? ' (this instance)' : '') }))}
               rowKey={(n) => String(n.nodeId)}
@@ -283,28 +290,18 @@ export function ShardingPage() {
         </Modal>
       )}
       {confirmDetach && (
-        <Modal title="Detach this node" onClose={() => setConfirmDetach(false)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <p style={{ margin: 0, fontSize: 13 }}>
-              This instance leaves the cluster. With sharded tables it is only flagged for removal; its data moves to the other shards at the next rebalance run on node 1.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn" onClick={() => setConfirmDetach(false)}>
-                Cancel
-              </button>
-              <button
-                className="btn btn-primary"
-                title={lock.title} disabled={lock.disabled || busy}
-                onClick={() => {
-                  setConfirmDetach(false)
-                  void act('/sharding/detach', { confirm: true }, 'POST', 'Node detached.')
-                }}
-              >
-                Detach
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <ConfirmDialog
+          title="Detach this node"
+          consequence="This instance leaves the cluster. With sharded tables it is only flagged for removal; its data moves to the other shards at the next rebalance run on node 1."
+          confirmLabel="Detach"
+          disabled={lock.disabled || busy}
+          disabledTitle={lock.title}
+          onClose={() => setConfirmDetach(false)}
+          onConfirm={() => {
+            setConfirmDetach(false)
+            void act('/sharding/detach', { confirm: true }, 'POST', 'Node detached.')
+          }}
+        />
       )}
     </>
   )

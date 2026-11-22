@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { CrudListPage } from '../components/CrudListPage'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { RelTime, StatusPill, type Tone } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { restCrud } from '../lib/crudApis'
 
@@ -38,6 +39,9 @@ const input = {
   padding: '8px 10px',
   color: 'var(--text)',
 } as const
+
+const stateTone = (s: string): Tone =>
+  /^(ok|ready|installed|online|success|synced)/i.test(s) ? 'success' : /needs|pending|warn/i.test(s) ? 'warning' : /fail|error|unreach|down/i.test(s) ? 'danger' : 'neutral'
 
 /// Add a node pre-filled from a detected mirror member: only credentials (and the gateway port) are missing.
 function AddFromSuggestion({ s, onClose, onDone }: { s: Suggestion; onClose: () => void; onDone: () => void }) {
@@ -106,11 +110,11 @@ export function MirrorNodesPage() {
   return (
     <>
       {open.length > 0 && (
-        <div className="callout" style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)', flexWrap: 'wrap', gap: 10 }}>
+        <div role="status" className="callout" style={{ background: 'var(--warning-soft)', borderColor: 'var(--warning)', color: 'var(--text)', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           <InfoIcon />
           <span>Mirror members detected that are not registered yet:</span>
           {open.map((s) => (
-            <button key={s.memberName} className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setAdding(s)}>
+            <button key={s.memberName} className="btn"  onClick={() => setAdding(s)}>
               Add {s.memberName} ({s.role})
             </button>
           ))}
@@ -130,9 +134,9 @@ export function MirrorNodesPage() {
           { key: 'webServerPort', label: 'Port', mono: true },
           { key: 'mirrorMemberName', label: 'Member' },
           { key: 'mirrorRole', label: 'Role' },
-          { key: 'state', label: 'IMPHC' },
-          { key: 'lastSeenUTC', label: 'Last seen (UTC)', mono: true },
-          { key: 'lastSyncStatus', label: 'Last status' },
+          { key: 'state', label: 'IMPHC', render: (r) => <StatusPill tone={stateTone(r.state)}>{r.state}</StatusPill> },
+          { key: 'lastSeenUTC', label: 'Last seen', render: (r) => <RelTime value={r.lastSeenUTC} />, text: (r) => r.lastSeenUTC },
+          { key: 'lastSyncStatus', label: 'Last status', render: (r) => (r.lastSyncStatus ? <StatusPill tone={stateTone(r.lastSyncStatus)}>{r.lastSyncStatus}</StatusPill> : <span className="dim">-</span>) },
         ]}
         fields={[
           { key: 'hostname', label: 'Host (Web Gateway)', placeholder: 'e.g. node2.example.com' },

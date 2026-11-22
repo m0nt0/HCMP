@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Modal } from '../components/Modal'
+import { PageHeader, RowMenu, StatusPill, type Tone } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
@@ -78,66 +80,78 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function ConfirmModal({
   title,
   message,
+  label,
   path,
   body,
-  extra,
+  typed,
+  tone,
   onClose,
   onDone,
-}: {
-  title: string
-  message: string
-  path: string
-  body: object
-  extra?: ReactNode
-  onClose: () => void
-  onDone: () => void
-}) {
+}: Exclude<Confirm, null> & { onClose: () => void; onDone: () => void }) {
   const lockMirror = useLock('IMPHC_Mirror')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const run = async (extraBody: object) => {
+  const [opts, setOpts] = useState<{ deleteDatabases: boolean; cleanJournal: boolean }>({ deleteDatabases: false, cleanJournal: false })
+  const run = async () => {
     setBusy(true)
     try {
-      await apiFetch(path, { method: 'POST', body: JSON.stringify({ ...body, ...extraBody, confirm: true }) })
+      await apiFetch(path, { method: 'POST', body: JSON.stringify({ ...body, ...(path === '/mirror/remove' ? opts : {}), confirm: true }) })
       onDone()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setBusy(false)
     }
   }
-  const [opts, setOpts] = useState<{ deleteDatabases: boolean; cleanJournal: boolean }>({ deleteDatabases: false, cleanJournal: false })
   return (
-    <Modal title={title} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {error && <Err>{error}</Err>}
-        <p style={{ margin: 0, fontSize: 13 }}>{message}</p>
-        {path === '/mirror/remove' && (
-          <>
-            <label style={{ fontSize: 13, display: 'flex', gap: 8 }}>
-              <input type="checkbox" checked={opts.deleteDatabases} onChange={(e) => setOpts({ ...opts, deleteDatabases: e.target.checked })} />
-              Also delete the mirrored database files
-            </label>
-            <label style={{ fontSize: 13, display: 'flex', gap: 8 }}>
-              <input type="checkbox" checked={opts.cleanJournal} onChange={(e) => setOpts({ ...opts, cleanJournal: e.target.checked })} />
-              Also clean up mirror journal files
-            </label>
-          </>
-        )}
-        {extra}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" disabled={busy || lockMirror.disabled} title={lockMirror.title} onClick={() => run(path === '/mirror/remove' ? opts : {})}>
-            {busy ? 'Working…' : 'Confirm'}
-          </button>
-        </div>
-      </div>
-    </Modal>
+    <ConfirmDialog
+      title={title}
+      consequence={message}
+      confirmLabel={label}
+      typeToConfirm={typed}
+      tone={tone}
+      busy={busy}
+      error={error}
+      disabled={lockMirror.disabled}
+      disabledTitle={lockMirror.title}
+      onConfirm={run}
+      onClose={onClose}
+    >
+      {path === '/mirror/remove' && (
+        <>
+          <label style={{ fontSize: 13, display: 'flex', gap: 8 }}>
+            <input type="checkbox" checked={opts.deleteDatabases} onChange={(e) => setOpts({ ...opts, deleteDatabases: e.target.checked })} />
+            Also delete the mirrored database files
+          </label>
+          <label style={{ fontSize: 13, display: 'flex', gap: 8 }}>
+            <input type="checkbox" checked={opts.cleanJournal} onChange={(e) => setOpts({ ...opts, cleanJournal: e.target.checked })} />
+            Also clean up mirror journal files
+          </label>
+        </>
+      )}
+    </ConfirmDialog>
   )
 }
 
-type Confirm = { title: string; message: string; path: string; body: object } | null
+type Confirm = { title: string; message: ReactNode; label: string; path: string; body: object; typed?: string; tone?: 'danger' | 'primary' } | null
+
+// member status / latency text from SYS.Mirror -> pill tone (the words stay visible; colour is never the only signal)
+const statusTone = (s: string): Tone =>
+  /down|stop|not |disconnect|lost|unknown|error|fail/i.test(s) ? 'danger' : /active|connected|async|primary|backup/i.test(s) ? 'success' : 'warning'
+const latencyTone = (s: string): Tone => (/behind/i.test(s) ? 'warning' : /caught up|active|source/i.test(s) ? 'success' : 'neutral')
+
+/// "Refresh · updated 4 s ago", ticking on its own so the page does not re-render every second.
+function RefreshButton({ at, onClick }: { at: number; onClick: () => void }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <button type="button" className="btn" onClick={onClick}>
+      Refresh · updated {Math.max(0, Math.round((now - at) / 1000))} s ago
+    </button>
+  )
+}
 
 export function MirrorMonitorPage() {
   const lockMirror = useLock('IMPHC_Mirror')
@@ -149,12 +163,14 @@ export function MirrorMonitorPage() {
   const [needs, setNeeds] = useState<Needs | null>(null)
   const [jobs, setJobs] = useState<CopyJob[]>([])
   const [register, setRegister] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState(() => Date.now())
 
   const load = useCallback(() => {
     apiFetch<Monitor>('/mirror/monitor')
       .then((m) => {
         setMon(m)
         setError(null)
+        setUpdatedAt(Date.now())
         if (m.isMember) apiFetch<Settings>('/mirror/config').then((s) => setSelf(String(s.memberSystemName ?? ''))).catch(() => undefined)
         if (m.isMember) apiFetch<Needs>('/mirror/copy/needs').then(setNeeds).catch(() => undefined)
         if (m.isMember) apiFetch<CopyJob[]>('/mirror/copy').then(setJobs).catch(() => undefined)
@@ -175,18 +191,15 @@ export function MirrorMonitorPage() {
     }
   }
 
-  const header = (
-    <div>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>Mirror / Monitor</div>
-      <h1 style={{ fontSize: 24 }}>Mirror Monitor</h1>
-    </div>
+  const head = (extra?: { description?: ReactNode; title?: string; actions?: ReactNode }) => (
+    <PageHeader breadcrumb="Mirror / Monitor" title={extra?.title ?? 'Mirror Monitor'} description={extra?.description} actions={extra?.actions} />
   )
-  if (error && !mon) return <>{header}<Err>Could not reach the IMPHC API: {error}</Err></>
-  if (!mon) return <>{header}<div className="card" style={{ padding: 18, fontSize: 13 }}>Loading…</div></>
+  if (error && !mon) return <>{head()}<Err>Could not reach the IMPHC API: {error}</Err></>
+  if (!mon) return <>{head()}<div className="card" style={{ padding: 18, fontSize: 13 }}>Loading…</div></>
   if (!mon.isMember)
     return (
       <>
-        {header}
+        {head()}
         <div className="card" style={{ padding: 18, fontSize: 13 }}>
           This instance is not a mirror member. Create or join a mirror under <a href="#/mirror/setup">Mirror / Setup</a>.
         </div>
@@ -195,100 +208,208 @@ export function MirrorMonitorPage() {
 
   const isPrimary = mon.role === 'Primary'
   const isAsync = mon.role === 'Async'
+  const pending = mon.pendingMembers ?? []
   const sectionTitle = (t: string) => <div style={{ padding: '16px 18px 0', fontSize: 13.5, fontWeight: 500 }}>{t}</div>
   const small = { padding: '4px 10px', fontSize: 12 }
+  const mirrorName = mon.mirrorName ?? ''
+  const status = (m: Row) => (m.CurrentRole === 'Async' ? m.DisplayStatus || m.CurrentStatus : m.CurrentStatus)
+  const connected = mon.members.filter((m) => statusTone(status(m)) === 'success').length
+  const total = mon.members.length
+  const anyDown = mon.members.some((m) => statusTone(status(m)) === 'danger')
+  const health: Tone = connected === total ? 'success' : anyDown ? 'danger' : 'warning'
+
+  const dangerItems: { t: string; d: string; b: string; c: Exclude<Confirm, null> }[] = [
+    isAsync
+      ? {
+          t: 'Promote this async member to failover',
+          d: 'If two failover members already exist, the current backup is demoted to a DR async member.',
+          b: 'Promote…',
+          c: {
+            title: 'Promote to failover member',
+            message: 'Promote this async member to a failover member. If two failover members already exist, the current backup is demoted to a DR async member.',
+            label: 'Promote',
+            path: '/mirror/promote',
+            body: {},
+          },
+        }
+      : {
+          t: 'Demote this failover member to DR async',
+          d: 'This member stops taking part in automatic failover. It keeps a copy of the data as a disaster-recovery async member.',
+          b: 'Demote…',
+          c: {
+            title: 'Demote to DR async',
+            message: 'Demote this failover member to a disaster-recovery async member. It stops taking part in automatic failover.',
+            label: 'Demote',
+            path: '/mirror/demote',
+            body: {},
+          },
+        },
+    {
+      t: 'Remove mirror configuration',
+      d: `This instance leaves ${mirrorName}. Mirrored databases stay on disk but are no longer kept in sync. You will be asked to type the mirror name.`,
+      b: 'Remove…',
+      c: {
+        title: 'Remove mirror configuration',
+        message: (
+          <>
+            Remove the mirror configuration of <b className="mono">{mirrorName}</b> from THIS instance. Mirrored databases stay unless you choose to delete them
+            below. This cannot be undone from here.
+          </>
+        ),
+        label: 'Remove mirror configuration',
+        path: '/mirror/remove',
+        body: {},
+        typed: mirrorName,
+      },
+    },
+  ]
 
   return (
     <>
-      {header}
+      {head({
+        title: mirrorName,
+        description: (
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <StatusPill tone={health} pill>
+              {health === 'success' ? 'Healthy' : health === 'danger' ? 'Member down' : 'Degraded'} - {connected} of {total} members connected
+            </StatusPill>
+            {mon.useSSL ? <StatusPill tone="neutral" pill>SSL/TLS</StatusPill> : <StatusPill tone="warning" pill>Traffic not encrypted</StatusPill>}
+            <span className="badge">You are on {self || 'this instance'} ({String(mon.role).toLowerCase()})</span>
+          </span>
+        ),
+        actions: <RefreshButton at={updatedAt} onClick={load} />,
+      })}
       {error && <Err>{error}</Err>}
-      <div className="card" style={{ padding: 18, display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span className="mono">{mon.mirrorName}</span>
-        <span className="badge badge-accent"><span className="dot" />{mon.role?.toUpperCase()}</span>
-        <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{/* $SYSTEM.Mirror.GetStatus flags come as ",DEFINED,ACTIVE,PRIMARY," */}
-          {String(mon.info ?? '').split(',').filter(Boolean).join(' · ')}</span>
-        <span className="badge">{mon.useSSL ? 'SSL/TLS' : 'No SSL/TLS'}</span>
-        {isPrimary && (mon.pendingMembers ?? []).length > 0 && (
-          <button {...lockMirror} className="btn btn-primary" onClick={() => setConfirm({
-            title: 'Authorize new members',
-            message: `Authorize ${(mon.pendingMembers ?? []).length} pending member(s) to join the SSL mirror: ${(mon.pendingMembers ?? []).map((r) => r.SSLComputerName ?? r.Name ?? '').join('; ')}`,
-            path: '/mirror/members/authorize', body: { dns: (mon.pendingMembers ?? []).map((r) => r.SSLComputerName) },
-          })}>Authorize pending members</button>
-        )}
-        <span style={{ flex: 1 }} />
-        <button className="btn" onClick={load}>Refresh</button>
-        {isAsync && (
-          <button {...lockMirror} className="btn" onClick={() => setConfirm({
-            title: 'Promote to failover member',
-            message: 'Promote this async member to a failover member. If two failover members already exist, the current backup is demoted to a DR async member.',
-            path: '/mirror/promote', body: {},
-          })}>Promote to failover</button>
-        )}
-        {!isAsync && (
-          <button {...lockMirror} className="btn" onClick={() => setConfirm({
-            title: 'Demote to DR async',
-            message: 'Demote this failover member to a disaster-recovery async member. It stops taking part in automatic failover.',
-            path: '/mirror/demote', body: {},
-          })}>Demote to DR async</button>
-        )}
-        <button {...lockMirror} className="btn" style={{ color: 'var(--danger)' }} onClick={() => setConfirm({
-          title: 'Leave mirror',
-          message: `Remove the mirror configuration of "${mon.mirrorName}" from THIS instance. Mirrored databases stay unless you choose to delete them below.`,
-          path: '/mirror/remove', body: {},
-        })}>Remove mirror configuration</button>
-      </div>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        {sectionTitle('Members')}
-        <DataTable<Row>
-          columns={[
-            { key: 'MemberName', label: 'Member', mono: true },
-            { key: 'DisplayType', label: 'Type' },
-            { key: 'CurrentRole', label: 'Role' },
-            { key: 'CurrentStatus', label: 'Status' },
-            { key: 'JournalLatency', label: 'Journal latency' },
-            { key: 'DatabaseLatency', label: 'Dejournal latency' },
-          ]}
-          rows={mon.members}
-          rowKey={(r) => r.MemberName}
-          renderActions={(r) =>
-            r.MemberName !== self && !isAsync && (isPrimary || r.DisplayType !== 'Failover') ? (
-              <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
-                title: `Remove member ${r.MemberName}`,
-                message: `Remove ${r.DisplayType === 'Failover' ? 'failover' : 'async'} member ${r.MemberName} from the mirror set (as the portal's Remove Other Mirror Member). The removed instance keeps its own copy of the mirror configuration: run Remove mirror configuration on it afterwards.`,
-                path: '/mirror/members/remove', body: { name: r.MemberName },
-              })}>Remove</button>
-            ) : null
-          }
-        />
-      </div>
-
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'center', paddingRight: 18 }}>
-          <div style={{ flex: 1 }}>{sectionTitle('Mirrored databases')}</div>
-          {isPrimary && <button {...lockMirror} className="btn" style={{ ...small, marginTop: 14 }} onClick={() => openAdd()}>Add database to mirror</button>}
+      {isPrimary && pending.length > 0 && (
+        <div role="status" className="callout" style={{ background: 'var(--warning-soft)', borderColor: 'var(--warning)', color: 'var(--text)', alignItems: 'center', flexWrap: 'wrap' }}>
+          <InfoIcon />
+          <span style={{ flex: '1 1 300px' }}>
+            <b>{pending.length} member{pending.length > 1 ? 's' : ''} waiting for authorization</b> to join this SSL mirror:{' '}
+            <span className="mono">{pending.map((r) => r.SSLComputerName ?? r.Name ?? '').join('; ')}</span>
+          </span>
+          <button
+            {...lockMirror}
+            className="btn btn-primary"
+            onClick={() =>
+              setConfirm({
+                title: 'Authorize new members',
+                message: `Authorize ${pending.length} pending member(s) to join the SSL mirror: ${pending.map((r) => r.SSLComputerName ?? r.Name ?? '').join('; ')}`,
+                label: 'Authorize',
+                tone: 'primary',
+                path: '/mirror/members/authorize',
+                body: { dns: pending.map((r) => r.SSLComputerName) },
+              })
+            }
+          >
+            Authorize
+          </button>
         </div>
-        <DataTable<Row>
-          columns={[
-            { key: 'Name', label: 'Name', mono: true },
-            { key: 'Directory', label: 'Directory', mono: true },
-            { key: 'MirrorStatus', label: 'Status' },
-            { key: 'Latency', label: 'Latency' },
-          ]}
-          rows={mon.databases}
-          rowKey={(r) => r.Directory}
-          renderActions={(r) => (
-            <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
-              title: `Remove ${r.Name} from mirror`,
-              message: `Remove database ${r.Name} (${r.Directory}) from the mirror on THIS member. Do it on every member; the primary last.`,
-              path: '/mirror/databases/remove', body: { directory: r.Directory },
-            })}>Remove from mirror</button>
-          )}
-        />
+      )}
+
+      <section aria-label="Members" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+        {mon.members.map((r) => {
+          const canRemove = r.MemberName !== self && !isAsync && (isPrimary || r.DisplayType !== 'Failover')
+          return (
+            <article key={r.MemberName} className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14, borderColor: r.CurrentRole === 'Primary' ? 'var(--accent)' : undefined }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span className="mono" style={{ fontSize: 18, fontWeight: 500 }}>{r.MemberName}</span>
+                <span className={r.CurrentRole === 'Primary' ? 'badge badge-accent' : 'badge'}>{r.CurrentRole}</span>
+              </div>
+              <div className="dim" style={{ fontSize: 14 }}>{r.DisplayType}{r.MemberName === self ? ' · this instance' : ''}</div>
+              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 8, fontSize: 14, alignItems: 'center' }}>
+                <dt className="dim">Status</dt>
+                <dd style={{ margin: 0 }}><StatusPill tone={statusTone(status(r))}>{status(r)}</StatusPill></dd>
+                <dt className="dim">Journal</dt>
+                <dd style={{ margin: 0 }}><StatusPill tone={latencyTone(r.JournalLatency)}>{r.JournalLatency}</StatusPill></dd>
+                <dt className="dim">Databases</dt>
+                <dd style={{ margin: 0 }}><StatusPill tone={latencyTone(r.DatabaseLatency)}>{r.DatabaseLatency}</StatusPill></dd>
+              </dl>
+              {canRemove && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span className="dim" style={{ fontSize: 14 }}>Member actions</span>
+                  <RowMenu label={`Member actions for ${r.MemberName}`}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-danger"
+                      disabled={lockMirror.disabled}
+                      title={lockMirror.title}
+                      onClick={() =>
+                        setConfirm({
+                          title: `Remove member ${r.MemberName}`,
+                          message: `Remove ${r.DisplayType === 'Failover' ? 'failover' : 'async'} member ${r.MemberName} from the mirror set (as the portal's Remove Other Mirror Member). The removed instance keeps its own copy of the mirror configuration: run Remove mirror configuration on it afterwards.`,
+                          label: 'Remove member',
+                          path: '/mirror/members/remove',
+                          body: { name: r.MemberName },
+                          typed: r.MemberName,
+                        })
+                      }
+                    >
+                      Remove member…
+                    </button>
+                  </RowMenu>
+                </div>
+              )}
+            </article>
+          )
+        })}
+      </section>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '16px 18px', borderBottom: '1px solid var(--border)' }}>
+          <div>
+            <h2 style={{ fontSize: 18 }}>Mirrored databases</h2>
+            <p className="dim" style={{ margin: '4px 0 0', fontSize: 14 }}>Data in these databases is copied to every member.</p>
+          </div>
+          {isPrimary && <button {...lockMirror} className="btn btn-primary" onClick={() => openAdd()}>Add database to mirror</button>}
+        </div>
+        {mon.databases.length === 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '36px 20px', textAlign: 'center' }}>
+            <div style={{ fontSize: 16, fontWeight: 500 }}>No database is mirrored yet</div>
+            <p className="dim" style={{ margin: 0, maxWidth: 620, fontSize: 14, lineHeight: 1.5 }}>
+              When you add one, IMPHC can make the first copy on the other members for you (an online backup: a few seconds of write-daemon pauses, whatever the
+              size) or show you the steps to do it by hand.
+            </p>
+          </div>
+        ) : (
+          <DataTable<Row>
+            columns={[
+              { key: 'Name', label: 'Name', mono: true },
+              { key: 'Directory', label: 'Directory', mono: true },
+              { key: 'MirrorStatus', label: 'Status' },
+              { key: 'Latency', label: 'Latency' },
+            ]}
+            rows={mon.databases}
+            rowKey={(r) => r.Directory}
+            renderActions={(r) => (
+              <RowMenu label={`Actions for ${r.Name}`}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-danger"
+                  disabled={lockMirror.disabled}
+                  title={lockMirror.title}
+                  onClick={() =>
+                    setConfirm({
+                      title: `Remove ${r.Name} from mirror`,
+                      message: `Remove database ${r.Name} (${r.Directory}) from the mirror on THIS member. Do it on every member; the primary last.`,
+                      label: 'Remove from mirror',
+                      path: '/mirror/databases/remove',
+                      body: { directory: r.Directory },
+                    })
+                  }
+                >
+                  Remove from mirror…
+                </button>
+              </RowMenu>
+            )}
+          />
+        )}
       </div>
 
       {mon.missingDatabases.length > 0 && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
           {sectionTitle('Mirrored databases missing on this member')}
           <DataTable<Row>
             columns={[{ key: 'Name', label: 'Mirror database' }]}
@@ -309,7 +430,7 @@ export function MirrorMonitorPage() {
       )}
 
       {needs && needs.local.length > 0 && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
           {sectionTitle('Mirrored databases waiting for activation / catch-up on this member')}
           <DataTable<Row>
             columns={[
@@ -324,7 +445,7 @@ export function MirrorMonitorPage() {
               <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
                 title: `Activate + catch up ${r.name}`,
                 message: `${r.kind === 'activate' ? 'Mark the copied database as active in the mirror, then' : 'Mount if needed and'} catch it up from the mirror journals.`,
-                path: '/mirror/copy/activate', body: { directory: r.directory },
+                label: 'Activate + Catch up', tone: 'primary', path: '/mirror/copy/activate', body: { directory: r.directory },
               })}>Activate + Catch up</button>
             )}
           />
@@ -332,7 +453,7 @@ export function MirrorMonitorPage() {
       )}
 
       {jobs.length > 0 && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
           {sectionTitle('Initial copy jobs (automatic)')}
           {jobs.slice(0, 5).map((j) => (
             <div key={j.id} style={{ padding: '10px 18px', fontSize: 13, borderTop: '1px solid var(--border)' }}>
@@ -349,7 +470,7 @@ export function MirrorMonitorPage() {
       {register && <RegisterModal onClose={() => setRegister(false)} onDone={() => { setRegister(false); load() }} />}
 
       {mon.asyncMembers.length > 0 && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
           {sectionTitle('Async members')}
           <DataTable<Row>
             columns={[{ key: 'Name', label: 'Member', mono: true }, { key: 'Type', label: 'Type' }, { key: 'Status', label: 'Status' }]}
@@ -360,7 +481,7 @@ export function MirrorMonitorPage() {
       )}
 
       {mon.trackedMirrors.length > 0 && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
           {sectionTitle('Mirrors tracked by this async member')}
           <DataTable<Row>
             columns={[
@@ -375,6 +496,19 @@ export function MirrorMonitorPage() {
           />
         </div>
       )}
+
+      <section aria-label="Danger zone" style={{ border: '1px solid var(--danger)', borderRadius: 12, padding: '4px 20px' }}>
+        <h2 style={{ fontSize: 18, margin: '16px 0 4px', color: 'var(--danger)' }}>Danger zone</h2>
+        {dangerItems.map((d, i) => (
+          <div key={d.t} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 16, padding: '16px 0', borderTop: i ? '1px solid var(--border)' : undefined }}>
+            <div style={{ flex: '1 1 380px' }}>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>{d.t}</div>
+              <div className="dim" style={{ fontSize: 14, lineHeight: 1.45 }}>{d.d}</div>
+            </div>
+            <button {...lockMirror} type="button" className="btn btn-danger" onClick={() => setConfirm(d.c)}>{d.b}</button>
+          </div>
+        ))}
+      </section>
 
       {confirm && (
         <ConfirmModal {...confirm} onClose={() => setConfirm(null)} onDone={() => { setConfirm(null); load() }} />
@@ -587,10 +721,11 @@ export function MirrorSetupPage() {
   }
 
   const header = (
-    <div>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>Mirror / Setup</div>
-      <h1 style={{ fontSize: 24 }}>Mirror Setup</h1>
-    </div>
+    <PageHeader
+      breadcrumb="Mirror / Setup"
+      title="Mirror Setup"
+      description={mon?.isMember ? 'Tune the settings of the mirror this instance belongs to.' : 'Create a new mirror on this instance, or join one that already exists. Pick a path, fill in the steps, then submit.'}
+    />
   )
   if (!mon) return <>{header}{msg && <Err>{msg.text}</Err>}</>
 
@@ -603,16 +738,21 @@ export function MirrorSetupPage() {
       <>
         {header}
         <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 560 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>1. Choose what this instance does</div>
+          <div role="group" aria-label="Setup action" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {(['create', 'failover', 'async'] as const).map((m) => (
-              <button key={m} className={mode === m ? 'btn btn-primary' : 'btn'} onClick={() => setMode(m)}>
+              <button key={m} type="button" aria-pressed={mode === m} className={mode === m ? 'btn btn-primary' : 'btn'} onClick={() => setMode(m)}>
                 {m === 'create' ? 'Create mirror' : m === 'failover' ? 'Join as failover' : 'Join as async'}
               </button>
             ))}
           </div>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>
+            2. {mode === 'create' ? 'Name the mirror and this member' : 'Point to the mirror you are joining'}
+          </div>
           {banner}
           <FormFields fields={fields} form={form} setForm={setForm} />
           {mode === 'create' && <FormFields fields={[['QOSTimeout', 'QoS timeout (ms)'], ['ArbiterNode', 'Arbiter (address|port)'], ['VirtualAddress', 'Virtual IP (CIDR)']]} form={form} setForm={setForm} />}
+          <div style={{ fontSize: 14, fontWeight: 600 }}>3. Security <span className="dim" style={{ fontWeight: 400 }}>(optional)</span></div>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
             <input type="checkbox" checked={!!form.useSSL} onChange={(e) => setForm({ ...form, useSSL: e.target.checked })} />
             Use SSL/TLS (creates/updates the %MirrorServer and %MirrorClient SSL configurations)
@@ -627,6 +767,7 @@ export function MirrorSetupPage() {
               </select>
             </Field>
           )}
+          <div style={{ fontSize: 14, fontWeight: 600 }}>4. {mode === 'create' ? 'Create it' : 'Join it'}</div>
           <div>
             <button className="btn btn-primary" disabled={busy || lockMirror.disabled} title={lockMirror.title} onClick={() => send('POST', path, withSSL(form), mode === 'create' ? 'Done.' : form.useSSL ? 'Done. On an SSL mirror the primary must authorize this member (Mirror / Monitor).' : 'Done.')}>
               {mode === 'create' ? 'Create mirror' : 'Join mirror'}
