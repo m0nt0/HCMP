@@ -1,0 +1,197 @@
+/// Mirror → Nodes: registry of the other mirror members IMPHC talks to (doc/plan.md §5, §9, §15.10).
+/// The password is write-only: stored AES-encrypted (IMPHC.Util.Secrets), never in any projection,
+/// error text or audit message. A node counts as "installed" iff its /api/imphc/health answers.
+Class IMPHC.Portal.Nodes Extends %RegisteredObject
+{
+
+ClassMethod Project(node As IMPHC.Data.Node) As %DynamicObject
+{
+    quit {
+        "id": (node.%Id()),
+        "hostname": (node.Hostname),
+        "webServerPort": (node.WebServerPort),
+        "useHttps": (node.UseHTTPS = 1),
+        "sslConfig": (node.SSLConfig),
+        "username": (node.IRISUsername),
+        "hasPassword": (node.IRISPasswordEncrypted '= ""),
+        "mirrorMemberName": (node.MirrorMemberName),
+        "mirrorRole": (node.MirrorRole),
+        "installed": (node.IMPHCInstalled = 1),
+        "state": (..State(node)),
+        "lastSeenUTC": (node.LastSeenUTC),
+        "lastSyncStatus": (node.LastSyncStatus)
+    }
+}
+
+/// Ready = IMPHC answered the last test; NeedsInstall = the node answered but has no IMPHC
+/// (M5 installs it via InstallHook); Unknown until the first test.
+ClassMethod State(node As IMPHC.Data.Node) As %String
+{
+    quit $SELECT(node.IMPHCInstalled: "Ready", node.LastSeenUTC '= "": "NeedsInstall", 1: "Unknown")
+}
+
+/// Installs (or upgrades) IMPHC on a registered node through its Atelier API (IMPHC.Install.Remote, M5),
+/// with the node's stored credentials, then re-tests it so its state/role are refreshed.
+ClassMethod Install(id As %String, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(IMPHC.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) {
+        set sc = $$$ERROR($$$GeneralError, "Node " _ id _ " not found")
+        quit {"ok": 0}
+    }
+    set baseUrl = $SELECT(node.UseHTTPS: "https", 1: "http") _ "://" _ node.Hostname _ ":" _ node.WebServerPort
+    set sc = ##class(IMPHC.Install.Remote).Install(baseUrl, node.IRISUsername, ##class(IMPHC.Util.Secrets).Decrypt(node.IRISPasswordEncrypted), .log)
+    set steps = []
+    for i = 1:1:+$GET(log) { do steps.%Push(log(i)) }
+    do ##class(IMPHC.Data.AuditLog).Record($USERNAME, "install", "Install IMPHC: " _ $SELECT($$$ISOK(sc): "OK", 1: $SYSTEM.Status.GetErrorText(sc)), node.Hostname)
+    set result = {"ok": ($$$ISOK(sc)), "log": (steps)}
+    if $$$ISOK(sc) set result.node = ..Test(id, .testSC)
+    quit result
+}
+
+ClassMethod List() As %DynamicArray
+{
+    set result = []
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM IMPHC_Data.Node ORDER BY Hostname")
+    while rs.%Next() { do result.%Push(..Project(##class(IMPHC.Data.Node).%OpenId(rs.%Get("ID")))) }
+    quit result
+}
+
+ClassMethod Get(id As %String, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(IMPHC.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
+    set sc = $$$OK
+    quit ..Project(node)
+}
+
+/// payload: hostname, webServerPort, useHttps, sslConfig, username, password (omit/empty on edit = keep).
+ClassMethod Save(node As IMPHC.Data.Node, payload As %DynamicObject) As %Status [ Private ]
+{
+    set:payload.%IsDefined("hostname") node.Hostname = $ZSTRIP(payload.hostname, "<>W")
+    set:payload.%IsDefined("webServerPort") node.WebServerPort = payload.webServerPort
+    set:payload.%IsDefined("useHttps") node.UseHTTPS = payload.useHttps
+    set:payload.%IsDefined("sslConfig") node.SSLConfig = payload.sslConfig
+    set:payload.%IsDefined("username") node.IRISUsername = payload.username
+    set:payload.%IsDefined("mirrorMemberName") node.MirrorMemberName = payload.mirrorMemberName
+    set:(payload.password '= "") node.IRISPasswordEncrypted = ##class(IMPHC.Util.Secrets).Encrypt(payload.password)
+    if (node.Hostname = "") || (+node.WebServerPort < 1) || (+node.WebServerPort > 65535) {
+        quit $$$ERROR($$$GeneralError, "hostname and a web port (1-65535) are required")
+    }
+    if node.IRISUsername = "" quit $$$ERROR($$$GeneralError, "username is required")
+    quit node.%Save()
+}
+
+ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(IMPHC.Data.Node).%New()
+    set sc = ..Save(node, payload)
+    do:$$$ISOK(sc) ##class(IMPHC.Data.AuditLog).Record($USERNAME, "nodes", "registered node " _ node.Hostname _ ":" _ node.WebServerPort, node.Hostname)
+    quit $SELECT($$$ISOK(sc): ..Project(node), 1: {})
+}
+
+ClassMethod Modify(id As %String, payload As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(IMPHC.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
+    // credentials/address changed: what we knew about it is stale until the next test
+    set sc = ..Save(node, payload)
+    do:$$$ISOK(sc) ##class(IMPHC.Data.AuditLog).Record($USERNAME, "nodes", "edited node " _ node.Hostname _ $SELECT(payload.password '= "": " (password replaced)", 1: ""), node.Hostname)
+    quit $SELECT($$$ISOK(sc): ..Project(node), 1: {})
+}
+
+ClassMethod Delete(id As %String, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(IMPHC.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
+    set host = node.Hostname, node = ""
+    set sc = ##class(IMPHC.Data.Node).%DeleteId(id)
+    do:$$$ISOK(sc) ##class(IMPHC.Data.AuditLog).Record($USERNAME, "nodes", "removed node " _ host, host)
+    quit {"ok": ($$$ISOK(sc))}
+}
+
+/// Calls the node's IMPHC REST API with its stored credentials (node-to-node channel used by Test, preview, apply).
+/// Returns the parsed JSON body; sc is an error for transport failures and HTTP >= 400 (code says which).
+ClassMethod Call(node As IMPHC.Data.Node, method As %String, path As %String, body As %DynamicObject = "", Output sc As %Status, Output code As %Integer, timeout As %Integer = 120) As %DynamicObject
+{
+    set sc = $$$OK, code = 0
+    set req = ##class(%Net.HttpRequest).%New()
+    set req.Server = node.Hostname, req.Port = node.WebServerPort, req.Timeout = timeout
+    if node.UseHTTPS set req.Https = 1, req.SSLConfiguration = node.SSLConfig
+    do req.SetHeader("Authorization", "Basic " _ $SYSTEM.Encryption.Base64Encode(node.IRISUsername _ ":" _ ##class(IMPHC.Util.Secrets).Decrypt(node.IRISPasswordEncrypted)))
+    if $ISOBJECT(body) {
+        set req.ContentType = "application/json"
+        do body.%ToJSON(req.EntityBody)
+    }
+    set sc = req.Send(method, "/api/imphc" _ path)
+    quit:$$$ISERR(sc) {}
+    set code = req.HttpResponse.StatusCode
+    set obj = {}
+    try { set obj = {}.%FromJSON(req.HttpResponse.Data) } catch {}
+    if code >= 400 {
+        set sc = $$$ERROR($$$GeneralError, "HTTP " _ code _ $SELECT(code = 401: " (credentials rejected)", obj.error '= "": ": " _ obj.error, 1: ""))
+    }
+    quit obj
+}
+
+/// Test connection: GET /health with the node's credentials, then /sync/settings for its mirror role
+/// (a node whose IMPHC predates M4 still counts as installed, role stays Unknown).
+ClassMethod Test(id As %String, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(IMPHC.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
+    set sc = $$$OK
+    set health = ..Call(node, "GET", "/health", , .hsc, .code, 20)
+    if $$$ISOK(hsc), health.status = "ok" {
+        set node.IMPHCInstalled = 1, node.LastSeenUTC = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
+        set info = ..Call(node, "GET", "/sync/settings", , .isc)
+        if $$$ISOK(isc) {
+            set node.MirrorRole = $SELECT(info.role = "": "Unknown", 1: info.role)
+            set:(info.memberName '= "") node.MirrorMemberName = info.memberName
+        }
+        set node.LastSyncStatus = "Connection OK"
+    } else {
+        set node.IMPHCInstalled = 0
+        // gateway answered but no IMPHC app (404) = needs install; transport error/401 = nothing learned
+        set:((code > 0) && (code '= 401)) node.LastSeenUTC = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
+        set node.LastSyncStatus = "Connection failed"
+    }
+    do node.%Save()
+    do ##class(IMPHC.Data.AuditLog).Record($USERNAME, "nodes", "test connection " _ node.Hostname _ ": " _ $SELECT(node.IMPHCInstalled: "ok, role " _ node.MirrorRole, 1: "failed " _ $SYSTEM.Status.GetOneErrorText($GET(hsc), 1)), node.Hostname)
+    set result = ..Project(node)
+    do result.%Set("ok", node.IMPHCInstalled = 1, "boolean")
+    if 'node.IMPHCInstalled do result.%Set("error", $SYSTEM.Status.GetErrorText($GET(hsc)))
+    quit result
+}
+
+/// Other mirror members from the local mirror (Monitor data + Config.MapMirrors addresses) so the admin
+/// only has to add web port + credentials. MirrorAddress is the member's mirror/private address, which
+/// is usually NOT its Web Gateway: shown as a starting point, editable.
+ClassMethod Suggestions() As %DynamicArray
+{
+    set result = []
+    set mon = ##class(IMPHC.Portal.Mirror).Monitor()
+    quit:'mon.isMember result
+    set local = ##class(IMPHC.Portal.Sync).LocalMemberName()
+    kill addr
+    set rs = ##class(%ResultSet).%New("Config.MapMirrors:List")
+    if $$$ISOK(rs.Execute(mon.mirrorName)) {
+        while rs.Next() { set addr(rs.Get("Name")) = rs.Get("MirrorAddress") }
+    }
+    set iter = mon.members.%GetIterator()
+    while iter.%GetNext(, .m) {
+        continue:(m.MemberName = local)
+        set member = m.MemberName
+        &sql(SELECT COUNT(*) INTO :count FROM IMPHC_Data.Node WHERE MirrorMemberName = :member)
+        do result.%Push({
+            "memberName": (m.MemberName),
+            "role": (m.CurrentRole),
+            "type": (m.DisplayType),
+            "address": ($GET(addr(m.MemberName))),
+            "registered": (+$GET(count) > 0)
+        })
+    }
+    quit result
+}
+
+}

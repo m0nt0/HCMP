@@ -1,0 +1,503 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { InfoIcon } from '../components/icons'
+import { Modal } from '../components/Modal'
+import { apiFetch } from '../lib/apiClient'
+
+// Mirror -> Config Sync (M4): the KeepMirrorConfigInSync toggle, and the baseline scan where the
+// PRIMARY is the source and every registered member is a target. Nothing is written until the
+// admin ticks items and confirms; "missing" items start ticked, "different" ones (an overwrite) do not.
+
+type Status = 'missing' | 'different' | 'identical'
+interface SyncSettings {
+  keepMirrorConfigInSync: number
+  isMirrorMember: number
+  role: string
+  isPrimary: number
+  memberName: string
+  lastFullScanUTC: string
+}
+interface PreviewNode {
+  id: string
+  hostname: string
+  memberName: string
+  role: string
+  ok: number
+  error?: string
+  extra: number
+}
+interface PreviewItem {
+  category: string
+  key: string
+  nodes: Record<string, Status>
+  warnings: Record<string, string>
+}
+interface Preview {
+  primary: { memberName: string; role: string }
+  scannedUTC: string
+  nodes: PreviewNode[]
+  items: PreviewItem[]
+}
+interface ApplyResult {
+  nodeId: string
+  hostname: string
+  category: string
+  key: string
+  ok: number
+  error?: string
+  warning?: string
+}
+interface AuditRow {
+  whenUTC: string
+  actor: string
+  category: string
+  message: string
+  targetNode: string
+}
+
+const CATEGORY: Record<string, string> = {
+  resource: 'Resources',
+  role: 'Roles',
+  user: 'Users',
+  sslconfig: 'SSL/TLS configurations',
+  x509: 'X.509 credentials',
+  database: 'Databases (configuration only)',
+  namespace: 'Namespaces',
+  mapglobal: 'Global mappings',
+  maproutine: 'Routine mappings',
+  mappackage: 'Package mappings',
+  webapp: 'Web applications',
+  task: 'Scheduled tasks',
+  interop: 'Interoperability default settings',
+}
+const WARNING_TEXT = 'All the local information on the primary node will be copied to the other ones.'
+
+const keyOf = (nodeId: string, it: PreviewItem) => `${nodeId}\u0001${it.category}\u0001${it.key}`
+
+function Err({ children }: { children: ReactNode }) {
+  return (
+    <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
+      <InfoIcon />
+      <span>{children}</span>
+    </div>
+  )
+}
+
+const statusColor = (s: Status) => (s === 'missing' ? 'var(--accent-text)' : s === 'different' ? 'var(--danger)' : 'var(--text-faint)')
+const select = {
+  fontFamily: 'var(--sans)',
+  fontSize: 13,
+  background: 'var(--bg)',
+  border: '1px solid var(--border-strong)',
+  borderRadius: 8,
+  padding: '6px 8px',
+  color: 'var(--text)',
+} as const
+
+export function MirrorSyncPage() {
+  const [settings, setSettings] = useState<SyncSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmEnable, setConfirmEnable] = useState(false)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [category, setCategory] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'missing' | 'different' | 'identical'>('')
+  const [search, setSearch] = useState('')
+  const [confirmApply, setConfirmApply] = useState(false)
+  const [applying, setApplying] = useState(false)
+  const [results, setResults] = useState<ApplyResult[] | null>(null)
+  const [audit, setAudit] = useState<AuditRow[]>([])
+
+  const loadSettings = useCallback(() => {
+    apiFetch<SyncSettings>('/sync/settings')
+      .then(setSettings)
+      .catch((e: Error) => setError(e.message))
+  }, [])
+  const loadAudit = useCallback(() => {
+    apiFetch<AuditRow[]>('/sync/audit?limit=50').then(setAudit).catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    loadSettings()
+    loadAudit()
+  }, [loadSettings, loadAudit])
+
+  const scan = useCallback(async () => {
+    setScanning(true)
+    setError(null)
+    setResults(null)
+    try {
+      const p = await apiFetch<Preview>('/sync/preview', { method: 'POST', body: '{}' })
+      setPreview(p)
+      // Default: tick only what is missing on a target. "different" = overwrite, never pre-ticked.
+      const init = new Set<string>()
+      for (const it of p.items) for (const [nid, st] of Object.entries(it.nodes)) if (st === 'missing') init.add(keyOf(nid, it))
+      setChecked(init)
+      loadSettings()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setScanning(false)
+    }
+  }, [loadSettings])
+
+  const setKeep = async (on: boolean) => {
+    try {
+      setSettings(await apiFetch<SyncSettings>('/sync/settings', { method: 'PUT', body: JSON.stringify({ keepMirrorConfigInSync: on, confirm: on }) }))
+      setConfirmEnable(false)
+      loadAudit()
+      if (on) scan()
+    } catch (e) {
+      setConfirmEnable(false)
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const nodes = useMemo(() => (preview?.nodes ?? []).filter((n) => n.ok), [preview])
+  const visible = useMemo(() => {
+    const needle = search.toLowerCase()
+    return (preview?.items ?? []).filter((it) => {
+      if (category && it.category !== category) return false
+      if (needle && !it.key.toLowerCase().includes(needle)) return false
+      const sts = nodes.map((n) => it.nodes[n.id])
+      if (statusFilter) return sts.includes(statusFilter)
+      return sts.some((s) => s !== 'identical') // identical everywhere = nothing to decide, hidden unless asked for
+    })
+  }, [preview, nodes, category, statusFilter, search])
+
+  const counts = useMemo(() => {
+    const c: Record<string, Record<Status, number>> = {}
+    for (const n of nodes) c[n.id] = { missing: 0, different: 0, identical: 0 }
+    for (const it of preview?.items ?? []) for (const n of nodes) c[n.id][it.nodes[n.id]]++
+    return c
+  }, [preview, nodes])
+
+  const selection = useMemo(() => {
+    const sel: { nodeId: string; category: string; key: string; status: Status }[] = []
+    for (const it of preview?.items ?? [])
+      for (const n of nodes) if (checked.has(keyOf(n.id, it))) sel.push({ nodeId: n.id, category: it.category, key: it.key, status: it.nodes[n.id] })
+    return sel
+  }, [preview, nodes, checked])
+
+  const toggle = (k: string, on: boolean) =>
+    setChecked((s) => {
+      const next = new Set(s)
+      if (on) next.add(k)
+      else next.delete(k)
+      return next
+    })
+  // select-all for one (target, category) over the rows currently shown
+  const toggleColumn = (nodeId: string, cat: string, on: boolean) =>
+    setChecked((s) => {
+      const next = new Set(s)
+      for (const it of visible) {
+        if (it.category !== cat || !it.nodes[nodeId] || it.nodes[nodeId] === 'identical') continue
+        if (on) next.add(keyOf(nodeId, it))
+        else next.delete(keyOf(nodeId, it))
+      }
+      return next
+    })
+
+  const apply = async () => {
+    setApplying(true)
+    try {
+      const r = await apiFetch<{ results: ApplyResult[] }>('/sync/apply', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: true, items: selection.map(({ nodeId, category, key }) => ({ nodeId, category, key })) }),
+      })
+      setConfirmApply(false)
+      await scan()
+      setResults(r.results)
+      loadAudit()
+    } catch (e) {
+      setConfirmApply(false)
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  const header = (
+    <div>
+      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>Mirror / Config Sync</div>
+      <h1 style={{ fontSize: 24 }}>Mirror Config Sync</h1>
+    </div>
+  )
+  if (!settings) return <>{header}{error ? <Err>{error}</Err> : <div className="card" style={{ padding: 18, fontSize: 13 }}>Loading…</div>}</>
+
+  const isPrimary = Boolean(settings.isPrimary)
+  const overwrites = selection.filter((s) => s.status === 'different').length
+  const perNode = (id: string) => selection.filter((s) => s.nodeId === id)
+  const shown = visible.slice(0, 500)
+  const groups = [...new Set(shown.map((i) => i.category))]
+
+  return (
+    <>
+      {header}
+      {error && <Err>{error}</Err>}
+
+      <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14, fontWeight: 500 }}>
+          <input
+            type="checkbox"
+            checked={Boolean(settings.keepMirrorConfigInSync)}
+            disabled={!isPrimary && !settings.keepMirrorConfigInSync}
+            onChange={(e) => (e.target.checked ? setConfirmEnable(true) : setKeep(false))}
+          />
+          Keep mirror member configuration up to date
+        </label>
+        <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+          Off by default. Turning it on starts with a scan and a preview where you choose what is copied; ongoing automatic replication arrives with a later milestone.
+          {!isPrimary && ` This member is ${settings.role || 'not a mirror member'}: the setting can only be enabled on the mirror primary.`}
+        </span>
+      </div>
+
+      {isPrimary && (
+        <div className="card" style={{ padding: 18, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13 }}>
+            <b>Source:</b> this primary ({settings.memberName}) &rarr; <b>targets:</b> the registered nodes (Mirror / Nodes).
+          </span>
+          <span style={{ flex: 1 }} />
+          {settings.lastFullScanUTC && <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>Last scan {settings.lastFullScanUTC} UTC</span>}
+          <button className="btn btn-primary" onClick={scan} disabled={scanning}>
+            {scanning ? 'Scanning…' : preview ? 'Rescan' : 'Scan and preview'}
+          </button>
+        </div>
+      )}
+
+      {preview && (
+        <>
+          <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 500 }}>
+              Source: {preview.primary.memberName} (Primary) &mdash; nothing is ever written to the primary.
+            </div>
+            {preview.nodes.map((n) => (
+              <div key={n.id} style={{ fontSize: 13, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                <b>
+                  Target {n.memberName || n.hostname} ({n.role})
+                </b>
+                {n.ok ? (
+                  <>
+                    <span style={{ color: statusColor('missing') }}>{counts[n.id].missing} missing</span>
+                    <span style={{ color: statusColor('different') }}>{counts[n.id].different} different</span>
+                    <span style={{ color: 'var(--text-faint)' }}>{counts[n.id].identical} identical</span>
+                    <span>{perNode(n.id).length} selected</span>
+                  </>
+                ) : (
+                  <span style={{ color: 'var(--danger)' }}>skipped: {n.error}</span>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} style={select}>
+              <option value="">All categories</option>
+              {Object.entries(CATEGORY).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} style={select}>
+              <option value="">Missing and different</option>
+              <option value="missing">Missing only</option>
+              <option value="different">Different only</option>
+              <option value="identical">Include identical</option>
+            </select>
+            <input placeholder="Filter by name…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ ...select, minWidth: 200 }} />
+            <span style={{ flex: 1 }} />
+            <button
+              className="btn"
+              onClick={() => {
+                const s = new Set<string>()
+                for (const it of preview.items) for (const [nid, st] of Object.entries(it.nodes)) if (st === 'missing') s.add(keyOf(nid, it))
+                setChecked(s)
+              }}
+            >
+              Select all missing
+            </button>
+            <button className="btn" onClick={() => setChecked(new Set())}>
+              Clear selection
+            </button>
+          </div>
+
+          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            {groups.length === 0 && <div style={{ padding: 18, fontSize: 13, color: 'var(--text-dim)' }}>Nothing to show: every member matches the primary for the current filter.</div>}
+            {groups.length > 0 && (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', color: 'var(--text-dim)' }}>
+                    <th style={{ padding: '10px 14px' }}>Item on the primary</th>
+                    {nodes.map((n) => (
+                      <th key={n.id} style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
+                        Write to {n.memberName || n.hostname}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((cat) => {
+                    const rows = shown.filter((i) => i.category === cat)
+                    return [
+                      <tr key={cat} style={{ background: 'var(--surface-tint)' }}>
+                        <td style={{ padding: '8px 14px', fontWeight: 500 }}>
+                          {CATEGORY[cat] ?? cat} <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}>({rows.length})</span>
+                        </td>
+                        {nodes.map((n) => {
+                          const sel = rows.filter((r) => r.nodes[n.id] && r.nodes[n.id] !== 'identical')
+                          const all = sel.length > 0 && sel.every((r) => checked.has(keyOf(n.id, r)))
+                          return (
+                            <td key={n.id} style={{ padding: '8px 14px' }}>
+                              {sel.length > 0 && (
+                                <label style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
+                                  <input type="checkbox" checked={all} onChange={(e) => toggleColumn(n.id, cat, e.target.checked)} />
+                                  select all ({sel.length})
+                                </label>
+                              )}
+                            </td>
+                          )
+                        })}
+                      </tr>,
+                      ...rows.map((it) => (
+                        <tr key={cat + it.key} style={{ borderTop: '1px solid var(--border)' }}>
+                          <td className="mono" style={{ padding: '8px 14px', wordBreak: 'break-all' }}>
+                            {it.key.replace('|', ' › ')}
+                          </td>
+                          {nodes.map((n) => {
+                            const st = it.nodes[n.id]
+                            const k = keyOf(n.id, it)
+                            return (
+                              <td key={n.id} style={{ padding: '8px 14px' }}>
+                                {st === 'identical' ? (
+                                  <span style={{ color: 'var(--text-faint)' }}>identical</span>
+                                ) : (
+                                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: statusColor(st) }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked.has(k)}
+                                      onChange={(e) => toggle(k, e.target.checked)}
+                                      aria-label={`${st === 'missing' ? 'Create' : 'Overwrite'} ${it.key} on ${n.memberName || n.hostname}`}
+                                    />
+                                    {st === 'missing' ? 'missing: will be created' : 'different: will be overwritten'}
+                                  </label>
+                                )}
+                                {it.warnings[n.id] && (
+                                  <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }} title={it.warnings[n.id]}>
+                                    Warning: certificate/key files differ or are missing (not copied)
+                                  </div>
+                                )}
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      )),
+                    ]
+                  })}
+                </tbody>
+              </table>
+            )}
+            {visible.length > shown.length && <div style={{ padding: 12, fontSize: 12, color: 'var(--text-dim)' }}>Showing the first {shown.length} of {visible.length} rows: narrow the filters.</div>}
+          </div>
+
+          <div className="card" style={{ padding: 14, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 8 }}>
+            <span style={{ fontSize: 13 }}>
+              {selection.length} selected
+              {nodes.map((n) => ` · ${n.memberName || n.hostname}: ${perNode(n.id).length}`)}
+              {overwrites > 0 && <b style={{ color: 'var(--danger)' }}> · {overwrites} overwrite existing configuration</b>}
+            </span>
+            <span style={{ flex: 1 }} />
+            <button className="btn btn-primary" disabled={selection.length === 0} onClick={() => setConfirmApply(true)}>
+              Apply selected…
+            </button>
+          </div>
+        </>
+      )}
+
+      {results && (
+        <div className="card" style={{ padding: 18 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 8 }}>
+            Result: {results.filter((r) => r.ok).length} applied, {results.filter((r) => !r.ok).length} failed
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <tbody>
+              {results.map((r) => (
+                <tr key={r.nodeId + r.category + r.key} style={{ borderTop: '1px solid var(--border)' }}>
+                  <td style={{ padding: '5px 8px', color: r.ok ? 'var(--accent-text)' : 'var(--danger)' }}>{r.ok ? 'OK' : 'ERROR'}</td>
+                  <td style={{ padding: '5px 8px' }}>{r.hostname}</td>
+                  <td style={{ padding: '5px 8px' }}>{CATEGORY[r.category] ?? r.category}</td>
+                  <td className="mono" style={{ padding: '5px 8px' }}>{r.key}</td>
+                  <td style={{ padding: '5px 8px', color: 'var(--text-dim)' }}>{r.error ?? r.warning ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="card" style={{ padding: 18 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 8 }}>Recent sync activity</div>
+        {audit.length === 0 ? (
+          <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>No sync activity yet.</span>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <tbody>
+              {audit.map((a, i) => (
+                <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
+                  <td className="mono" style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}>{a.whenUTC}</td>
+                  <td style={{ padding: '5px 8px' }}>{a.actor}</td>
+                  <td style={{ padding: '5px 8px' }}>{a.message}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {confirmEnable && (
+        <Modal title="Keep mirror configuration up to date" onClose={() => setConfirmEnable(false)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 14 }}>{WARNING_TEXT}</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="btn" onClick={() => setConfirmEnable(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={() => setKeep(true)}>
+                Yes, continue
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {confirmApply && (
+        <Modal title="Write to the other members?" onClose={() => setConfirmApply(false)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
+            <span>
+              From the primary <b>{preview?.primary.memberName}</b>, IMPHC will write {selection.length} item(s):
+            </span>
+            {nodes.map((n) => {
+              const mine = perNode(n.id)
+              return (
+                <div key={n.id}>
+                  <b>{n.memberName || n.hostname}</b>: {mine.filter((s) => s.status === 'missing').length} created
+                  {mine.some((s) => s.status === 'different') && (
+                    <b style={{ color: 'var(--danger)' }}>, {mine.filter((s) => s.status === 'different').length} overwritten</b>
+                  )}
+                </div>
+              )
+            })}
+            {overwrites > 0 && <span style={{ color: 'var(--danger)' }}>Overwritten objects lose their current settings on that member.</span>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button className="btn" onClick={() => setConfirmApply(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" disabled={applying} onClick={apply}>
+                {applying ? 'Applying…' : 'Apply'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

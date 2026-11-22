@@ -300,6 +300,8 @@ export function CrudListPage<T extends object>({
                         type={f.type === 'password' ? 'password' : f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
                         value={String(formValues[f.key] ?? '')}
                         placeholder={f.placeholder}
+                        // admin forms edit OTHER accounts: never let the browser fill in the admin's saved login
+                        autoComplete={f.type === 'password' ? 'new-password' : 'off'}
                         disabled={modal.mode === 'edit' && f.onlyOnCreate}
                         onChange={(e) => setFormValues((v) => ({ ...v, [f.key]: e.target.value }))}
                         style={inputStyle}

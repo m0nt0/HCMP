@@ -48,7 +48,7 @@ export function InstallRemotePage() {
   const field = (k: keyof typeof f, label: string, type = 'text', placeholder = '') => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 500, color: 'var(--text-dim)' }}>
       {label}
-      <input style={input} type={type} placeholder={placeholder} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+      <input style={input} type={type} autoComplete={type === 'password' ? 'new-password' : 'off'} placeholder={placeholder} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
     </label>
   )
   const ready = f.baseUrl && f.user && f.password && !busy
