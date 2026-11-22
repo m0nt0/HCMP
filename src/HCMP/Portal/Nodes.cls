@@ -98,6 +98,10 @@ ClassMethod Save(node As HCMP.Data.Node, payload As %DynamicObject) As %Status [
     if (node.Hostname = "") || (+node.WebServerPort < 1) || (+node.WebServerPort > 65535) {
         quit $$$ERROR($$$GeneralError, "hostname and a web port (1-65535) are required")
     }
+    set other = ##class(HCMP.Data.Node).HostPortIdxOpen(node.Hostname, node.WebServerPort)
+    if $ISOBJECT(other), (other.%Id() '= node.%Id()) {
+        quit $$$ERROR($$$GeneralError, node.Hostname _ ":" _ node.WebServerPort _ " is already registered")
+    }
     quit node.%Save()
 }
 

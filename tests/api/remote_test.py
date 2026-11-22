@@ -102,6 +102,15 @@ try:
     flat = str(r)
     check("local audit line for the write", c == 200 and "POST /resources -> " in flat and HOST2 in flat and "_SYSTEM" in flat, (c, flat[:200]))
     check("no audit line for reads, no credentials in it", "GET /health" not in flat and "Basic" not in flat and PW not in flat, flat[:200])
+    # one host, two instances on different web ports (e.g. two IRIS on one server): both registrable, exact dupes not
+    c1, a = call("POST", "/nodes", {"hostname": "zt-samehost", "webServerPort": 57001})
+    c2, b = call("POST", "/nodes", {"hostname": "zt-samehost", "webServerPort": 57002})
+    c3, d = call("POST", "/nodes", {"hostname": "zt-samehost", "webServerPort": 57001})
+    check("same host, different ports: both registered", c1 in (200, 201) and c2 in (200, 201), (c1, a, c2, b))
+    check("same host and port twice: refused with a clear message", c3 >= 400 and "already registered" in str(d), (c3, d))
+    for x in (a, b):
+        if isinstance(x, dict) and x.get("id"):
+            call("DELETE", "/nodes/%s" % x["id"])
     c, r = call("GET", "/nodes")
     check("node projection never exposes credentials", c == 200 and all("password" not in str(n).lower().replace("haspassword", "") for n in r), r)
 finally:

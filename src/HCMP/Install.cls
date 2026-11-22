@@ -34,6 +34,9 @@ ClassMethod Setup(verbose As %Boolean = 0) As %Status
     set:$$$ISOK(sc) sc = ##class(HCMP.Data.Settings).Get().%Save()
     // auto-sync task follows the (kept) flag: created/resumed if on, suspended if off - no-op on a fresh install
     set:$$$ISOK(sc) sc = ##class(HCMP.Portal.AutoSync).EnsureTask()
+    // registry is unique on host+port: rebuild the index so an upgraded install enforces it on existing rows
+    kill:$$$ISOK(sc) ^HCMP.Data.NodeI("HostnameIdx") // the old host-only index, no longer defined
+    set:$$$ISOK(sc) sc = ##class(HCMP.Data.Node).%BuildIndices()
     if $$$ISOK(sc) {
         set ^HCMP.Install("runs") = $increment(^HCMP.Install("runs")), ^HCMP.Install("version") = ..#Version
         do ..Note(.log, "settings and data globals kept as they were")

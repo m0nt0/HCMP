@@ -40,7 +40,8 @@ Property LastSeenUTC As %TimeStamp;
 
 Property LastSyncStatus As %String(MAXLEN = 255);
 
-Index HostnameIdx On Hostname [ Unique ];
+/// An instance is host + web port: several IRIS instances can sit on one server or behind one gateway host.
+Index HostPortIdx On (Hostname, WebServerPort) [ Unique ];
 
 Storage Default
 {
