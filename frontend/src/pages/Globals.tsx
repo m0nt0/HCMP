@@ -32,7 +32,7 @@ interface BrowseResult {
 
 /// System Explorer / Globals. List via %SYS.GlobalQuery:NameSpaceList; drill into a global to
 /// browse/edit/kill its nodes via %Library.Global:Get and %Studio.Global:Set/Kill
-/// (IMPHC.Portal.Globals — same mechanisms the real portal's global viewer/editor use).
+/// (HCMP.Portal.Globals — same mechanisms the real portal's global viewer/editor use).
 export function GlobalsPage() {
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')
@@ -127,7 +127,7 @@ export function GlobalsPage() {
 }
 
 function GlobalBrowseModal({ namespace, globalName, onClose }: { namespace: string; globalName: string; onClose: () => void }) {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [nodes, setNodes] = useState<GlobalNode[]>([])
   const [lastNode, setLastNode] = useState('')
   const [atEnd, setAtEnd] = useState(false)

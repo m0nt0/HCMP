@@ -148,12 +148,12 @@ function buildPayload(form: FormState) {
 }
 
 /// System Operations / Task Manager — full CRUD, form driven by the selected task type
-/// (IMPHC.Portal.Tasks: GET /task-types for the dropdown, GET /task-types/:class/schema for
+/// (HCMP.Portal.Tasks: GET /task-types for the dropdown, GET /task-types/:class/schema for
 /// that type's own fields). Scheduling supports Daily/Weekly/Monthly/On Demand — RunAfter (chain
 /// off another task) and MonthlySpecial ("2nd Saturday of the month") are deliberately left out
 /// of this form (real but niche modes; would need a task picker / week+day picker respectively).
 export function TasksPage() {
-  const lockOperate = useLock('IMPHC_Security')
+  const lockOperate = useLock('HCMP_Security')
   const [rows, setRows] = useState<TaskRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [taskTypes, setTaskTypes] = useState<string[]>([])
@@ -253,7 +253,7 @@ export function TasksPage() {
       />
 
       {!rows && !error && <Loading />}
-      <ErrorBox text={error && `Could not reach the IMPHC API: ${error}`} />
+      <ErrorBox text={error && `Could not reach the HCMP API: ${error}`} />
       {rows && (
         <DataTable<TaskRow>
           columns={[

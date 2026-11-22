@@ -3,7 +3,7 @@ import { apiFetch } from '../lib/apiClient'
 import { useNarrow } from '../lib/useNarrow'
 
 /// Typed config forms (redesign wave B1). Field kinds come from the IRIS classes via GET /config-meta/:area
-/// (IMPHC.Portal.ConfigMeta); a page only supplies optional groups/labels/units. Used by GenericConfig + SecuritySettings.
+/// (HCMP.Portal.ConfigMeta); a page only supplies optional groups/labels/units. Used by GenericConfig + SecuritySettings.
 
 export interface FieldMeta {
   type: 'boolean' | 'integer' | 'enum' | 'string'

@@ -47,7 +47,7 @@ import { TasksPage } from './pages/Tasks'
 // M15 unblocked parity
 import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
 
-// HashRouter for now since IMPHC is served as a Security.Applications web app path
+// HashRouter for now since HCMP is served as a Security.Applications web app path
 // (doc/plan.md §4) rather than from a server that can rewrite arbitrary sub-paths to
 // index.html; revisit if/when the web app config adds that rewrite.
 function App() {

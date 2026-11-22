@@ -647,7 +647,7 @@ export function MirrorSyncPage() {
         <Modal title="Write to the other members?" onClose={() => setConfirmApply(false)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
             <span>
-              From the primary <b>{preview?.primary.memberName}</b>, IMPHC will write {selection.length} item(s):
+              From the primary <b>{preview?.primary.memberName}</b>, HCMP will write {selection.length} item(s):
             </span>
             {nodes.map((n) => {
               const mine = perNode(n.id)

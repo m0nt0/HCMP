@@ -1,6 +1,6 @@
 """Initial copy of a newly mirrored database to the other members (doc/plan.md 15.18).
 Usage: python3 -I tests/api/mirror_copy_test.py   (lab: scripts/mirror-lab-up.sh -> c1 :52805, c2 :52806, c3 :52807)
-Env: IMPHC_C1/C2/C3 = API base URLs, PREFIX = container prefix (default imphc), SCALE_MB = "small,big" DB sizes of the scaling
+Env: HCMP_C1/C2/C3 = API base URLs, PREFIX = container prefix (default hcmp), SCALE_MB = "small,big" DB sizes of the scaling
 check (default "50,600"). Which of c1/c2 is the primary is detected; c3 is the async member. Uses `docker exec` for data
 (writes, global counts) and for the manual-mode backup copy. The copy never freezes: a write-daemon watchdog (IsWDSuspended polled
 every 10 ms + write latency, in its own IRIS session) runs during every automatic copy."""
@@ -8,10 +8,10 @@ import base64, hashlib, os, re, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-PFX = os.environ.get("PREFIX", "imphc")
-BASES = {1: os.environ.get("IMPHC_C1", "http://localhost:52805/api/imphc"),
-         2: os.environ.get("IMPHC_C2", "http://localhost:52806/api/imphc"),
-         3: os.environ.get("IMPHC_C3", "http://localhost:52807/api/imphc")}
+PFX = os.environ.get("PREFIX", "hcmp")
+BASES = {1: os.environ.get("HCMP_C1", "http://localhost:52805/api/hcmp"),
+         2: os.environ.get("HCMP_C2", "http://localhost:52806/api/hcmp"),
+         3: os.environ.get("HCMP_C3", "http://localhost:52807/api/hcmp")}
 CONT = {i: "%s-c%d" % (PFX, i) for i in BASES}
 GW = {i: "%s-c%d-gw" % (PFX, i) for i in BASES}  # registry address of each node: its gateway on the docker network, port 80
 SUF = str(int(time.time()))[-7:]
@@ -181,11 +181,11 @@ check("registry: backup node tested, member name learned", t.get("ok") and t.get
 
 # ---- authz: a viewer cannot start a copy or use the receive endpoints
 call(P, "DELETE", "/users/zt_cpview")
-call(P, "POST", "/users", {"Name": "zt_cpview", "Password": PW, "Roles": "IMPHC_Viewer", "PasswordNeverExpires": 1, "ChangePasswordOnNextLogin": 0})
+call(P, "POST", "/users", {"Name": "zt_cpview", "Password": PW, "Roles": "HCMP_Viewer", "PasswordNeverExpires": 1, "ChangePasswordOnNextLogin": 0})
 V = ("zt_cpview", PW)
 for path in ("/mirror/copy", "/mirror/copy/activate", "/mirror/copy/receive/begin", "/mirror/copy/receive/chunk"):
     c, r = call(P, "POST", path, {}, user=V)
-    check("viewer POST %s -> 403 IMPHC_Mirror" % path, c == 403 and "IMPHC_Mirror" in str(r), (c, r))
+    check("viewer POST %s -> 403 HCMP_Mirror" % path, c == 403 and "HCMP_Mirror" in str(r), (c, r))
 c, r = call(P, "GET", "/mirror/copy", user=V)
 check("viewer may read the copy jobs", c == 200 and isinstance(r, list), (c, r))
 call(P, "DELETE", "/users/zt_cpview")
@@ -214,7 +214,7 @@ total = count(P, dA, "W")
 check("primary has the writer's data (%d nodes in ^W)" % total, total > 100, total)
 check("backup has the 5000 initial nodes", count(B, dA, "G") == 5000, count(B, dA, "G"))
 check("backup has every write made during/after the copy", wait(lambda: count(B, dA, "W") == total), (count(B, dA, "W"), total))
-check("staging backup dir removed on the primary", "copy%s" % cid not in sh("docker", "exec", CONT[P], "ls", "/usr/irissys/mgr/imphc-copy/").stdout)
+check("staging backup dir removed on the primary", "copy%s" % cid not in sh("docker", "exec", CONT[P], "ls", "/usr/irissys/mgr/hcmp-copy/").stdout)
 check("Backup.General database list restored", list0 and db_list(P) == list0, (list0, db_list(P)))
 check("job recorded the manifest's firstJournalForRecovery", "journal" in str(j.get("firstJournalForRecovery", "")), j)
 c, aud = call(P, "GET", "/sync/audit")
@@ -239,7 +239,7 @@ check("copy of a non-mirrored directory refused", c == 400 and "not a mirrored" 
 c, r = call(B, "POST", "/mirror/copy", {"directory": dA})
 check("copy can only start on the primary", c == 400 and "primary" in str(r), (c, r))
 
-# ---- manual mode: add without copy, file copied by hand, Activate + Catch up from IMPHC
+# ---- manual mode: add without copy, file copied by hand, Activate + Catch up from HCMP
 NM = "ZTCM" + SUF
 dM = make_db(P, NM, 3000)
 c, r = call(P, "POST", "/mirror/databases", {"directory": dM, "mirrorDBName": NM, "copy": "manual"})
@@ -262,7 +262,7 @@ c, r = call(B, "POST", "/mirror/copy/activate", {"directory": dM})
 check("activate without a name for an unconfigured directory is refused", c == 400 and "name" in str(r), (c, r))
 for m in (B, A):
     c, r = call(m, "POST", "/mirror/copy/activate", {"directory": dM, "name": NM})
-    check("member c%d: Activate + Catch up via IMPHC" % m, ok(c, r), (c, r))
+    check("member c%d: Activate + Catch up via HCMP" % m, ok(c, r), (c, r))
     check("member c%d: caught up" % m, wait(lambda: caught_up(m, dM)), row(m, dM))
     check("member c%d: data present" % m, count(m, dM, "G") == 3000, count(m, dM, "G"))
 iris(P, 'set ^["^^%s"]After(1)=1' % dM)
@@ -316,7 +316,7 @@ c, r = call(B, "POST", "/mirror/copy/receive/finish", {"token": tok})
 check("finish with a garbage file fails", c == 400 and r.get("error"), (c, r))
 check("no database config left (garbage file)", call(B, "GET", "/databases/%s" % NX)[0] != 200, call(B, "GET", "/databases/%s" % NX))
 check("no stray IRIS.DAT left", "IRIS.DAT" not in sh("docker", "exec", CONT[B], "ls", dX).stdout)
-check("no stray staging file", "rx" not in sh("docker", "exec", CONT[B], "ls", "/usr/irissys/mgr/imphc-copy/").stdout)
+check("no stray staging file", "rx" not in sh("docker", "exec", CONT[B], "ls", "/usr/irissys/mgr/hcmp-copy/").stdout)
 # valid hash, named manifest.json but not a manifest: the restore fails after the config was created -> rolled back
 c, r = call(B, "POST", "/mirror/copy/receive/begin", {"directory": dX, "name": NX, "size": len(garbage), "sha256": h, "group": "ztbad", "file": "manifest.json"})
 tok = r.get("token")
@@ -325,7 +325,7 @@ c, r = call(B, "POST", "/mirror/copy/receive/finish", {"token": tok})
 check("finish with a fake manifest fails", c == 400 and r.get("error"), (c, r))
 check("no database config left (fake manifest)", call(B, "GET", "/databases/%s" % NX)[0] != 200, call(B, "GET", "/databases/%s" % NX))
 check("no stray IRIS.DAT / staging (fake manifest)", "IRIS.DAT" not in sh("docker", "exec", CONT[B], "ls", dX).stdout
-      and "rx" not in sh("docker", "exec", CONT[B], "ls", "/usr/irissys/mgr/imphc-copy/").stdout)
+      and "rx" not in sh("docker", "exec", CONT[B], "ls", "/usr/irissys/mgr/hcmp-copy/").stdout)
 c, r = call(B, "POST", "/mirror/copy/receive/begin", {"directory": dX, "name": NX, "size": 10, "sha256": "AAAA", "group": "x", "file": "../../etc/passwd"})
 check("receive/begin refuses a path outside the staging dir", c == 400, (c, r))
 c, r = call(P, "POST", "/mirror/copy/receive/begin", {"directory": dX, "name": NX, "size": 10, "sha256": "AAAA"})
@@ -359,7 +359,7 @@ if scale.get("small") and scale.get("big"):
     s, b = scale["small"]["susp"], scale["big"]["susp"]
     print("   WD scaling: small %d MB %.3f s, big %d MB %.3f s" % (SMALL, s, BIG, b), flush=True)
     check("WD suspension of the %d MB DB (%.2f s) <= 1.5 x %d MB DB (%.2f s) + 1 s" % (BIG, b, SMALL, s), b <= 1.5 * s + 1, scale)
-check("staging dir empty of copy dirs on the primary", "copy" not in sh("docker", "exec", CONT[P], "ls", "/usr/irissys/mgr/imphc-copy/").stdout)
+check("staging dir empty of copy dirs on the primary", "copy" not in sh("docker", "exec", CONT[P], "ls", "/usr/irissys/mgr/hcmp-copy/").stdout)
 
 # ---- cleanup (best effort; the lab is thrown away anyway)
 for nm, dS in extra:

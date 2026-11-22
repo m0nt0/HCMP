@@ -3,7 +3,7 @@ import { InfoIcon } from '../components/icons'
 import { PageHeader, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 
-// M5 self-install (doc/plan.md §15.11): probe another IRIS node and push IMPHC onto it through its
+// M5 self-install (doc/plan.md §15.11): probe another IRIS node and push HCMP onto it through its
 // Atelier REST API. The password only lives in this component's state and is sent per request.
 interface Info {
   atelier: number
@@ -59,15 +59,15 @@ export function InstallRemotePage() {
     <>
       <PageHeader
         breadcrumb="Mirror / Install"
-        title="Install IMPHC on a node"
-        description="Push IMPHC onto another IRIS instance (for example a new mirror member). Probe first to see what is there, then install."
+        title="Install HCMP on a node"
+        description="Push HCMP onto another IRIS instance (for example a new mirror member). Probe first to see what is there, then install."
       />
       <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 560 }}>
         <div className="callout">
           <InfoIcon />
           <span>
             Uses the target's Atelier REST API (/api/atelier). The account needs %Developer and %Admin_Secure on the target. If Atelier is
-            disabled there, install IMPHC manually.
+            disabled there, install HCMP manually.
           </span>
         </div>
         {field('baseUrl', 'Node web address', 'text', 'http://host:52773')}
@@ -78,7 +78,7 @@ export function InstallRemotePage() {
             Probe
           </button>
           <button className="btn btn-primary" disabled={!ready} onClick={() => run(true)}>
-            {busy ? 'Working…' : info?.installed ? 'Upgrade IMPHC' : 'Install IMPHC'}
+            {busy ? 'Working…' : info?.installed ? 'Upgrade HCMP' : 'Install HCMP'}
           </button>
         </div>
         {error && (
@@ -92,7 +92,7 @@ export function InstallRemotePage() {
             <span>{info.iris}</span>
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <StatusPill pill tone={info.atelier ? 'success' : 'danger'}>Atelier {info.atelier ? 'available' : 'not available'}</StatusPill>
-              <StatusPill pill tone={info.installed ? 'success' : 'neutral'}>IMPHC {info.installed ? `installed (v${info.version})` : 'not installed'}</StatusPill>
+              <StatusPill pill tone={info.installed ? 'success' : 'neutral'}>HCMP {info.installed ? `installed (v${info.version})` : 'not installed'}</StatusPill>
             </span>
           </div>
         )}

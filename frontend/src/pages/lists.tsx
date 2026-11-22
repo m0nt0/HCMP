@@ -65,7 +65,7 @@ interface User {
 export function UsersPage() {
   return (
     <CrudListPage<User>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / Users"
       title="Users"
       api={restCrud<User>('/users')}
@@ -125,7 +125,7 @@ interface Role {
 export function RolesPage() {
   return (
     <CrudListPage<Role>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / Roles"
       title="Roles"
       description="Named bundles of privileges that are granted to users and other roles. Built-in % roles are protected."
@@ -157,7 +157,7 @@ interface Resource {
 export function ResourcesPage() {
   return (
     <CrudListPage<Resource>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / Resources"
       title="Resources"
       description="Securable assets (databases, services, applications) that roles grant access to. Built-in % resources are protected."
@@ -194,7 +194,7 @@ interface Application {
 export function ApplicationsPage() {
   return (
     <CrudListPage<Application>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / Applications"
       title="Applications"
       description="Web applications and REST endpoints served by this instance. IRIS built-in applications are protected."
@@ -246,7 +246,7 @@ interface SSLConfig {
 export function SSLConfigsPage() {
   return (
     <CrudListPage<SSLConfig>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / SSL/TLS Configs"
       title="SSL/TLS Configurations"
       description="Named TLS settings (certificates, keys, protocols) referenced by servers and connections."
@@ -290,10 +290,10 @@ interface Database {
 /// Configuration): day-to-day operators taking a database offline/online live under Operations,
 /// while provisioning a new one lives under Configuration. One page, two doors in the sidebar.
 export function DatabasesPage() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   return (
     <CrudListPage<Database>
-      needs="IMPHC_Config"
+      needs="HCMP_Config"
       breadcrumb="Configuration / Databases"
       title="Databases"
       description="Local and remote (ECP) databases. Create registers the entry and the database file; mount or dismount from the row menu."
@@ -373,7 +373,7 @@ interface Namespace {
 export function NamespacesPage() {
   return (
     <CrudListPage<Namespace>
-      needs="IMPHC_Config"
+      needs="HCMP_Config"
       breadcrumb="System Administration / Configuration / Namespaces"
       title="Namespaces"
       description="Logical groupings of globals and routines. Built-in namespaces are protected."
@@ -404,7 +404,7 @@ interface Service {
 export function ServicesPage() {
   return (
     <CrudListPage<Service>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / Services"
       title="Services"
       description="Fixed set of built-in services: enable and configure, but not create or delete."
@@ -436,7 +436,7 @@ interface PhoneProvider {
 export function PhoneProvidersPage() {
   return (
     <CrudListPage<PhoneProvider>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / Two-Factor Phone Providers"
       title="Two-Factor Phone Providers"
       description="SMS gateways used to deliver two-factor codes via text message."
@@ -465,7 +465,7 @@ interface X509Credential {
 export function X509CredentialsPage() {
   return (
     <CrudListPage<X509Credential>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / X.509 Credentials"
       title="X.509 Credentials"
       description="Certificate and key pairs used for SSL client auth, JWT and document signing."
@@ -501,7 +501,7 @@ interface LDAPConfig {
 export function LDAPConfigsPage() {
   return (
     <CrudListPage<LDAPConfig>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / LDAP"
       title="LDAP Configurations"
       description="Per-connection LDAP settings used for LDAP authentication."
@@ -537,7 +537,7 @@ interface OAuth2Client {
 export function OAuth2ClientsPage() {
   return (
     <CrudListPage<OAuth2Client>
-      needs="IMPHC_Security"
+      needs="HCMP_Security"
       breadcrumb="Security / OAuth 2.0"
       title="OAuth 2.0 / OpenID Connect Clients"
       description="OAuth 2.0 / OpenID Connect clients of this instance. Edit or delete existing ones; creating needs a server definition."
@@ -572,7 +572,7 @@ interface ReportServer {
 export function ReportServersPage() {
   return (
     <CrudListPage<ReportServer>
-      needs="IMPHC_Config"
+      needs="HCMP_Config"
       breadcrumb="Configuration / Report Servers"
       title="Report Servers"
       description="Zen Reports rendering back-ends (PDF/print generation)."
@@ -604,7 +604,7 @@ interface ServerListener {
 export function ServersPage() {
   return (
     <CrudListPage<ServerListener>
-      needs="IMPHC_Config"
+      needs="HCMP_Config"
       breadcrumb="Connectivity / Servers"
       title="Servers"
       description="SuperServer listeners and the protocols each port accepts. Editing the port you are connected through can disconnect you."

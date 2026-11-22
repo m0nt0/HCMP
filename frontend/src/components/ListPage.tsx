@@ -55,7 +55,7 @@ export function ListPage<T extends object>({
       {state.status === 'error' && (
         <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
           <InfoIcon />
-          <span>Could not reach the IMPHC API: {state.error}</span>
+          <span>Could not reach the HCMP API: {state.error}</span>
         </div>
       )}
       {state.status === 'ready' && <DataTable columns={columns} rows={state.rows} rowKey={rowKey} />}

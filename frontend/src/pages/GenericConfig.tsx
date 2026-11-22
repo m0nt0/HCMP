@@ -10,10 +10,10 @@ import { CONFIG_MAPS } from './configMaps'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
-/// Editor for the CPF-file-backed `Config.*` singleton areas (IMPHC.Portal.ConfigSingleton). Field kinds, ranges and
-/// help come from the IRIS classes (IMPHC.Portal.ConfigMeta); groups/labels/units from pages/configMaps.ts.
+/// Editor for the CPF-file-backed `Config.*` singleton areas (HCMP.Portal.ConfigSingleton). Field kinds, ranges and
+/// help come from the IRIS classes (HCMP.Portal.ConfigMeta); groups/labels/units from pages/configMaps.ts.
 export function ConfigSingletonPage({ area, title, breadcrumb, description }: { area: string; title: string; breadcrumb: string; description?: string }) {
-  const lockConfig = useLock('IMPHC_Config')
+  const lockConfig = useLock('HCMP_Config')
   const [values, setValues] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const meta = useConfigMeta(area)
@@ -60,11 +60,11 @@ interface ConfigListRow {
 }
 
 /// Generic list editor for the CPF-file-backed `Config.*` keyed areas
-/// (IMPHC.Portal.ConfigList) — ECP App/Data Servers, External Language Servers, magnetic tapes,
+/// (HCMP.Portal.ConfigList) — ECP App/Data Servers, External Language Servers, magnetic tapes,
 /// Work Queue Manager, the "Devices" additional-settings area. Same reasoning as
 /// ConfigSingletonPage: every property is a generic text field, no per-area field list to maintain.
 export function ConfigListPage({ area, title, breadcrumb, description }: { area: string; title: string; breadcrumb: string; description?: string }) {
-  const lockConfig = useLock('IMPHC_Config')
+  const lockConfig = useLock('HCMP_Config')
   const [rows, setRows] = useState<ConfigListRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [modal, setModal] = useState<{ mode: 'create' } | { mode: 'edit'; name: string } | null>(null)

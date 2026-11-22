@@ -36,14 +36,14 @@ function errorText(text: string): string {
   }
 }
 
-/// Multipart file upload (certificates → <mgr>/certs, see IMPHC.Portal.Certificates). Deliberately
+/// Multipart file upload (certificates → <mgr>/certs, see HCMP.Portal.Certificates). Deliberately
 /// not routed through apiFetch: that helper always forces `Content-Type: application/json`, which
 /// would stomp the multipart boundary the browser needs to set itself for FormData bodies.
 export function uploadFile<T>(path: string, file: File): Promise<T> {
   const run = async (): Promise<T> => {
     const body = new FormData()
     body.append('file', file)
-    const res = await fetch(`/api/imphc${path}`, {
+    const res = await fetch(`/api/hcmp${path}`, {
       method: 'POST',
       headers: authHeader ? { Authorization: authHeader } : {},
       body,
@@ -68,7 +68,7 @@ export function uploadFile<T>(path: string, file: File): Promise<T> {
 
 export function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const run = async (): Promise<T> => {
-    const res = await fetch(`/api/imphc${path}`, {
+    const res = await fetch(`/api/hcmp${path}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',

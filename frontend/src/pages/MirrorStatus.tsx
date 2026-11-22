@@ -13,7 +13,7 @@ export function MirrorStatusPage() {
       <PageHeader
         breadcrumb="Mirror / Status"
         title="Mirror Status"
-        description="Quick view of this instance's mirror membership and its other members. Manage the mirror under Monitor and Setup. Nothing on this page is ever changed by IMPHC's config-sync feature."
+        description="Quick view of this instance's mirror membership and its other members. Manage the mirror under Monitor and Setup. Nothing on this page is ever changed by HCMP's config-sync feature."
       />
 
       {mirror.status === 'loading' && (
@@ -25,7 +25,7 @@ export function MirrorStatusPage() {
       {mirror.status === 'error' && (
         <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
           <InfoIcon />
-          <span>Could not reach the IMPHC API: {mirror.error}</span>
+          <span>Could not reach the HCMP API: {mirror.error}</span>
         </div>
       )}
 

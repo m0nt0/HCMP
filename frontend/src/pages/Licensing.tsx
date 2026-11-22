@@ -38,7 +38,7 @@ interface LicenseServer {
 /// System Operations → Licensing. Key details + live connection/server lists from $SYSTEM.License
 /// (doc/plan.md M9), plus key activation (M15: upload → validate → activate).
 export function LicensingPage() {
-  const lockSecurity = useLock('IMPHC_Security')
+  const lockSecurity = useLock('HCMP_Security')
   const [key, setKey] = useState<LicenseKey | null>(null)
   const [connections, setConnections] = useState<Connection[] | null>(null)
   const [servers, setServers] = useState<LicenseServer[] | null>(null)

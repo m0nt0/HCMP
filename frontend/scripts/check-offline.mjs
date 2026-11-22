@@ -1,4 +1,4 @@
-// postbuild: IMPHC must work offline and be served entirely by IRIS (installer XML / Atelier install).
+// postbuild: HCMP must work offline and be served entirely by IRIS (installer XML / Atelier install).
 // Fails the build when dist/ loads anything from another host or points at an unresolved node_modules path
 // (vite leaves a url() untouched when the file is missing, e.g. fonts after a merge without `npm ci`).
 import { readdirSync, readFileSync } from 'node:fs'

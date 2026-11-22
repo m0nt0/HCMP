@@ -30,7 +30,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
             <img src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={26} height={26} style={{ borderRadius: 7 }} />
           </div>
           <div>
-            <div style={{ fontFamily: 'var(--serif)', fontWeight: 500, fontSize: 17 }}>IMPHC</div>
+            <div style={{ fontFamily: 'var(--serif)', fontWeight: 500, fontSize: 17 }}>HCMP</div>
             <div style={{ fontSize: 10, color: 'var(--text-faint)' }}>HardCore Management Portal</div>
           </div>
         </div>

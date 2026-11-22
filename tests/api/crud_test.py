@@ -1,5 +1,5 @@
-"""Write round-trip tests for IMPHC REST API: create -> read -> modify -> read -> delete.
-Usage: [IMPHC_BASE=http://localhost:52774/api/imphc] python3 -I tests/api/crud_test.py  (run against the mirror primary)"""
+"""Write round-trip tests for HCMP REST API: create -> read -> modify -> read -> delete.
+Usage: [HCMP_BASE=http://localhost:52774/api/hcmp] python3 -I tests/api/crud_test.py  (run against the mirror primary)"""
 import sys, os, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from api import call

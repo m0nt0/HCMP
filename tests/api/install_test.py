@@ -1,17 +1,17 @@
-"""M5 self-install tests: install IMPHC from a source node onto a bare target through the target's Atelier API.
+"""M5 self-install tests: install HCMP from a source node onto a bare target through the target's Atelier API.
 Usage: python3 -I tests/api/install_test.py
-Lab (see doc/plan.md 15.11): source imphc-m5a (host :52792, IMPHC installed), target imphc-m5b (host :52793,
-inside the docker network http://imphc-m5b-gw). The test resets the target with `docker exec` (removes IMPHC,
-creates a %Developer-only user, toggles the /api/atelier web app). Env: IMPHC_BASE (source API), IMPHC_TARGET_URL
-(target as seen from the source), IMPHC_TARGET_HOST (target as seen from here), IMPHC_TARGET_CONTAINER."""
+Lab (see doc/plan.md 15.11): source hcmp-m5a (host :52792, HCMP installed), target hcmp-m5b (host :52793,
+inside the docker network http://hcmp-m5b-gw). The test resets the target with `docker exec` (removes HCMP,
+creates a %Developer-only user, toggles the /api/atelier web app). Env: HCMP_BASE (source API), HCMP_TARGET_URL
+(target as seen from the source), HCMP_TARGET_HOST (target as seen from here), HCMP_TARGET_CONTAINER."""
 import os, re, subprocess, sys, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-api.BASE = os.environ.get("IMPHC_BASE", "http://localhost:52792/api/imphc")
-TARGET = os.environ.get("IMPHC_TARGET_URL", "http://imphc-m5b-gw")
-HOST = os.environ.get("IMPHC_TARGET_HOST", "http://localhost:52793")
-CONT = os.environ.get("IMPHC_TARGET_CONTAINER", "imphc-m5b")
+api.BASE = os.environ.get("HCMP_BASE", "http://localhost:52792/api/hcmp")
+TARGET = os.environ.get("HCMP_TARGET_URL", "http://hcmp-m5b-gw")
+HOST = os.environ.get("HCMP_TARGET_HOST", "http://localhost:52793")
+CONT = os.environ.get("HCMP_TARGET_CONTAINER", "hcmp-m5b")
 HERE = os.path.dirname(os.path.abspath(__file__))
 results = []
 
@@ -38,13 +38,13 @@ def get(path):
         return e.code, e.headers, b""
 
 
-# reset: no IMPHC on the target, a %Developer-only user
-iris('do ##class(Security.Applications).Delete("/imphc") do ##class(Security.Applications).Delete("/api/imphc") '
-     'do $SYSTEM.OBJ.DeletePackage("IMPHC") do ##class(Security.Users).Delete("m5dev") '
+# reset: no HCMP on the target, a %Developer-only user
+iris('do ##class(Security.Applications).Delete("/hcmp") do ##class(Security.Applications).Delete("/api/hcmp") '
+     'do $SYSTEM.OBJ.DeletePackage("HCMP") do ##class(Security.Users).Delete("m5dev") '
      'write ##class(Security.Users).Create("m5dev","%Developer","sys")')
 
 c, r = api.call("POST", "/install/probe", body())
-check("probe: target reachable, Atelier on, IMPHC not installed",
+check("probe: target reachable, Atelier on, HCMP not installed",
       c == 200 and r["info"]["atelier"] == 1 and r["info"]["installed"] == 0, (c, r))
 
 c, r = api.call("POST", "/install/remote", body(pw="wrong-secret-pw"))
@@ -57,7 +57,7 @@ check("%Developer-only user -> privilege error", c == 400 and "Missing privilege
 iris('set p("Enabled")=0 write ##class(Security.Applications).Modify("/api/atelier",.p)')
 try:
     c, r = api.call("POST", "/install/remote", body())
-    check("Atelier disabled -> 'install manually' error", c == 400 and "install IMPHC manually" in r.get("error", ""), (c, r))
+    check("Atelier disabled -> 'install manually' error", c == 400 and "install HCMP manually" in r.get("error", ""), (c, r))
 finally:
     iris('set p("Enabled")=1 write ##class(Security.Applications).Modify("/api/atelier",.p)')
 
@@ -68,12 +68,12 @@ check("log has upload/compile/setup steps",
 
 c, r = api.call("POST", "/install/probe", body())
 c2, h = api.call("GET", "/health")
-check("probe: installed, version equals source", c == 200 and r["info"]["installed"] == 1 and r["info"]["version"] == h["imphcVersion"], (r, h))
+check("probe: installed, version equals source", c == 200 and r["info"]["installed"] == 1 and r["info"]["version"] == h["hcmpVersion"], (r, h))
 
-for path in ("/imphc/", "/imphc/index.html"):
+for path in ("/hcmp/", "/hcmp/index.html"):
     st, hd, data = get(path)
     check("SPA " + path, st == 200 and b'id="root"' in data, st)
-js = re.search(rb'src="(/imphc/assets/[^"]+\.js)"', get("/imphc/index.html")[2])
+js = re.search(rb'src="(/hcmp/assets/[^"]+\.js)"', get("/hcmp/index.html")[2])
 st, hd, data = get(js.group(1).decode()) if js else (0, {}, b"")
 check("hashed JS asset: application/javascript + immutable cache",
       st == 200 and hd.get("Content-Type", "").startswith("application/javascript") and "immutable" in hd.get("Cache-Control", ""), (st, dict(hd)))
@@ -82,8 +82,8 @@ c, r = api.call("POST", "/install/remote", body())
 check("re-install (upgrade) is idempotent", c == 200 and any("upgrading" in l for l in r.get("log", [])), (c, r))
 
 p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "crud_test.py")], capture_output=True, text=True,
-                   env={**os.environ, "IMPHC_BASE": HOST + "/api/imphc"})
-check("crud_test.py 48/48 on the installed target", "48/48 passed" in p.stdout, p.stdout[-300:])
+                   env={**os.environ, "HCMP_BASE": HOST + "/api/hcmp"})
+check("crud_test.py full pass on the installed target", re.search(r"(\d+)/\1 passed", p.stdout), p.stdout[-300:])
 
 print("%d/%d passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

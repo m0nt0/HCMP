@@ -20,7 +20,7 @@ export interface Leaf {
   label: string
   to?: string // omitted = not built yet, rendered as inert text (matches the mockup convention)
   requires?: FeatureName // license feature (GET /license/features); unlicensed = disabled + route guarded. Add it here for new entries.
-  needs?: Permission // IMPHC resource (GET /me) needed to open the page; default IMPHC_View. Missing = disabled + "Requires <resource>" tooltip
+  needs?: Permission // HCMP resource (GET /me) needed to open the page; default HCMP_View. Missing = disabled + "Requires <resource>" tooltip
 }
 
 /// The leaf that owns a route, for AppShell's route guard.
@@ -121,9 +121,9 @@ export const groups: Group[] = [
       { label: 'Status', to: '/mirror', requires: 'mirror' },
       { label: 'Monitor', to: '/mirror/monitor', requires: 'mirror' },
       { label: 'Setup', to: '/mirror/setup', requires: 'mirror' },
-      { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror', needs: 'IMPHC_Mirror' }, // M4
-      { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror', needs: 'IMPHC_Mirror' },
-      { label: 'Install on node', to: '/mirror/install', requires: 'mirror', needs: 'IMPHC_Mirror' },
+      { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror', needs: 'HCMP_Mirror' }, // M4
+      { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror', needs: 'HCMP_Mirror' },
+      { label: 'Install on node', to: '/mirror/install', requires: 'mirror', needs: 'HCMP_Mirror' },
     ],
   },
   // M15 unblocked parity
@@ -132,7 +132,7 @@ export const groups: Group[] = [
     label: 'Encryption & Integration',
     icon: <ShieldIcon />,
     leaves: [
-      { label: 'Encryption', to: '/encryption', needs: 'IMPHC_Security' },
+      { label: 'Encryption', to: '/encryption', needs: 'HCMP_Security' },
       { label: 'Managed File Transfer', to: '/mft-connections' },
       { label: 'IntegratedML Configurations', to: '/ml-configs', requires: 'integratedML' },
       { label: 'xDBC Error Log', to: '/xdbc-errors' },
@@ -167,7 +167,7 @@ export function Sidebar({ drawerOpen, onClose }: { drawerOpen: boolean; onClose:
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <img src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={26} height={26} style={{ borderRadius: 7 }} />
           <div>
-            <div className="sidebar-brand-name">IMPHC</div>
+            <div className="sidebar-brand-name">HCMP</div>
             <div className="sidebar-brand-tag">HardCore Management Portal</div>
           </div>
         </div>
@@ -195,14 +195,14 @@ export function Sidebar({ drawerOpen, onClose }: { drawerOpen: boolean; onClose:
           </button>
           {isOpen(group.key) &&
             group.leaves.map((leaf) =>
-              leaf.to && !can(me, leaf.needs ?? 'IMPHC_View') ? (
+              leaf.to && !can(me, leaf.needs ?? 'HCMP_View') ? (
                 <span
                   key={leaf.label}
                   className="navleaf disabled"
                   tabIndex={0}
                   aria-disabled="true"
-                  title={requiresText(leaf.needs ?? 'IMPHC_View')}
-                  aria-description={requiresText(leaf.needs ?? 'IMPHC_View')}
+                  title={requiresText(leaf.needs ?? 'HCMP_View')}
+                  aria-description={requiresText(leaf.needs ?? 'HCMP_View')}
                 >
                   {leaf.label}
                 </span>

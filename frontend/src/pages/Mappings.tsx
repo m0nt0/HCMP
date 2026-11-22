@@ -21,7 +21,7 @@ const SECTIONS: { type: MapType; label: string; endpoint: string; placeholder: s
 ]
 
 /// System Administration / Configuration / Mappings, one namespace at a time
-/// (IMPHC.Portal.Mappings — Config.MapGlobals/MapRoutines/MapPackages).
+/// (HCMP.Portal.Mappings — Config.MapGlobals/MapRoutines/MapPackages).
 export function MappingsPage() {
   const [namespace, setNamespace] = useState('USER')
   const [appliedNamespace, setAppliedNamespace] = useState('USER')
@@ -64,7 +64,7 @@ function MappingSection({
   namespace: string
   section: { type: MapType; label: string; endpoint: string; placeholder: string }
 }) {
-  const lockConfig = useLock('IMPHC_Config')
+  const lockConfig = useLock('HCMP_Config')
   const [rows, setRows] = useState<MappingRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')

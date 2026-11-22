@@ -7,7 +7,7 @@ import { PageHeader, RowMenu, StatusPill, type Tone } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
-// Mirror management (M16, doc/plan.md §15): Monitor + Setup pages over /api/imphc/mirror/*.
+// Mirror management (M16, doc/plan.md §15): Monitor + Setup pages over /api/hcmp/mirror/*.
 // Row keys are the SYS.Mirror query column names, passed through unchanged by the backend.
 
 interface Row {
@@ -88,7 +88,7 @@ function ConfirmModal({
   onClose,
   onDone,
 }: Exclude<Confirm, null> & { onClose: () => void; onDone: () => void }) {
-  const lockMirror = useLock('IMPHC_Mirror')
+  const lockMirror = useLock('HCMP_Mirror')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [opts, setOpts] = useState<{ deleteDatabases: boolean; cleanJournal: boolean }>({ deleteDatabases: false, cleanJournal: false })
@@ -154,7 +154,7 @@ function RefreshButton({ at, onClick }: { at: number; onClick: () => void }) {
 }
 
 export function MirrorMonitorPage() {
-  const lockMirror = useLock('IMPHC_Mirror')
+  const lockMirror = useLock('HCMP_Mirror')
   const [mon, setMon] = useState<Monitor | null>(null)
   const [self, setSelf] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -194,7 +194,7 @@ export function MirrorMonitorPage() {
   const head = (extra?: { description?: ReactNode; title?: string; actions?: ReactNode }) => (
     <PageHeader breadcrumb="Mirror / Monitor" title={extra?.title ?? 'Mirror Monitor'} description={extra?.description} actions={extra?.actions} />
   )
-  if (error && !mon) return <>{head()}<Err>Could not reach the IMPHC API: {error}</Err></>
+  if (error && !mon) return <>{head()}<Err>Could not reach the HCMP API: {error}</Err></>
   if (!mon) return <>{head()}<div className="card" style={{ padding: 18, fontSize: 13 }}>Loading…</div></>
   if (!mon.isMember)
     return (
@@ -368,7 +368,7 @@ export function MirrorMonitorPage() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '36px 20px', textAlign: 'center' }}>
             <div style={{ fontSize: 16, fontWeight: 500 }}>No database is mirrored yet</div>
             <p className="dim" style={{ margin: 0, maxWidth: 620, fontSize: 14, lineHeight: 1.5 }}>
-              When you add one, IMPHC can make the first copy on the other members for you (an online backup: a few seconds of write-daemon pauses, whatever the
+              When you add one, HCMP can make the first copy on the other members for you (an online backup: a few seconds of write-daemon pauses, whatever the
               size) or show you the steps to do it by hand.
             </p>
           </div>
@@ -521,7 +521,7 @@ export function MirrorMonitorPage() {
 /// Primary: pick an existing local DB and name it in the mirror. Other members: the mirrored DB (from the
 /// "missing" list) is created locally in a directory and caught up — see MirrorAdmin.AddDatabase.
 function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: LocalDb[]; missing?: string; isPrimary: boolean; onClose: () => void; onDone: () => void }) {
-  const lockMirror = useLock('IMPHC_Mirror')
+  const lockMirror = useLock('HCMP_Mirror')
   const candidates = local.filter((d) => !d.mirrored)
   const [dir, setDir] = useState(isPrimary ? (candidates[0]?.directory ?? '') : '/usr/irissys/mgr/' + (missing ?? '').toLowerCase() + '/')
   const [mirName, setMirName] = useState(missing ?? candidates[0]?.name ?? '')
@@ -568,7 +568,7 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
           <>
             <Field label="Initial copy to the other members">
               <select style={input} value={copy} onChange={(e) => setCopy(e.target.value as 'auto' | 'manual')}>
-                <option value="auto">Automatic (IMPHC copies the database file)</option>
+                <option value="auto">Automatic (HCMP copies the database file)</option>
                 <option value="manual">Manual (I copy it myself)</option>
               </select>
             </Field>
@@ -605,7 +605,7 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
 
 /// Manual mode, member side: the file is already in `directory`; register it if needed, activate and catch up.
 function RegisterModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const lockMirror = useLock('IMPHC_Mirror')
+  const lockMirror = useLock('HCMP_Mirror')
   const [dir, setDir] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -679,7 +679,7 @@ const SETTINGS: [string, string][] = [
 ]
 
 export function MirrorSetupPage() {
-  const lockMirror = useLock('IMPHC_Mirror')
+  const lockMirror = useLock('HCMP_Mirror')
   const [mon, setMon] = useState<Monitor | null>(null)
   const [mode, setMode] = useState<'create' | 'failover' | 'async'>('create')
   const [form, setForm] = useState<Form>({ asyncType: '0', QOSTimeout: '8000' })

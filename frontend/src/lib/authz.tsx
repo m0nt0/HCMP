@@ -15,8 +15,8 @@ export function MeProvider({ children }: { children: ReactNode }) {
 
 export const useMe = () => useContext(MeContext)
 
-/// useCan('IMPHC_Operate') -> boolean (true while /me is loading).
+/// useCan('HCMP_Operate') -> boolean (true while /me is loading).
 export const useCan = (needs?: Permission) => can(useMe(), needs)
 
-/// Spread on a write button: <button {...useLock('IMPHC_Operate')}>. Disabled + "Requires IMPHC_Operate" tooltip when missing.
+/// Spread on a write button: <button {...useLock('HCMP_Operate')}>. Disabled + "Requires HCMP_Operate" tooltip when missing.
 export const useLock = (needs?: Permission) => lockProps(useMe(), needs)

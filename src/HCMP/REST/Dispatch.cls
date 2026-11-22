@@ -1,0 +1,1942 @@
+/// Root REST dispatch for the HCMP API. Every route just delegates to an HCMP.Portal.* or
+/// HCMP.Data.* class and writes its %DynamicObject/%DynamicArray result as JSON — see
+/// doc/plan.md §4 (backend is API-only; the SPA owns all rendering).
+Class HCMP.REST.Dispatch Extends %CSP.REST
+{
+
+Parameter HandleCorsRequest = 1;
+
+Parameter CONTENTTYPE = "application/json";
+
+XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
+{
+<Routes>
+<Route Url="/health" Method="GET" Call="Health"/>
+<Route Url="/me" Method="GET" Call="Me"/>
+
+<Route Url="/processes" Method="GET" Call="ProcessesList"/>
+<Route Url="/processes/:job" Method="GET" Call="ProcessesGet"/>
+<Route Url="/processes/:job/terminate" Method="POST" Call="ProcessesTerminate"/>
+
+<Route Url="/background-tasks" Method="GET" Call="BackgroundTasksList"/>
+<Route Url="/background-tasks/compact" Method="POST" Call="BackgroundTasksCompact"/>
+<Route Url="/background-tasks/defragment" Method="POST" Call="BackgroundTasksDefragment"/>
+<Route Url="/background-tasks/truncate" Method="POST" Call="BackgroundTasksTruncate"/>
+
+<Route Url="/csp-sessions" Method="GET" Call="CSPSessionsList"/>
+<Route Url="/csp-sessions/:id" Method="DELETE" Call="CSPSessionsEnd"/>
+
+<Route Url="/license/features" Method="GET" Call="LicenseFeatures"/>
+<Route Url="/licensing/key" Method="GET" Call="LicensingKey"/>
+<Route Url="/licensing/connections" Method="GET" Call="LicensingConnections"/>
+<Route Url="/licensing/servers" Method="GET" Call="LicensingServers"/>
+
+<Route Url="/monitoring/transactions" Method="GET" Call="MonitoringTransactions"/>
+<Route Url="/monitoring/dashboard" Method="GET" Call="MonitoringDashboard"/>
+
+<Route Url="/system-logs" Method="GET" Call="SystemLogsList"/>
+<Route Url="/system-logs/detail" Method="GET" Call="SystemLogsRead"/>
+
+<Route Url="/tasks" Method="GET" Call="TasksList"/>
+<Route Url="/tasks" Method="POST" Call="TasksCreate"/>
+<Route Url="/tasks/:id" Method="GET" Call="TasksGet"/>
+<Route Url="/tasks/:id" Method="PUT" Call="TasksModify"/>
+<Route Url="/tasks/:id" Method="DELETE" Call="TasksDelete"/>
+<Route Url="/task-types" Method="GET" Call="TaskTypesList"/>
+<Route Url="/task-types/:taskClass/schema" Method="GET" Call="TaskTypeSchema"/>
+
+<Route Url="/namespaces" Method="GET" Call="NamespacesList"/>
+<Route Url="/namespaces" Method="POST" Call="NamespacesCreate"/>
+<Route Url="/namespaces/:name" Method="GET" Call="NamespacesGet"/>
+<Route Url="/namespaces/:name" Method="PUT" Call="NamespacesModify"/>
+<Route Url="/namespaces/:name" Method="DELETE" Call="NamespacesDelete"/>
+
+<Route Url="/databases" Method="GET" Call="DatabasesList"/>
+<Route Url="/databases" Method="POST" Call="DatabasesCreate"/>
+<Route Url="/databases/:name" Method="GET" Call="DatabasesGet"/>
+<Route Url="/databases/:name" Method="PUT" Call="DatabasesModify"/>
+<Route Url="/databases/:name" Method="DELETE" Call="DatabasesDelete"/>
+<Route Url="/databases/:name/mount" Method="POST" Call="DatabasesMount"/>
+<Route Url="/databases/:name/dismount" Method="POST" Call="DatabasesDismount"/>
+
+<Route Url="/locks" Method="GET" Call="LocksList"/>
+
+<Route Url="/mappings/:namespace/globals" Method="GET" Call="MappingsListGlobals"/>
+<Route Url="/mappings/:namespace/routines" Method="GET" Call="MappingsListRoutines"/>
+<Route Url="/mappings/:namespace/packages" Method="GET" Call="MappingsListPackages"/>
+<Route Url="/mappings" Method="POST" Call="MappingsCreate"/>
+<Route Url="/mappings/:type/:namespace/:name" Method="DELETE" Call="MappingsDelete"/>
+
+<Route Url="/sql" Method="POST" Call="SqlExecute"/>
+<Route Url="/sql/explain" Method="POST" Call="SqlExplain"/>
+<Route Url="/sql/current-statements" Method="GET" Call="SqlCurrentStatements"/>
+<Route Url="/sql/current-statements/cancel" Method="POST" Call="SqlCancelStatement"/>
+<Route Url="/sql/cached-queries" Method="GET" Call="SqlCachedQueries"/>
+<Route Url="/sql/cached-queries/purge" Method="POST" Call="SqlPurgeCache"/>
+
+<Route Url="/users" Method="GET" Call="UsersList"/>
+<Route Url="/users" Method="POST" Call="UsersCreate"/>
+<Route Url="/users/:name" Method="GET" Call="UsersGet"/>
+<Route Url="/users/:name" Method="PUT" Call="UsersModify"/>
+<Route Url="/users/:name" Method="DELETE" Call="UsersDelete"/>
+
+<Route Url="/roles" Method="GET" Call="RolesList"/>
+<Route Url="/roles" Method="POST" Call="RolesCreate"/>
+<Route Url="/roles/:name" Method="GET" Call="RolesGet"/>
+<Route Url="/roles/:name" Method="PUT" Call="RolesModify"/>
+<Route Url="/roles/:name" Method="DELETE" Call="RolesDelete"/>
+
+<Route Url="/resources" Method="GET" Call="ResourcesList"/>
+<Route Url="/resources" Method="POST" Call="ResourcesCreate"/>
+<Route Url="/resources/:name" Method="GET" Call="ResourcesGet"/>
+<Route Url="/resources/:name" Method="PUT" Call="ResourcesModify"/>
+<Route Url="/resources/:name" Method="DELETE" Call="ResourcesDelete"/>
+
+<Route Url="/applications" Method="GET" Call="ApplicationsList"/>
+<Route Url="/applications" Method="POST" Call="ApplicationsCreate"/>
+<!-- Application names are themselves paths (e.g. "/csp/hcmptest"), which breaks a
+     single :name path-segment route even URL-encoded: the gateway decodes %2F before
+     routing, so it looks like extra path segments. Use a query param instead (confirmed
+     live in Phase 2: the :name path-segment version 404s on any name containing a slash). -->
+<Route Url="/applications/detail" Method="GET" Call="ApplicationsGet"/>
+<Route Url="/applications/detail" Method="PUT" Call="ApplicationsModify"/>
+<Route Url="/applications/detail" Method="DELETE" Call="ApplicationsDelete"/>
+
+<Route Url="/certificates" Method="GET" Call="CertificatesList"/>
+<Route Url="/certificates/upload" Method="POST" Call="CertificatesUpload"/>
+<Route Url="/certificates/verify-match" Method="POST" Call="CertificatesVerifyMatch"/>
+
+<Route Url="/ssl-configs" Method="GET" Call="SSLConfigsList"/>
+<Route Url="/ssl-configs" Method="POST" Call="SSLConfigsCreate"/>
+<Route Url="/ssl-configs/:name" Method="GET" Call="SSLConfigsGet"/>
+<Route Url="/ssl-configs/:name" Method="PUT" Call="SSLConfigsModify"/>
+<Route Url="/ssl-configs/:name" Method="DELETE" Call="SSLConfigsDelete"/>
+
+<Route Url="/services" Method="GET" Call="ServicesList"/>
+<Route Url="/services/:name" Method="GET" Call="ServicesGet"/>
+<Route Url="/services/:name" Method="PUT" Call="ServicesModify"/>
+
+<Route Url="/security-settings" Method="GET" Call="SecuritySettingsGet"/>
+<Route Url="/security-settings" Method="PUT" Call="SecuritySettingsModify"/>
+
+<Route Url="/audit/events" Method="GET" Call="AuditEventsList"/>
+<Route Url="/audit/events/detail" Method="PUT" Call="AuditEventsSet"/>
+<Route Url="/audit/log" Method="GET" Call="AuditLogList"/>
+<Route Url="/audit/log/detail" Method="GET" Call="AuditLogGet"/>
+
+<Route Url="/phone-providers" Method="GET" Call="PhoneProvidersList"/>
+<Route Url="/phone-providers" Method="POST" Call="PhoneProvidersCreate"/>
+<Route Url="/phone-providers/:name" Method="GET" Call="PhoneProvidersGet"/>
+<Route Url="/phone-providers/:name" Method="PUT" Call="PhoneProvidersModify"/>
+<Route Url="/phone-providers/:name" Method="DELETE" Call="PhoneProvidersDelete"/>
+
+<Route Url="/x509-credentials" Method="GET" Call="X509CredentialsList"/>
+<Route Url="/x509-credentials" Method="POST" Call="X509CredentialsCreate"/>
+<Route Url="/x509-credentials/:alias" Method="GET" Call="X509CredentialsGet"/>
+<Route Url="/x509-credentials/:alias" Method="PUT" Call="X509CredentialsModify"/>
+<Route Url="/x509-credentials/:alias" Method="DELETE" Call="X509CredentialsDelete"/>
+
+<Route Url="/ldap-configs" Method="GET" Call="LDAPConfigsList"/>
+<Route Url="/ldap-configs" Method="POST" Call="LDAPConfigsCreate"/>
+<Route Url="/ldap-configs/:name" Method="GET" Call="LDAPConfigsGet"/>
+<Route Url="/ldap-configs/:name" Method="PUT" Call="LDAPConfigsModify"/>
+<Route Url="/ldap-configs/:name" Method="DELETE" Call="LDAPConfigsDelete"/>
+
+<Route Url="/oauth2-clients" Method="GET" Call="OAuth2ClientsList"/>
+<Route Url="/oauth2-clients/:name" Method="GET" Call="OAuth2ClientsGet"/>
+<Route Url="/oauth2-clients/:name" Method="PUT" Call="OAuth2ClientsModify"/>
+<Route Url="/oauth2-clients/:name" Method="DELETE" Call="OAuth2ClientsDelete"/>
+
+<Route Url="/classes" Method="GET" Call="ClassesList"/>
+<Route Url="/classes/detail" Method="GET" Call="ClassesGet"/>
+<Route Url="/classes/detail" Method="DELETE" Call="ClassesDelete"/>
+
+<Route Url="/routines" Method="GET" Call="RoutinesList"/>
+<Route Url="/routines/detail" Method="GET" Call="RoutinesGet"/>
+<Route Url="/routines/detail" Method="DELETE" Call="RoutinesDelete"/>
+
+<Route Url="/globals" Method="GET" Call="GlobalsList"/>
+<Route Url="/globals/browse" Method="GET" Call="GlobalsBrowse"/>
+<Route Url="/globals/node" Method="PUT" Call="GlobalsSetNode"/>
+<Route Url="/globals/node" Method="DELETE" Call="GlobalsKillNode"/>
+
+<Route Url="/config-singleton/:area" Method="GET" Call="ConfigSingletonGet"/>
+<Route Url="/config-singleton/:area" Method="PUT" Call="ConfigSingletonModify"/>
+
+<Route Url="/config-meta/:area" Method="GET" Call="ConfigMetaGet"/>
+<Route Url="/config-list/:area" Method="GET" Call="ConfigListList"/>
+<Route Url="/config-list/:area" Method="POST" Call="ConfigListCreate"/>
+<Route Url="/config-list/:area/detail" Method="GET" Call="ConfigListGet"/>
+<Route Url="/config-list/:area/detail" Method="PUT" Call="ConfigListModify"/>
+<Route Url="/config-list/:area/detail" Method="DELETE" Call="ConfigListDelete"/>
+
+<Route Url="/report-servers" Method="GET" Call="ReportServersList"/>
+<Route Url="/report-servers" Method="POST" Call="ReportServersCreate"/>
+<Route Url="/report-servers/:name" Method="GET" Call="ReportServersGet"/>
+<Route Url="/report-servers/:name" Method="PUT" Call="ReportServersModify"/>
+<Route Url="/report-servers/:name" Method="DELETE" Call="ReportServersDelete"/>
+
+<Route Url="/servers" Method="GET" Call="ServersList"/>
+<Route Url="/servers" Method="POST" Call="ServersCreate"/>
+<Route Url="/servers/detail" Method="GET" Call="ServersGet"/>
+<Route Url="/servers/detail" Method="PUT" Call="ServersModify"/>
+<Route Url="/servers/detail" Method="DELETE" Call="ServersDelete"/>
+
+<Route Url="/mirror/status" Method="GET" Call="MirrorStatus"/>
+
+<!-- M15 unblocked parity -->
+<Route Url="/encryption" Method="GET" Call="EncryptionStatus"/>
+<Route Url="/encryption/key-files" Method="POST" Call="EncryptionCreateKeyFile"/>
+<Route Url="/encryption/key-files/:file" Method="GET" Call="EncryptionKeyFile"/>
+<Route Url="/encryption/key-files/:file/admins" Method="POST" Call="EncryptionAddAdmin"/>
+<Route Url="/encryption/key-files/:file/admins/:name" Method="DELETE" Call="EncryptionRemoveAdmin"/>
+<Route Url="/encryption/key-files/:file/keys" Method="POST" Call="EncryptionAddKey"/>
+<Route Url="/encryption/key-files/:file/keys/:id" Method="DELETE" Call="EncryptionRemoveKey"/>
+<Route Url="/encryption/activate" Method="POST" Call="EncryptionActivate"/>
+<Route Url="/encryption/deactivate" Method="POST" Call="EncryptionDeactivate"/>
+<Route Url="/encryption/default-key" Method="PUT" Call="EncryptionSetDefaultKey"/>
+<Route Url="/encryption/startup" Method="PUT" Call="EncryptionSetStartup"/>
+<Route Url="/mft-connections" Method="GET" Call="MFTList"/>
+<Route Url="/mft-connections" Method="POST" Call="MFTCreate"/>
+<Route Url="/mft-connections/:name" Method="GET" Call="MFTGet"/>
+<Route Url="/mft-connections/:name" Method="PUT" Call="MFTModify"/>
+<Route Url="/mft-connections/:name" Method="DELETE" Call="MFTDelete"/>
+<Route Url="/ml-configs" Method="GET" Call="MLConfigsList"/>
+<Route Url="/ml-configs" Method="POST" Call="MLConfigsCreate"/>
+<Route Url="/ml-configs/:name" Method="GET" Call="MLConfigsGet"/>
+<Route Url="/ml-configs/:name" Method="PUT" Call="MLConfigsModify"/>
+<Route Url="/ml-configs/:name" Method="DELETE" Call="MLConfigsDelete"/>
+<Route Url="/ml-default" Method="PUT" Call="MLConfigsSetDefault"/>
+<Route Url="/xdbc-errors/namespaces" Method="GET" Call="XdbcNamespaces"/>
+<Route Url="/xdbc-errors" Method="GET" Call="XdbcErrorsList"/>
+<Route Url="/xdbc-errors" Method="DELETE" Call="XdbcErrorsPurge"/>
+<Route Url="/licensing/key/upload" Method="POST" Call="LicensingKeyUpload"/>
+<Route Url="/licensing/key/validate" Method="POST" Call="LicensingKeyValidate"/>
+<Route Url="/licensing/key/activate" Method="POST" Call="LicensingKeyActivate"/>
+<!-- M16 mirror management -->
+<Route Url="/mirror/monitor" Method="GET" Call="MirrorMonitor"/>
+<Route Url="/mirror/config" Method="GET" Call="MirrorSettings"/>
+<Route Url="/mirror/config" Method="PUT" Call="MirrorModify"/>
+<Route Url="/mirror/databases" Method="GET" Call="MirrorDatabases"/>
+<Route Url="/mirror/databases" Method="POST" Call="MirrorAddDatabase"/>
+<Route Url="/mirror/databases/remove" Method="POST" Call="MirrorRemoveDatabase"/>
+<Route Url="/mirror/copy" Method="GET" Call="MirrorCopyList"/>
+<Route Url="/mirror/copy" Method="POST" Call="MirrorCopyStart"/>
+<Route Url="/mirror/copy/needs" Method="GET" Call="MirrorCopyNeeds"/>
+<Route Url="/mirror/copy/activate" Method="POST" Call="MirrorCopyActivate"/>
+<Route Url="/mirror/copy/receive/begin" Method="POST" Call="MirrorCopyRxBegin"/>
+<Route Url="/mirror/copy/receive/chunk" Method="POST" Call="MirrorCopyRxChunk"/>
+<Route Url="/mirror/copy/receive/finish" Method="POST" Call="MirrorCopyRxFinish"/>
+<Route Url="/mirror/copy/receive/abort" Method="POST" Call="MirrorCopyRxAbort"/>
+<Route Url="/mirror/copy/:id" Method="GET" Call="MirrorCopyGet"/>
+<Route Url="/mirror/create" Method="POST" Call="MirrorCreate"/>
+<Route Url="/mirror/join/failover" Method="POST" Call="MirrorJoinFailover"/>
+<Route Url="/mirror/join/async" Method="POST" Call="MirrorJoinAsync"/>
+<Route Url="/mirror/ssl" Method="PUT" Call="MirrorSSL"/>
+<Route Url="/mirror/members/authorize" Method="POST" Call="MirrorAuthorize"/>
+<Route Url="/mirror/promote" Method="POST" Call="MirrorPromote"/>
+<Route Url="/mirror/demote" Method="POST" Call="MirrorDemote"/>
+<Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
+<Route Url="/mirror/remove" Method="POST" Call="MirrorRemoveConfig"/>
+<!-- M4 node registry + sync -->
+<Route Url="/nodes" Method="GET" Call="NodesList"/>
+<Route Url="/nodes" Method="POST" Call="NodesCreate"/>
+<Route Url="/nodes/suggestions" Method="GET" Call="NodesSuggestions"/>
+<Route Url="/nodes/:id" Method="GET" Call="NodesGet"/>
+<Route Url="/nodes/:id" Method="PUT" Call="NodesModify"/>
+<Route Url="/nodes/:id" Method="DELETE" Call="NodesDelete"/>
+<Route Url="/nodes/:id/test" Method="POST" Call="NodesTest"/>
+<Route Url="/nodes/:id/install" Method="POST" Call="NodesInstall"/>
+<Route Url="/sync/settings" Method="GET" Call="SyncSettings"/>
+<Route Url="/sync/settings" Method="PUT" Call="SyncSetKeep"/>
+<Route Url="/sync/inventory" Method="GET" Call="SyncInventory"/>
+<Route Url="/sync/preview" Method="POST" Call="SyncPreview"/>
+<Route Url="/sync/apply" Method="POST" Call="SyncApply"/>
+<Route Url="/sync/import" Method="POST" Call="SyncImport"/>
+<Route Url="/sync/audit" Method="GET" Call="SyncAudit"/>
+<!-- M6 auto-sync -->
+<Route Url="/sync/hcmp-config" Method="POST" Call="SyncHcmpConfig"/>
+<Route Url="/sync/auto/status" Method="GET" Call="AutoStatus"/>
+<Route Url="/sync/auto/interval" Method="PUT" Call="AutoInterval"/>
+<Route Url="/sync/auto/run" Method="POST" Call="AutoRun"/>
+<!-- M5 self-install -->
+<Route Url="/install/probe" Method="POST" Call="InstallProbe"/>
+<Route Url="/install/remote" Method="POST" Call="InstallRemote"/>
+<!-- M17 sharding -->
+<Route Url="/sharding/status" Method="GET" Call="ShardingStatus"/>
+<Route Url="/sharding/enable" Method="POST" Call="ShardingEnable"/>
+<Route Url="/sharding/initialize" Method="POST" Call="ShardingInitialize"/>
+<Route Url="/sharding/attach" Method="POST" Call="ShardingAttach"/>
+<Route Url="/sharding/detach" Method="POST" Call="ShardingDetach"/>
+<Route Url="/sharding/verify" Method="POST" Call="ShardingVerify"/>
+<Route Url="/sharding/rebalance" Method="POST" Call="ShardingRebalance"/>
+<Route Url="/sharding/settings" Method="GET" Call="ShardingSettings"/>
+<Route Url="/sharding/settings" Method="PUT" Call="ShardingSetSettings"/>
+<Route Url="/sharding/tables" Method="GET" Call="ShardingTables"/>
+<Route Url="/sharding/table-details" Method="GET" Call="ShardingTableDetails"/>
+</Routes>
+}
+
+/// Runs before any handler (after IRIS authentication). Two cross-cutting rules live here and only here:
+/// 1. English: the CSP engine picked the language from Accept-Language (MatchLanguage, run before this hook), which
+///    localizes IRIS status/role texts. Pin both the response and the process (confirmed live: %response.Language
+///    + SetSessionLanguage is what MatchLanguage itself sets).
+/// 2. Authorization: HCMP.REST.Authz.Check, see doc/authorization.md. OPTIONS (CORS preflight) is not gated.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    set %response.Language = "en"
+    set %session.Language = "en"
+    do ##class(%MessageDictionary).SetSessionLanguage("en")
+    quit:(pMethod = "OPTIONS") $$$OK
+    if '##class(HCMP.REST.Authz).Check(pMethod, pUrl, .msg) {
+        set pContinue = 0
+        set %response.Status = "403 Forbidden"
+        write {"error": (msg)}.%ToJSON()
+    } elseif ##class(HCMP.REST.Authz).IsUserContext($PIECE(pUrl, "?")) {
+        do ##class(HCMP.REST.Authz).DropEngine()
+    }
+    quit $$$OK
+}
+
+/// Anything a handler did not catch: IRIS refusing the caller (<PROTECT>) is a 403 with the reason, other errors a 500,
+/// both as {"error": ...} instead of IRIS's raw error page.
+ClassMethod Http500(pE As %Exception.AbstractException) As %Status
+{
+    set text = $SYSTEM.Status.GetErrorText(pE.AsStatus())
+    set %response.Status = $SELECT((text [ "PROTECT") || (text [ "not privileged"): "403 Forbidden", 1: "500 Internal Server Error")
+    write {"error": ($SELECT((text [ "PROTECT") || (text [ "not privileged"): "Your IRIS account lacks the privilege for this operation: ", 1: "") _ text)}.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod Me() As %Status
+{
+    write ##class(HCMP.REST.Authz).Me().%ToJSON()
+    quit $$$OK
+}
+
+/// Instance name via $ZU(86) (the CPF path with "*InstanceName" appended — confirmed live this is
+/// reliable; none of the newer $SYSTEM.* classes expose instance name directly). SystemMode is the
+/// real portal's own "is this Live/Test/Development" flag (Config.Startup, editable from
+/// Configuration → Memory and Startup) — surfaced here read-only for the top bar badge.
+ClassMethod Health() As %Status
+{
+    set sc = ##class(Config.Startup).Get(.props)
+    write {
+        "status": "ok",
+        "app": "HCMP",
+        "hcmpVersion": (##class(HCMP.Install).#Version),
+        "version": ($SYSTEM.Version.GetVersion()),
+        "instanceName": ($PIECE($ZU(86), "*", 2)),
+        "systemMode": ($S($$$ISOK(sc): props("SystemMode"), 1: ""))
+    }.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ProcessesList() As %Status
+{
+    write ##class(HCMP.Portal.Processes).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ProcessesGet(job As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Processes).Get(job, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ProcessesTerminate(job As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Processes).Terminate(job, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksList() As %Status
+{
+    write ##class(HCMP.Portal.BackgroundTasks).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksCompact() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.BackgroundTasks).Compact(payload.directory, payload.targetPercent, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksDefragment() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.BackgroundTasks).Defragment(payload.directory, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod BackgroundTasksTruncate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.BackgroundTasks).Truncate(payload.directory, payload.targetSize, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod CSPSessionsList() As %Status
+{
+    write ##class(HCMP.Portal.CSPSessions).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod CSPSessionsEnd(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.CSPSessions).EndSession(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicenseFeatures() As %Status
+{
+    write ##class(HCMP.Portal.Licensing).Features().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LicensingKey() As %Status
+{
+    write ##class(HCMP.Portal.Licensing).Key().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LicensingConnections() As %Status
+{
+    write ##class(HCMP.Portal.Licensing).Connections().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LicensingServers() As %Status
+{
+    write ##class(HCMP.Portal.Licensing).Servers().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SystemLogsList() As %Status
+{
+    write ##class(HCMP.Portal.SystemLogs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SystemLogsRead() As %Status
+{
+    set tailBytes = +%request.Get("tailBytes")
+    if (tailBytes = 0) set tailBytes = 1048576
+    set result = ##class(HCMP.Portal.SystemLogs).Read(%request.Get("name"), tailBytes, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MonitoringTransactions() As %Status
+{
+    write ##class(HCMP.Portal.Monitoring).Transactions().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MonitoringDashboard() As %Status
+{
+    write ##class(HCMP.Portal.Monitoring).Dashboard().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TasksList() As %Status
+{
+    write ##class(HCMP.Portal.Tasks).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TasksGet(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Tasks).Get(id, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TasksCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Tasks).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod TasksModify(id As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Tasks).Modify(id, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod TasksDelete(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Tasks).Delete(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod TaskTypesList() As %Status
+{
+    write ##class(HCMP.Portal.Tasks).ListTypes().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod TaskTypeSchema(taskClass As %String) As %Status
+{
+    write ##class(HCMP.Portal.Tasks).GetTypeSchema(taskClass).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NamespacesList() As %Status
+{
+    write ##class(HCMP.Portal.Namespaces).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NamespacesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Namespaces).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod NamespacesGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Namespaces).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NamespacesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Namespaces).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NamespacesDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Namespaces).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesList() As %Status
+{
+    write ##class(HCMP.Portal.Databases).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DatabasesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Databases).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod DatabasesGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Databases).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DatabasesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Databases).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesDelete(name As %String) As %Status
+{
+    // deleteFile comes as JSON body {"deleteFile":true} or ?deleteFile=1 (same empty-body guard as DatabasesMount)
+    set payload = $SELECT(%request.Content = "": {}, 1: {}.%FromJSON(%request.Content))
+    set result = ##class(HCMP.Portal.Databases).Delete(name, +payload.deleteFile || +%request.Get("deleteFile"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesMount(name As %String) As %Status
+{
+    // body is optional (readOnly defaults to 0); %FromJSON on an empty request errors
+    set payload = $SELECT(%request.Content = "": {}, 1: {}.%FromJSON(%request.Content))
+    set result = ##class(HCMP.Portal.Databases).Mount(name, payload.readOnly, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod DatabasesDismount(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Databases).Dismount(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LocksList() As %Status
+{
+    write ##class(HCMP.Portal.Locks).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsListGlobals(namespace As %String) As %Status
+{
+    write ##class(HCMP.Portal.Mappings).ListGlobals(namespace).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsListRoutines(namespace As %String) As %Status
+{
+    write ##class(HCMP.Portal.Mappings).ListRoutines(namespace).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsListPackages(namespace As %String) As %Status
+{
+    write ##class(HCMP.Portal.Mappings).ListPackages(namespace).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MappingsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Mappings).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod MappingsDelete(type As %String, namespace As %String, name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Mappings).Delete(type, namespace, name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SqlExecute() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SQL).Execute(payload."namespace", payload.query, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK")
+    if $$$ISERR(sc) {
+        write {"error": ($SYSTEM.Status.GetErrorText(sc))}.%ToJSON()
+    } else {
+        write result.%ToJSON()
+    }
+    quit $$$OK
+}
+
+ClassMethod SqlExplain() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SQL).Explain(payload."namespace", payload.query, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK")
+    if $$$ISERR(sc) {
+        write {"error": ($SYSTEM.Status.GetErrorText(sc))}.%ToJSON()
+    } else {
+        write result.%ToJSON()
+    }
+    quit $$$OK
+}
+
+ClassMethod SqlCurrentStatements() As %Status
+{
+    write ##class(HCMP.Portal.SqlAdmin).CurrentStatements().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SqlCancelStatement() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SqlAdmin).CancelStatement(payload.processId, payload.sqlStatementId, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SqlCachedQueries() As %Status
+{
+    write ##class(HCMP.Portal.SqlAdmin).CachedQueries(%request.Get("namespace")).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SqlPurgeCache() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SqlAdmin).PurgeCache(payload.namespace, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod UsersList() As %Status
+{
+    write ##class(HCMP.Portal.Users).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod UsersGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Users).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod UsersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Users).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod UsersModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Users).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod UsersDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Users).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RolesList() As %Status
+{
+    write ##class(HCMP.Portal.Roles).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RolesGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Roles).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RolesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Roles).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod RolesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Roles).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RolesDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Roles).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ResourcesList() As %Status
+{
+    write ##class(HCMP.Portal.Resources).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ResourcesGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Resources).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ResourcesCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Resources).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ResourcesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Resources).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ResourcesDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Resources).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ApplicationsList() As %Status
+{
+    write ##class(HCMP.Portal.Applications).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ApplicationsGet() As %Status
+{
+    set name = %request.Get("name")
+    set result = ##class(HCMP.Portal.Applications).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ApplicationsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Applications).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ApplicationsModify() As %Status
+{
+    set name = %request.Get("name")
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Applications).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ApplicationsDelete() As %Status
+{
+    set name = %request.Get("name")
+    set result = ##class(HCMP.Portal.Applications).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod CertificatesList() As %Status
+{
+    write ##class(HCMP.Portal.Certificates).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod CertificatesUpload() As %Status
+{
+    set result = ##class(HCMP.Portal.Certificates).Upload(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod CertificatesVerifyMatch() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Certificates).VerifyMatch(payload.certPath, payload.keyPath, payload.keyPassword)
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsList() As %Status
+{
+    write ##class(HCMP.Portal.SSLConfigs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.SSLConfigs).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SSLConfigs).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SSLConfigs).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SSLConfigsDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.SSLConfigs).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ServicesList() As %Status
+{
+    write ##class(HCMP.Portal.Services).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServicesGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Services).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServicesModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Services).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SecuritySettingsGet() As %Status
+{
+    set result = ##class(HCMP.Portal.SecuritySettings).Get(.sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SecuritySettingsModify() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.SecuritySettings).Modify(payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod AuditEventsList() As %Status
+{
+    write ##class(HCMP.Portal.Auditing).EventsList().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod AuditEventsSet() As %Status
+{
+    set source = %request.Get("source")
+    set type = %request.Get("type")
+    set name = %request.Get("name")
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Auditing).EventsSet(source, type, name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod AuditLogList() As %Status
+{
+    set filters = {}
+    do filters.%Set("begin", %request.Get("begin"))
+    do filters.%Set("end", %request.Get("end"))
+    do filters.%Set("source", %request.Get("source"))
+    do filters.%Set("type", %request.Get("type"))
+    do filters.%Set("event", %request.Get("event"))
+    do filters.%Set("username", %request.Get("username"))
+    do filters.%Set("namespace", %request.Get("namespace"))
+    do filters.%Set("limit", %request.Get("limit"))
+    write ##class(HCMP.Portal.Auditing).LogList(filters).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod AuditLogGet() As %Status
+{
+    set result = ##class(HCMP.Portal.Auditing).LogGet(%request.Get("utcTimeStamp"), %request.Get("systemId"), %request.Get("auditIndex"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersList() As %Status
+{
+    write ##class(HCMP.Portal.PhoneProviders).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.PhoneProviders).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.PhoneProviders).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.PhoneProviders).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod PhoneProvidersDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.PhoneProviders).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsList() As %Status
+{
+    write ##class(HCMP.Portal.X509Credentials).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.X509Credentials).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsGet(alias As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.X509Credentials).Get(alias, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsModify(alias As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.X509Credentials).Modify(alias, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod X509CredentialsDelete(alias As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.X509Credentials).Delete(alias, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsList() As %Status
+{
+    write ##class(HCMP.Portal.LDAPConfigs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.LDAPConfigs).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.LDAPConfigs).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.LDAPConfigs).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LDAPConfigsDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.LDAPConfigs).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsList() As %Status
+{
+    write ##class(HCMP.Portal.OAuth2Clients).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.OAuth2Clients).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.OAuth2Clients).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod OAuth2ClientsDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.OAuth2Clients).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ClassesList() As %Status
+{
+    write ##class(HCMP.Portal.Classes).List(%request.Get("namespace"), %request.Get("filter")).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ClassesGet() As %Status
+{
+    set result = ##class(HCMP.Portal.Classes).Get(%request.Get("namespace"), %request.Get("name"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ClassesDelete() As %Status
+{
+    set result = ##class(HCMP.Portal.Classes).Delete(%request.Get("namespace"), %request.Get("name"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RoutinesList() As %Status
+{
+    write ##class(HCMP.Portal.Routines).List(%request.Get("namespace"), %request.Get("filter")).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RoutinesGet() As %Status
+{
+    set result = ##class(HCMP.Portal.Routines).Get(%request.Get("namespace"), %request.Get("name"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod RoutinesDelete() As %Status
+{
+    set result = ##class(HCMP.Portal.Routines).Delete(%request.Get("namespace"), %request.Get("name"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod GlobalsList() As %Status
+{
+    set mask = %request.Get("mask")
+    if mask = "" set mask = "*"
+    write ##class(HCMP.Portal.Globals).List(%request.Get("namespace"), mask).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod GlobalsBrowse() As %Status
+{
+    set maxRows = +%request.Get("maxRows")
+    if maxRows = 0 set maxRows = 100
+    write ##class(HCMP.Portal.Globals).Browse(%request.Get("namespace"), %request.Get("ref"), %request.Get("lastNode"), maxRows).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod GlobalsSetNode() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Globals).SetNode(%request.Get("namespace"), %request.Get("ref"), payload.value, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod GlobalsKillNode() As %Status
+{
+    set killSubtree = +%request.Get("killSubtree", 1)
+    set result = ##class(HCMP.Portal.Globals).KillNode(%request.Get("namespace"), %request.Get("ref"), killSubtree, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigSingletonGet(area As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.ConfigSingleton).Get(area, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigSingletonModify(area As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.ConfigSingleton).Modify(area, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigMetaGet(area As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.ConfigMeta).Get(area, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigListList(area As %String) As %Status
+{
+    write ##class(HCMP.Portal.ConfigList).List(area).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigListCreate(area As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.ConfigList).Create(area, payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ConfigListGet(area As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.ConfigList).Get(area, %request.Get("name"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ConfigListModify(area As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.ConfigList).Modify(area, %request.Get("name"), payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ConfigListDelete(area As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.ConfigList).Delete(area, %request.Get("name"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ReportServersList() As %Status
+{
+    write ##class(HCMP.Portal.ReportServers).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ReportServersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.ReportServers).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ReportServersGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.ReportServers).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ReportServersModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.ReportServers).Modify(name, payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ReportServersDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.ReportServers).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ServersList() As %Status
+{
+    write ##class(HCMP.Portal.Servers).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServersGet() As %Status
+{
+    set result = ##class(HCMP.Portal.Servers).Get(%request.Get("port"), %request.Get("bindAddress"), .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ServersCreate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Servers).Create(payload, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod ServersModify() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Servers).Modify(%request.Get("port"), %request.Get("bindAddress"), payload, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ServersDelete() As %Status
+{
+    set result = ##class(HCMP.Portal.Servers).Delete(%request.Get("port"), %request.Get("bindAddress"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorStatus() As %Status
+{
+    write ##class(HCMP.Portal.Mirror).Status().%ToJSON()
+    quit $$$OK
+}
+
+// ---- M5 self-install (HCMP.Install.Remote); the password is only passed through, never echoed ----
+
+ClassMethod InstallProbe() As %Status
+{
+    set b = ..Body()
+    set sc = ##class(HCMP.Install.Remote).Probe(b.baseUrl, b.user, b.password, .info)
+    set r = {"info": {}}
+    set k = ""
+    for { set k = $order(info(k)) quit:k=""  do r.info.%Set(k, info(k)) }
+    do ..Reply(r, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod InstallRemote() As %Status
+{
+    set b = ..Body()
+    set sc = ##class(HCMP.Install.Remote).Install(b.baseUrl, b.user, b.password, .log)
+    set r = {"log": []}
+    for i = 1:1:+$get(log) { do r.log.%Push(log(i)) }
+    do ..Reply(r, sc, "200 OK")
+    quit $$$OK
+}
+
+// ---- M15 unblocked parity ----
+
+ClassMethod EncryptionStatus() As %Status
+{
+    write ##class(HCMP.Portal.Encryption).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod EncryptionCreateKeyFile() As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).CreateKeyFile({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EncryptionKeyFile(file As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).KeyFile(file, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorMonitor() As %Status
+{
+    write ##class(HCMP.Portal.Mirror).Monitor().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorSettings() As %Status
+{
+    set result = ##class(HCMP.Portal.Mirror).Settings(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionAddAdmin(file As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).AddAdmin(file, {}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EncryptionRemoveAdmin(file As %String, name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).RemoveAdmin(file, name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionAddKey(file As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).AddKey(file, {}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EncryptionRemoveKey(file As %String, id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).RemoveKey(file, id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionActivate() As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).Activate({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionDeactivate() As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).Deactivate({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionSetDefaultKey() As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).SetDefaultKey({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod EncryptionSetStartup() As %Status
+{
+    set result = ##class(HCMP.Portal.Encryption).SetStartup({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MFTList() As %Status
+{
+    write ##class(HCMP.Portal.MFT).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MFTGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.MFT).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MFTCreate() As %Status
+{
+    set result = ##class(HCMP.Portal.MFT).Save({}.%FromJSON(%request.Content), 1, .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod MFTModify(name As %String) As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set payload.name = name
+    set result = ##class(HCMP.Portal.MFT).Save(payload, 0, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MFTDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.MFT).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsList() As %Status
+{
+    write ##class(HCMP.Portal.MLConfigs).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MLConfigsGet(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.MLConfigs).Get(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MLConfigsCreate() As %Status
+{
+    set result = ##class(HCMP.Portal.MLConfigs).Create({}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsModify(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.MLConfigs).Modify(name, {}.%FromJSON(%request.Content), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsDelete(name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.MLConfigs).Delete(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MLConfigsSetDefault() As %Status
+{
+    set result = ##class(HCMP.Portal.MLConfigs).SetDefault(({}.%FromJSON(%request.Content)).name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod XdbcNamespaces() As %Status
+{
+    write ##class(HCMP.Portal.XdbcErrors).Namespaces().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod XdbcErrorsList() As %Status
+{
+    set result = ##class(HCMP.Portal.XdbcErrors).Errors(%request.Get("namespace"), %request.Get("filter"), .sc)
+    if $$$ISERR(sc) {
+        do ..Reply({}, sc, "200 OK")
+    } else {
+        write result.%ToJSON()
+    }
+    quit $$$OK
+}
+
+ClassMethod XdbcErrorsPurge() As %Status
+{
+    set result = ##class(HCMP.Portal.XdbcErrors).Purge(%request.Get("namespace"), %request.Get("pid"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// Same multipart upload as certificates (lands in <mgr>/certs), then reports whether the key is valid.
+ClassMethod LicensingKeyUpload() As %Status
+{
+    set result = ##class(HCMP.Portal.Certificates).Upload(.sc)
+    if $$$ISOK(sc) {
+        set info = ##class(HCMP.Portal.Licensing).Validate(result.filename, .sc)
+        do result.%Set("validation", info)
+    }
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicensingKeyValidate() As %Status
+{
+    set result = ##class(HCMP.Portal.Licensing).Validate(({}.%FromJSON(%request.Content)).filename, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LicensingKeyActivate() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(HCMP.Portal.Licensing).Activate(payload.filename, +payload.confirm, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorDatabases() As %Status
+{
+    write ##class(HCMP.Portal.Mirror).Databases().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyList() As %Status
+{
+    write ##class(HCMP.Portal.MirrorCopy).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyGet(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.MirrorCopy).Get(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyNeeds() As %Status
+{
+    write ##class(HCMP.Portal.MirrorCopy).Needs().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyStart() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorCopy).Start(..Body(), .sc), sc, "202 Accepted")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyActivate() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorCopy).Activate(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxBegin() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorCopy).ReceiveBegin(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxChunk() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorCopy).ReceiveChunk(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxFinish() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorCopy).ReceiveFinish(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxAbort() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorCopy).ReceiveAbort(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCreate() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).Create(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorJoinFailover() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).JoinFailover(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorJoinAsync() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).JoinAsync(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorModify() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).Modify(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorAddDatabase() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).AddDatabase(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorRemoveDatabase() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).RemoveDatabase(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorSSL() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).SSL(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorAuthorize() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).Authorize(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorPromote() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).Promote(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorDemote() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).Demote(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorRemoveMember() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).RemoveMember(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorRemoveConfig() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.MirrorAdmin).RemoveConfig(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesList() As %Status
+{
+    write ##class(HCMP.Portal.Nodes).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NodesSuggestions() As %Status
+{
+    write ##class(HCMP.Portal.Nodes).Suggestions().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod NodesGet(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Nodes).Get(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesCreate() As %Status
+{
+    set result = ##class(HCMP.Portal.Nodes).Create(..Body(), .sc)
+    do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod NodesModify(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Nodes).Modify(id, ..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesDelete(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Nodes).Delete(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesInstall(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Nodes).Install(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NodesTest(id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Nodes).Test(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncSettings() As %Status
+{
+    write ##class(HCMP.Portal.Sync).Settings().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SyncSetKeep() As %Status
+{
+    set result = ##class(HCMP.Portal.Sync).SetKeep(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// ?payload=0 returns hashes only (what the primary asks of members).
+ClassMethod SyncInventory() As %Status
+{
+    write ##class(HCMP.Portal.Sync).Inventory(%request.Get("payload", 1) '= 0).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SyncPreview() As %Status
+{
+    set result = ##class(HCMP.Portal.Sync).Preview(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncApply() As %Status
+{
+    set result = ##class(HCMP.Portal.Sync).Apply(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncImport() As %Status
+{
+    set result = ##class(HCMP.Portal.Sync).Import(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod SyncHcmpConfig() As %Status
+{
+    set result = ##class(HCMP.Portal.AutoSync).ReceiveConfig(..Body(), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod AutoStatus() As %Status
+{
+    write ##class(HCMP.Portal.AutoSync).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod AutoInterval() As %Status
+{
+    set result = ##class(HCMP.Portal.AutoSync).SetInterval(..Body().seconds, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// "Sync now": starts the background worker and returns at once; the page polls /sync/auto/status.
+ClassMethod AutoRun() As %Status
+{
+    if '##class(HCMP.Portal.AutoSync).Enabled() || (##class(HCMP.Portal.Sync).LocalRole() '= "Primary") {
+        set %response.Status = "400 Bad Request"
+        write {"error": "Auto-sync is off, or this member is not the mirror primary"}.%ToJSON()
+        quit $$$OK
+    }
+    do ##class(HCMP.Portal.AutoSync).RunNow()
+    set %response.Status = "202 Accepted"
+    write {"started": true}.%ToJSON()
+    quit $$$OK
+}
+
+/// The one push hook (doc/plan.md §15.12): after a successful write in a mirror-relevant category, nudge auto-sync.
+/// Kick() is a no-op unless the flag is on and this node is the primary, and never blocks or throws.
+ClassMethod OnPostHTTP() [ ServerOnly = 1 ]
+{
+    try {
+        if ($ZCONVERT(%request.Method, "U") '= "GET"), ($EXTRACT(%response.Status, 1) = 2) {
+            set first = $PIECE($PIECE(%request.URL, "/api/hcmp/", 2), "/")
+            if $LISTFIND($LISTBUILD("users", "roles", "resources", "applications", "ssl-configs", "certificates", "x509-credentials", "namespaces", "databases", "mappings", "tasks"), first) {
+                do ##class(HCMP.Portal.AutoSync).Kick()
+            }
+        }
+    } catch {}
+}
+
+ClassMethod SyncAudit() As %Status
+{
+    write ##class(HCMP.Portal.Sync).Audit(+%request.Get("limit", 200)).%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ShardingStatus() As %Status
+{
+    write ##class(HCMP.Portal.Sharding).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ShardingEnable() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Enable(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingInitialize() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Initialize(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingAttach() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Attach(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingDetach() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Detach(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingVerify() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Verify(.sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingRebalance() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Rebalance(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingSettings() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Settings(.sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingSetSettings() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).SetSettings(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingTables() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).Tables(.sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ShardingTableDetails() As %Status
+{
+    do ..Reply(##class(HCMP.Portal.Sharding).TableDetails(%request.Get("name"), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod Body() As %DynamicObject [ Private ]
+{
+    quit:'$isobject(%request.Content) {}
+    quit:'%request.Content.Size {}
+    quit {}.%FromJSON(%request.Content)
+}
+
+/// Maps a %Status to an HTTP status line: okStatus if sc succeeded, errStatus (default
+/// "400 Bad Request") otherwise.
+/// Writes the JSON result; on error adds the status text as "error" so the UI can show why it failed.
+ClassMethod Reply(result, sc As %Status, okStatus As %String) [ Private ]
+{
+    set %response.Status = ..StatusCode(sc, okStatus)
+    set:'$ISOBJECT(result) result = {}
+    set:$$$ISERR(sc) result.error = $SYSTEM.Status.GetErrorText(sc)
+    write result.%ToJSON()
+}
+
+ClassMethod StatusCode(sc As %Status, okStatus As %String, errStatus As %String = "400 Bad Request") As %String
+{
+    quit $S($$$ISOK(sc):okStatus, 1:errStatus)
+}
+
+}

@@ -1,4 +1,4 @@
-/* IMPHC design tokens — approved redesign (doc/plan.md "UI redesign wave A"). Brand base from the
+/* HCMP design tokens — approved redesign (doc/plan.md "UI redesign wave A"). Brand base from the
    original mockup (Ivory/Slate/warm grayscale), blue as the functional accent.
 
    Theme is applied via [data-theme] on <html> (set by ThemeProvider), not a nested wrapper —

@@ -1,5 +1,5 @@
-"""Every /api/imphc response is English whatever the browser's Accept-Language (doc/plan.md 15.16 item 1).
-Usage: IMPHC_BASE=http://localhost:52796/api/imphc python3 -I tests/api/lang_test.py
+"""Every /api/hcmp response is English whatever the browser's Accept-Language (doc/plan.md 15.16 item 1).
+Usage: HCMP_BASE=http://localhost:52796/api/hcmp python3 -I tests/api/lang_test.py
 Needs a mirror member for the /mirror/monitor check (skipped when the node is not in a mirror)."""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

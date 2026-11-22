@@ -57,7 +57,7 @@ export function AuditingPage() {
 }
 
 function EventsEditor() {
-  const lockSecurity = useLock('IMPHC_Security')
+  const lockSecurity = useLock('HCMP_Security')
   const [rows, setRows] = useState<EventRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)

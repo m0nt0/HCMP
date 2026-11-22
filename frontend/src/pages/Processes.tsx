@@ -35,7 +35,7 @@ const stateTone = (s: string): Tone => (/^RUN/.test(s) ? 'success' : /SUSP|ERR/.
 /// System Operations → Processes. List is live runtime state (read-only); Get/Terminate add the
 /// detail drill-down and kill action the stock portal has (doc/plan.md M9).
 export function ProcessesPage() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [rows, setRows] = useState<Process[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<ProcessDetail | null>(null)
@@ -90,7 +90,7 @@ export function ProcessesPage() {
         }
       />
 
-      <ErrorBox text={error && `Could not reach the IMPHC API: ${error}`} />
+      <ErrorBox text={error && `Could not reach the HCMP API: ${error}`} />
       {!rows && !error && <Loading />}
       {rows && (
         <DataTable

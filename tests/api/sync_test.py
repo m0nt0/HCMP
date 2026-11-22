@@ -1,17 +1,17 @@
 """M4 node registry + baseline mirror-config sync tests.
-Usage: python3 -I tests/api/sync_test.py   (3-node lab; IMPHC_BASE = the mirror PRIMARY, default :52773)
-Override IMPHC_BACKUP / IMPHC_ASYNC (default :52774 / :52775). IMPHC_NODE2_HOST / IMPHC_NODE3_HOST are the
+Usage: python3 -I tests/api/sync_test.py   (3-node lab; HCMP_BASE = the mirror PRIMARY, default :52773)
+Override HCMP_BACKUP / HCMP_ASYNC (default :52774 / :52775). HCMP_NODE2_HOST / HCMP_NODE3_HOST are the
 addresses the PRIMARY uses to reach the other members' Web Gateways (default: the lab's docker-network names).
 Creates only ZSync* objects (resource/role/user/app/db/namespace/mapping/task) and removes them from all three nodes."""
 import sys, os, json, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-PRIMARY = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
-BACKUP = os.environ.get("IMPHC_BACKUP", "http://localhost:52774/api/imphc")
-ASYNC = os.environ.get("IMPHC_ASYNC", "http://localhost:52775/api/imphc")
-HOST2 = os.environ.get("IMPHC_NODE2_HOST", "imphc-webgateway2")
-HOST3 = os.environ.get("IMPHC_NODE3_HOST", "imphc-webgateway3")
+PRIMARY = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
+BACKUP = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
+ASYNC = os.environ.get("HCMP_ASYNC", "http://localhost:52775/api/hcmp")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
+HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-webgateway3")
 PW = "ZsyncPw#12345"      # password of the seeded user: must never travel as plaintext
 DUMMY_PW = "Zs3cretNodePw!"  # password of a throw-away registry node: must never be echoed
 results = []
@@ -94,7 +94,7 @@ blob = ""
 for method, path in (("GET", "/nodes"), ("GET", "/nodes/%s" % dummy["id"]), ("POST", "/nodes/%s/test" % dummy["id"]), ("GET", "/sync/audit")):
     blob += json.dumps(call(PRIMARY, method, path)[1])
 check("password never echoed (list/get/test/audit)", DUMMY_PW not in blob and '"password"' not in blob.lower() and "IRISPassword" not in blob, "")
-c, r = call(PRIMARY, "POST", "/sql", {"namespace": "%SYS", "query": "SELECT IRISUsername, IRISPasswordEncrypted FROM IMPHC_Data.Node"})
+c, r = call(PRIMARY, "POST", "/sql", {"namespace": "%SYS", "query": "SELECT IRISUsername, IRISPasswordEncrypted FROM HCMP_Data.Node"})
 stored = json.dumps(r)
 check("stored password is not plaintext", c == 200 and DUMMY_PW not in stored and '"sys"' not in stored and "IRISPasswordEncrypted" in stored, r)
 call(PRIMARY, "DELETE", "/nodes/%s" % dummy["id"])

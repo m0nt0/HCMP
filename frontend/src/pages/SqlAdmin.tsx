@@ -33,7 +33,7 @@ interface NamespaceRow {
 
 /// System Explorer / SQL — extensions beyond the query runner: currently-running statements
 /// (any namespace, with Cancel) and the per-namespace statement cache with its runtime stats.
-/// Both are plain INFORMATION_SCHEMA views under the hood (IMPHC.Portal.SqlAdmin) — confirmed live
+/// Both are plain INFORMATION_SCHEMA views under the hood (HCMP.Portal.SqlAdmin) — confirmed live
 /// this is exactly what the real portal's own Current Statements page queries.
 export function SqlAdminPage() {
   const [tab, setTab] = useState<'running' | 'cache'>('running')
@@ -60,7 +60,7 @@ export function SqlAdminPage() {
 }
 
 function RunningTab() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [rows, setRows] = useState<RunningStatement[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
@@ -122,7 +122,7 @@ function RunningTab() {
 }
 
 function CacheTab() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')
   const [rows, setRows] = useState<CachedQuery[] | null>(null)

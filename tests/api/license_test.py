@@ -1,5 +1,5 @@
 """GET /license/features per edition (expectation selected from `community`; facts verified live 2026-11-22).
-Usage: [IMPHC_BASE=http://localhost:52790/api/imphc] python3 -I tests/api/license_test.py"""
+Usage: [HCMP_BASE=http://localhost:52790/api/hcmp] python3 -I tests/api/license_test.py"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from api import call

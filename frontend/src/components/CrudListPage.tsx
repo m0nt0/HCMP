@@ -11,7 +11,7 @@ import { PageHeader, RowMenu } from './ui'
 export interface FormField {
   key: string
   label: string
-  /// 'certFile' uploads to <mgr>/certs (IMPHC.Portal.Certificates:Upload) and stores the resulting
+  /// 'certFile' uploads to <mgr>/certs (HCMP.Portal.Certificates:Upload) and stores the resulting
   /// server path — the only way any cert/key/CA field gets a value; no typed-in path is ever
   /// accepted (product decision: everything lives in one place, uploaded, not browsed to).
   type?: 'text' | 'checkbox' | 'number' | 'password' | 'textarea' | 'date' | 'certFile'
@@ -38,7 +38,7 @@ type ListState<T> = { status: 'loading' } | { status: 'error'; error: string } |
 type ModalState = { mode: 'create' } | { mode: 'edit'; key: string } | null
 
 /// Generic CRUD list page: table + "New" button + per-row Edit/Delete, backed by whatever
-/// IMPHC.Portal.* REST endpoint `api` points at. Every area wired through this (Users, Roles,
+/// HCMP.Portal.* REST endpoint `api` points at. Every area wired through this (Users, Roles,
 /// Resources, Applications, SSL/TLS Configs, Namespaces, Databases) already has real
 /// create/read/update/delete on the backend (doc/plan.md M2) — this is just the one reusable
 /// frontend shell for all of them, per the mockup's "same table pattern repeats" design.
@@ -76,7 +76,7 @@ export function CrudListPage<T extends object>({
   /// Optional opt-in checkbox shown in a delete confirmation dialog (instead of the plain confirm()),
   /// default unchecked; its state is passed to `api.remove` as the 2nd argument.
   deleteOption?: { label: string }
-  /// IMPHC resource needed for New/Edit/Delete (GET /me); without it those buttons are disabled with a "Requires <resource>" tooltip.
+  /// HCMP resource needed for New/Edit/Delete (GET /me); without it those buttons are disabled with a "Requires <resource>" tooltip.
   needs?: Permission
   /// Hide the Delete button for rows where this returns false (e.g. system databases; the backend refuses anyway).
   canDelete?: (row: T) => boolean
@@ -203,7 +203,7 @@ export function CrudListPage<T extends object>({
       {state.status === 'error' && (
         <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
           <InfoIcon />
-          <span>Could not reach the IMPHC API: {state.error}</span>
+          <span>Could not reach the HCMP API: {state.error}</span>
         </div>
       )}
       {state.status === 'ready' && (

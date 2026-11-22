@@ -18,7 +18,7 @@ interface NamespaceRow {
 }
 
 /// Shared shell for System Explorer's Classes and Routines browsers — same
-/// %Library.RoutineMgr:StudioOpenDialog mechanism underneath (IMPHC.Portal.Classes/Routines),
+/// %Library.RoutineMgr:StudioOpenDialog mechanism underneath (HCMP.Portal.Classes/Routines),
 /// same namespace+filter+list+view-source+delete interaction, differing only in API base and copy.
 function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
   area: string
@@ -27,7 +27,7 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
   title: string
   description: string
 }) {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')
   const [filter, setFilter] = useState('')

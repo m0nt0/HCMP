@@ -4,16 +4,16 @@ Start: PRIMARY is Primary, OTHER is its failover Backup. The test tears the topo
      node is cleaned with /mirror/remove,
   B. OTHER re-joins as ASYNC, primary removes the async member, cleanup again,
   C. OTHER re-joins as failover (end state = start state).
-Usage: IMPHC_BASE=http://localhost:52796/api/imphc IMPHC_BACKUP=http://localhost:52797/api/imphc \\
-       IMPHC_PRIMARY_HOST=imphc-fx1 IMPHC_OTHER_HOST=imphc-fx2 python3 -I tests/api/mirror_remove_test.py"""
+Usage: HCMP_BASE=http://localhost:52796/api/hcmp HCMP_BACKUP=http://localhost:52797/api/hcmp \\
+       HCMP_PRIMARY_HOST=hcmp-fx1 HCMP_OTHER_HOST=hcmp-fx2 python3 -I tests/api/mirror_remove_test.py"""
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-PRIMARY = os.environ.get("IMPHC_BASE", "http://localhost:52796/api/imphc")
-OTHER = os.environ.get("IMPHC_BACKUP", "http://localhost:52797/api/imphc")
-PHOST = os.environ.get("IMPHC_PRIMARY_HOST", "imphc-fx1")
-OHOST = os.environ.get("IMPHC_OTHER_HOST", "imphc-fx2")
+PRIMARY = os.environ.get("HCMP_BASE", "http://localhost:52796/api/hcmp")
+OTHER = os.environ.get("HCMP_BACKUP", "http://localhost:52797/api/hcmp")
+PHOST = os.environ.get("HCMP_PRIMARY_HOST", "hcmp-fx1")
+OHOST = os.environ.get("HCMP_OTHER_HOST", "hcmp-fx2")
 results = []
 
 

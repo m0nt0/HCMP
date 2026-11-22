@@ -1,16 +1,16 @@
-"""TLS lab tests (doc/plan.md 15.19): SSL mirror via the IMPHC API, nodes over https with a verifying client SSL config,
+"""TLS lab tests (doc/plan.md 15.19): SSL mirror via the HCMP API, nodes over https with a verifying client SSL config,
 reinstall over https, auto-sync over https, SSL config + X.509 credential sync. Verified live, see 15.19.
 Usage: bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py      (fresh lab: no mirror yet; ~15 min incl. failover)
-Env: IMPHC_T1/T2/T3 (http API bases, default :52801/2/3), TLS_NO_FAILOVER=1 to skip the failover/failback phase,
-IMPHC_CA (default <repo>/.tls/ca.pem). Containers imphc-t1/2/3, gateways imphc-tN-gw (https :443 inside the docker network)."""
+Env: HCMP_T1/T2/T3 (http API bases, default :52801/2/3), TLS_NO_FAILOVER=1 to skip the failover/failback phase,
+HCMP_CA (default <repo>/.tls/ca.pem). Containers hcmp-t1/2/3, gateways hcmp-tN-gw (https :443 inside the docker network)."""
 import sys, os, json, time, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
 
-T = {i: os.environ.get("IMPHC_T%d" % i, "http://localhost:5280%d/api/imphc" % i) for i in (1, 2, 3)}
-C = {i: "imphc-t%d" % i for i in (1, 2, 3)}
+T = {i: os.environ.get("HCMP_T%d" % i, "http://localhost:5280%d/api/hcmp" % i) for i in (1, 2, 3)}
+C = {i: "hcmp-t%d" % i for i in (1, 2, 3)}
 CERTS = "/usr/irissys/mgr/certs/"
-CA_FILE = os.environ.get("IMPHC_CA", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".tls", "ca.pem"))
+CA_FILE = os.environ.get("HCMP_CA", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".tls", "ca.pem"))
 SSL = {"CertificateFile": CERTS + "node.pem", "PrivateKeyFile": CERTS + "node.key", "CAFile": CERTS + "ca.pem"}
 results = []
 
@@ -58,7 +58,7 @@ def role(i):
     return m.get("role") if isinstance(m, dict) else None
 
 
-# ---------------------------------------------------------------- a. SSL mirror through the IMPHC API
+# ---------------------------------------------------------------- a. SSL mirror through the HCMP API
 if len(mon(1).get("members", [])) == 3:  # re-run on a populated lab: skip the setup
     print("mirror already set up, skipping create/join")
 else:
@@ -77,7 +77,7 @@ else:
     # SSL mirror: every joiner (failover or async) waits in the primary's pending list until its DN is authorized
     # (AddFailoverMember on the primary is NOT the way: it recorded the wrong DN and the member's agent may not be ready).
     pend = wait(lambda: (lambda p: p if {x["Name"] for x in p} >= {"NODE2", "NODE3"} else None)(mon(1).get("pendingMembers") or []), 30, 3)
-    check("t2 and t3 show up in the pending members list (SSLComputerName column = DN)", pend and all(p.get("SSLComputerName", "").startswith("CN=imphc-t") for p in pend), mon(1).get("pendingMembers"))
+    check("t2 and t3 show up in the pending members list (SSLComputerName column = DN)", pend and all(p.get("SSLComputerName", "").startswith("CN=hcmp-t") for p in pend), mon(1).get("pendingMembers"))
     c, r = call(1, "POST", "/mirror/members/authorize", {"dns": sorted({p["SSLComputerName"] for p in pend or []})})
     check("primary authorizes the pending members", ok(c, r), (c, r))
 check("all three members Active", wait(lambda: members_active(("NODE1", "NODE2", "NODE3")), 120, 5), mon(1).get("members"))
@@ -93,7 +93,7 @@ c, r = call(1, "POST", "/ssl-configs", {"Name": "ZTlsNoCA", "Enabled": 1, "Type"
 check("create client SSL config whose CA does not match the gateways", ok(c, r), (c, r))
 nodes = {}
 for i in (2, 3):
-    c, r = call(1, "POST", "/nodes", {"hostname": "imphc-t%d-gw" % i, "webServerPort": 443, "useHttps": 1, "sslConfig": "ZTlsClient",
+    c, r = call(1, "POST", "/nodes", {"hostname": "hcmp-t%d-gw" % i, "webServerPort": 443, "useHttps": 1, "sslConfig": "ZTlsClient",
                                       "username": "_SYSTEM", "password": "sys"})
     nodes[i] = r
     c, t = call(1, "POST", "/nodes/%s/test" % r["id"])
@@ -104,14 +104,14 @@ check("client config without the CA: test connection fails", c == 200 and not t.
 call(1, "PUT", "/nodes/%s" % nodes[2]["id"], {"sslConfig": "ZTlsClient"})
 check("... and works again with the CA", call(1, "POST", "/nodes/%s/test" % nodes[2]["id"])[1].get("ok"), "")
 
-# uninstall IMPHC from t3, reinstall it over https (needs the Atelier API reachable there)
-dx(3, "echo 'do ##class(IMPHC.Install).Uninstall() halt' | iris session iris -U %SYS")
+# uninstall HCMP from t3, reinstall it over https (needs the Atelier API reachable there)
+dx(3, "echo 'do ##class(HCMP.Install).Uninstall() halt' | iris session iris -U %SYS")
 c, t = call(1, "POST", "/nodes/%s/test" % nodes[3]["id"])
-check("t3 without IMPHC: state NeedsInstall", t.get("state") == "NeedsInstall", t)
+check("t3 without HCMP: state NeedsInstall", t.get("state") == "NeedsInstall", t)
 c, r = call(1, "POST", "/nodes/%s/install" % nodes[3]["id"])
 check("install over https via POST /nodes/:id/install", ok(c, r) and (r.get("node") or {}).get("state") == "Ready", r)
 check("health over https on t3 (curl --cacert)", subprocess.run(["curl", "-s", "-u", "_SYSTEM:sys", "--cacert", CA_FILE, "--resolve", "localhost:52813:127.0.0.1",
-                                                                  "https://localhost:52813/api/imphc/health"], capture_output=True, text=True).stdout.find("ok") >= 0, "")
+                                                                  "https://localhost:52813/api/hcmp/health"], capture_output=True, text=True).stdout.find("ok") >= 0, "")
 
 # ---------------------------------------------------------------- d. auto-sync over https, SSL config files and X.509 credential sync
 c, r = call(1, "PUT", "/sync/auto/interval", {"seconds": 15})
@@ -120,7 +120,7 @@ check("enable keepMirrorConfigInSync", c == 200 and r.get("keepMirrorConfigInSyn
 call(1, "POST", "/resources", {"Name": "ZTlsRes", "Description": "over https", "PublicPermission": ""})
 check("auto-sync pushed a new resource to t2 and t3 over https", wait(lambda: all(call(i, "GET", "/resources/ZTlsRes")[0] == 200 for i in (2, 3)), 40, 3), "")
 time.sleep(20)  # let the push run finish: it must NOT replace the members' own mirror cert/key (%MirrorServer/%MirrorClient are node identity)
-own = lambda i: dx(i, "cat %snode.pem" % CERTS) == open(os.path.join(os.path.dirname(os.path.abspath(CA_FILE)), "imphc-t%d.pem" % i)).read().strip()
+own = lambda i: dx(i, "cat %snode.pem" % CERTS) == open(os.path.join(os.path.dirname(os.path.abspath(CA_FILE)), "hcmp-t%d.pem" % i)).read().strip()
 check("auto-sync left t2/t3's own node.pem untouched", own(2) and own(3) and not dx(2, "ls %snode.pem.replaced* 2>/dev/null" % CERTS), dx(2, "ls %s" % CERTS))
 dx(1, "cp %snode.pem %sztlssync.pem; cp %snode.key %sztlssync.key" % (CERTS, CERTS, CERTS, CERTS))
 c, r = call(1, "POST", "/ssl-configs", {"Name": "ZTlsSync", "Enabled": 1, "Type": 1, "CertificateFile": CERTS + "ztlssync.pem",

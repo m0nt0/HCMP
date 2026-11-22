@@ -23,7 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     menuBtn.current?.focus()
   }, [])
   const required = leaf?.requires
-  const needs = leaf?.needs ?? (leaf ? 'IMPHC_View' : undefined)
+  const needs = leaf?.needs ?? (leaf ? 'HCMP_View' : undefined)
   return (
     <div className="app-shell">
       <NoticeHost />
@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {!can(me, needs) ? (
             <div className="callout" role="alert" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
               <InfoIcon />
-              <span>{requiresText(needs!)}: your account does not hold this IMPHC resource.</span>
+              <span>{requiresText(needs!)}: your account does not hold this HCMP resource.</span>
             </div>
           ) : isEnabled(license, required) ? (
             children

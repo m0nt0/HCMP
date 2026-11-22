@@ -33,7 +33,7 @@ interface MFT { name: string; service: string; authorized: string }
 export function MFTPage() {
   return (
     <CrudListPage<MFT>
-      needs="IMPHC_Config"
+      needs="HCMP_Config"
       breadcrumb="Security / Managed File Transfer Connections"
       title="Managed File Transfer Connections"
       description="Box, Dropbox and Kiteworks connections. The client secret is write-only: it is never shown, and leaving it blank on edit keeps the stored one."
@@ -67,7 +67,7 @@ interface MLConfig { name: string; type: string; description: string; owner: str
 export function MLConfigsPage() {
   return (
     <CrudListPage<MLConfig>
-      needs="IMPHC_Config"
+      needs="HCMP_Config"
       breadcrumb="Configuration / Machine Learning Configurations"
       title="IntegratedML Configurations"
       description="Provider configurations (AutoML, H2O, DataRobot, PMML). The system default cannot be deleted. The DataRobot API token is write-only."
@@ -109,7 +109,7 @@ export function MLConfigsPage() {
 // ---- xDBC Error Log ----
 interface XErr { dateTime: string; processId: string; sqlCode: string; error: string; location: string; message: string; connectionInfo: string; protocol: string }
 export function XdbcErrorsPage() {
-  const lockOperate = useLock('IMPHC_Operate')
+  const lockOperate = useLock('HCMP_Operate')
   const [namespaces, setNamespaces] = useState<string[] | null>(null)
   const [ns, setNs] = useState('')
   const [rows, setRows] = useState<XErr[]>([])
@@ -234,7 +234,7 @@ export function EncryptionPage() {
     <>
       <Crumb path="Security / Encryption" title="Encryption" description="Database and journal encryption keys, key files and startup activation." />
       <Msg text={msg?.text ?? null} bad={msg?.bad} />
-      <Msg text="Key files live in the instance's encryption directory (<mgr>/encryption) and are referred to by name. Passwords are sent once and never displayed or stored by IMPHC. Encryption keys are node-specific: they are never synchronised between mirror members." />
+      <Msg text="Key files live in the instance's encryption directory (<mgr>/encryption) and are referred to by name. Passwords are sent once and never displayed or stored by HCMP. Encryption keys are node-specific: they are never synchronised between mirror members." />
       {st && (
         <>
           {head('Activated database encryption keys')}
