@@ -1,6 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
+import { PageHeader, RelTime, RowMenu } from '../components/ui'
+import { Confirm, ErrorBox, Field, Loading, type Ask } from './pageBits'
+import { errText } from './pageUtil'
 import { Modal } from '../components/Modal'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
@@ -31,6 +33,7 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
   const [filter, setFilter] = useState('')
   const [rows, setRows] = useState<Item[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
   const [source, setSource] = useState<{ name: string; text: string } | null>(null)
 
   useEffect(() => {
@@ -54,89 +57,83 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
       const res = await apiFetch<{ name: string; source: string }>(`${apiBase}/detail?${params}`)
       setSource({ name: res.name, text: res.source })
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     }
   }
 
-  const remove = async (row: Item) => {
-    if (!confirm(`Delete "${row.name}" from ${namespace}? This cannot be undone.`)) return
-    try {
-      const params = new URLSearchParams({ namespace, name: row.name })
-      await apiFetch(`${apiBase}/detail?${params}`, { method: 'DELETE' })
-      load()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const remove = (row: Item) =>
+    setAsk({
+      title: `Delete ${row.name}?`,
+      body: (
+        <>
+          <span className="mono">{row.name}</span> is permanently deleted from namespace <span className="mono">{namespace}</span>. This cannot be undone.
+        </>
+      ),
+      label: 'Delete',
+      run: async () => {
+        const params = new URLSearchParams({ namespace, name: row.name })
+        await apiFetch(`${apiBase}/detail?${params}`, { method: 'DELETE' })
+        load()
+      },
+    })
 
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>{breadcrumb}</div>
-      <h1 style={{ fontSize: 24, marginBottom: 6 }}>{title}</h1>
-      <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>{description}</p>
+      <PageHeader breadcrumb={breadcrumb} title={title} description={description} />
 
-      <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', gap: 10, alignItems: 'flex-end' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>Namespace</label>
-          <select value={namespace} onChange={(e) => setNamespace(e.target.value)} style={inputStyle}>
+      <form
+        className="card"
+        style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          load()
+        }}
+      >
+        <Field label="Namespace" id={`${area}-ns`}>
+          <select id={`${area}-ns`} className="input mono" value={namespace} onChange={(e) => setNamespace(e.target.value)}>
             {namespaces.map((ns) => (
               <option key={ns} value={ns}>
                 {ns}
               </option>
             ))}
           </select>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <label style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-            Filter {namespace === '%SYS' && <span style={{ color: 'var(--text-faint)' }}>(required in %SYS — too many to list)</span>}
-          </label>
-          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`e.g. MyApp.${area}`} style={{ ...inputStyle, width: 260 }} />
-        </div>
-        <button className="btn btn-primary" onClick={load}>
+        </Field>
+        <Field label={namespace === '%SYS' ? 'Filter (required in %SYS: too many to list)' : 'Filter'} id={`${area}-filter`} grow>
+          <input id={`${area}-filter`} className="input mono" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`e.g. MyApp.${area}`} />
+        </Field>
+        <button type="submit" className="btn btn-primary">
           Search
         </button>
-      </div>
+      </form>
 
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>{error}</span>
-        </div>
-      )}
+      <ErrorBox text={error} />
+      {!rows && !error && <Loading />}
       {rows && (
         <DataTable
           columns={[
             { key: 'name', label: 'Name', mono: true },
-            { key: 'size', label: 'Size (bytes)' },
-            { key: 'date', label: 'Last Modified' },
+            { key: 'size', label: 'Size (bytes)', mono: true },
+            { key: 'date', label: 'Last modified', text: (r) => r.date || 'never', render: (r) => <RelTime value={r.date} /> },
           ]}
           rows={rows}
           rowKey={(r) => r.name}
           renderActions={(row) => (
-            <>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => viewSource(row)}>
-                View Source
+            <RowMenu label={`Actions for ${row.name}`}>
+              <button role="menuitem" onClick={() => viewSource(row)}>
+                View source
               </button>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)} {...lockOperate}>
-                Delete
+              <button role="menuitem" className="menu-danger" onClick={() => remove(row)} {...lockOperate}>
+                Delete…
               </button>
-            </>
+            </RowMenu>
           )}
         />
       )}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
 
       {source && (
         <Modal title={source.name} onClose={() => setSource(null)}>
-          <pre
-            style={{
-              fontSize: 12,
-              whiteSpace: 'pre-wrap',
-              fontFamily: 'var(--mono)',
-              margin: 0,
-              maxHeight: '60vh',
-              overflow: 'auto',
-            }}
-          >
+          <pre className="mono" style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, maxHeight: '60vh', overflow: 'auto' }}>
             {source.text}
           </pre>
         </Modal>
@@ -152,7 +149,7 @@ export function ClassesPage() {
       apiBase="/classes"
       breadcrumb="System Explorer / Classes"
       title="Classes"
-      description="Browse compiled classes by namespace. Same Studio Open-dialog mechanism the real portal's Classes page uses."
+      description="Browse the compiled classes of a namespace and read their source."
     />
   )
 }
@@ -164,17 +161,7 @@ export function RoutinesPage() {
       apiBase="/routines"
       breadcrumb="System Explorer / Routines"
       title="Routines"
-      description="Browse .mac/.int/.inc routines by namespace (includes classes' generated .int code)."
+      description="Browse the .mac, .int and .inc routines of a namespace, including generated code."
     />
   )
-}
-
-const inputStyle: CSSProperties = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '7px 9px',
-  color: 'var(--text)',
 }

@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { PageHeader, RelTime, RowMenu, StatusPill } from '../components/ui'
+import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
+import { isYes } from './pageUtil'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
@@ -160,6 +162,7 @@ export function TasksPage() {
   const [schema, setSchema] = useState<SchemaField[]>([])
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = () => {
     setError(null)
@@ -198,19 +201,20 @@ export function TasksPage() {
       loadSchema(detail.taskClass)
       setModal({ mode: 'edit', id: row.id })
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      setError(err instanceof Error ? err.message : String(err))
     }
   }
 
-  const remove = async (row: TaskRow) => {
-    if (!confirm(`Delete task "${row.name}"?`)) return
-    try {
-      await apiFetch(`/tasks/${row.id}`, { method: 'DELETE' })
-      load()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const remove = (row: TaskRow) =>
+    setAsk({
+      title: `Delete task "${row.name}"?`,
+      body: 'The task and its schedule are removed permanently; it will not run again. This cannot be undone.',
+      label: 'Delete task',
+      run: async () => {
+        await apiFetch(`/tasks/${row.id}`, { method: 'DELETE' })
+        load()
+      },
+    })
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -237,88 +241,79 @@ export function TasksPage() {
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
-          <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Operations / Task Manager</div>
-          <h1 style={{ fontSize: 24 }}>Task Manager</h1>
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>
-            The form's fields change based on the selected task type, same as the stock Management Portal.
-          </p>
-        </div>
-        <button className="btn btn-primary" onClick={openCreate} {...lockOperate}>
-          + New Task
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb="System Operations / Task Manager"
+        title="Task Manager"
+        description={rows ? `${rows.length} scheduled tasks · ${rows.filter((r) => isYes(r.suspended)).length} suspended` : 'Scheduled and on-demand tasks on this instance.'}
+        actions={
+          <button className="btn btn-primary" onClick={openCreate} {...lockOperate}>
+            + New Task
+          </button>
+        }
+      />
 
-      {!rows && !error && (
-        <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-          Loading…
-        </div>
-      )}
-      {error && (
-        <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>Could not reach the IMPHC API: {error}</span>
-        </div>
-      )}
+      {!rows && !error && <Loading />}
+      <ErrorBox text={error && `Could not reach the IMPHC API: ${error}`} />
       {rows && (
         <DataTable<TaskRow>
           columns={[
-            { key: 'name', label: 'Name' },
+            { key: 'name', label: 'Name', mono: true },
             { key: 'type', label: 'Type' },
             { key: 'namespace', label: 'Namespace', mono: true },
-            { key: 'suspended', label: 'Suspended' },
-            { key: 'lastFinished', label: 'Last Finished', mono: true },
-            { key: 'nextScheduled', label: 'Next Scheduled', mono: true },
+            {
+              key: 'suspended',
+              label: 'Status',
+              text: (r) => (isYes(r.suspended) ? 'Suspended' : 'Enabled'),
+              render: (r) => <StatusPill tone={isYes(r.suspended) ? 'warning' : 'success'}>{isYes(r.suspended) ? 'Suspended' : 'Enabled'}</StatusPill>,
+            },
+            { key: 'lastFinished', label: 'Last finished', text: (r) => r.lastFinished || 'never', render: (r) => <RelTime value={r.lastFinished} /> },
+            { key: 'nextScheduled', label: 'Next scheduled', mono: true },
           ]}
           rows={rows}
           rowKey={(r) => r.id}
           renderActions={(row) => (
-            <>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => openEdit(row)} {...lockOperate}>
+            <RowMenu label={`Actions for ${row.name}`}>
+              <button role="menuitem" onClick={() => openEdit(row)} {...lockOperate}>
                 Edit
               </button>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)} {...lockOperate}>
-                Delete
+              <button role="menuitem" className="menu-danger" onClick={() => remove(row)} {...lockOperate}>
+                Delete…
               </button>
-            </>
+            </RowMenu>
           )}
         />
       )}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
 
       {modal && (
         <Modal title={modal.mode === 'create' ? 'New Task' : `Edit ${form.name}`} onClose={() => setModal(null)}>
           <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {formError && (
-              <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-                {formError}
-              </div>
-            )}
+            <ErrorBox text={formError} />
 
             <Field label="Name">
-              <input style={inputStyle} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required />
+              <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required />
             </Field>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <Field label="Namespace" style={{ flex: 1 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <Field label="Namespace" style={{ flex: '1 1 140px' }}>
                 <input
-                  className="mono"
-                  style={inputStyle}
+                  className="input mono"
+
                   value={form.namespace}
                   onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))}
                   required
                 />
               </Field>
-              <Field label="Run As User" style={{ flex: 1 }}>
-                <input style={inputStyle} value={form.runAsUser} onChange={(e) => setForm((f) => ({ ...f, runAsUser: e.target.value }))} />
+              <Field label="Run As User" style={{ flex: '1 1 140px' }}>
+                <input className="input" value={form.runAsUser} onChange={(e) => setForm((f) => ({ ...f, runAsUser: e.target.value }))} />
               </Field>
             </div>
             <Field label="Description">
-              <input style={inputStyle} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+              <input className="input" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
             </Field>
 
             <Field label="Task Type">
               <select
-                style={inputStyle}
+                className="input"
                 value={form.taskClass}
                 onChange={(e) => {
                   const taskClass = e.target.value
@@ -340,13 +335,13 @@ export function TasksPage() {
 
             {schema.length > 0 && (
               <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--bg)' }}>
-                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--text-faint)' }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>
                   {form.taskClass.replace('%SYS.Task.', '')} settings
                 </div>
                 {schema.map((field) => (
                   <Field key={field.name} label={field.name}>
                     {field.type === '%Boolean' ? (
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
                         <input
                           type="checkbox"
                           checked={form.typeSettings[field.name] === '1'}
@@ -362,7 +357,7 @@ export function TasksPage() {
                     ) : (
                       <input
                         type={field.type === '%Integer' || field.type === '%Numeric' ? 'number' : 'text'}
-                        style={inputStyle}
+                        className="input"
                         value={form.typeSettings[field.name] ?? ''}
                         onChange={(e) =>
                           setForm((f) => ({ ...f, typeSettings: { ...f.typeSettings, [field.name]: e.target.value } }))
@@ -375,13 +370,13 @@ export function TasksPage() {
             )}
 
             <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--bg)' }}>
-              <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--text-faint)' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>
                 Schedule
               </div>
 
               <Field label="Repeat">
                 <select
-                  style={inputStyle}
+                  className="input"
                   value={form.timePeriod}
                   onChange={(e) => setForm((f) => ({ ...f, timePeriod: Number(e.target.value) }))}
                 >
@@ -397,7 +392,7 @@ export function TasksPage() {
                   <input
                     type="number"
                     min={1}
-                    style={inputStyle}
+                    className="input"
                     value={form.timePeriodEvery}
                     onChange={(e) => setForm((f) => ({ ...f, timePeriodEvery: e.target.value }))}
                   />
@@ -405,10 +400,11 @@ export function TasksPage() {
               )}
 
               {form.timePeriod === 1 && (
-                <Field label="On these days">
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-dim)', marginBottom: 5 }}>On these days</legend>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                     {WEEKDAY_LABELS.map((label, i) => (
-                      <label key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}>
+                      <label key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 14 }}>
                         <input
                           type="checkbox"
                           checked={form.weekDays[i]}
@@ -424,7 +420,7 @@ export function TasksPage() {
                       </label>
                     ))}
                   </div>
-                </Field>
+                </fieldset>
               )}
 
               {form.timePeriod === 2 && (
@@ -433,7 +429,7 @@ export function TasksPage() {
                     type="number"
                     min={1}
                     max={31}
-                    style={inputStyle}
+                    className="input"
                     value={form.monthDay}
                     onChange={(e) => setForm((f) => ({ ...f, monthDay: e.target.value }))}
                   />
@@ -444,7 +440,7 @@ export function TasksPage() {
                 <>
                   <Field label="Frequency">
                     <select
-                      style={inputStyle}
+                      className="input"
                       value={form.dailyFrequency}
                       onChange={(e) => setForm((f) => ({ ...f, dailyFrequency: Number(e.target.value) }))}
                     >
@@ -457,26 +453,26 @@ export function TasksPage() {
                     <Field label="Time">
                       <input
                         type="time"
-                        style={inputStyle}
+                        className="input"
                         value={form.dailyStartTime}
                         onChange={(e) => setForm((f) => ({ ...f, dailyStartTime: e.target.value }))}
                       />
                     </Field>
                   ) : (
                     <>
-                      <div style={{ display: 'flex', gap: 10 }}>
-                        <Field label="Every" style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <Field label="Every" style={{ flex: '1 1 140px' }}>
                           <input
                             type="number"
                             min={1}
-                            style={inputStyle}
+                            className="input"
                             value={form.dailyIncrement}
                             onChange={(e) => setForm((f) => ({ ...f, dailyIncrement: e.target.value }))}
                           />
                         </Field>
-                        <Field label="Unit" style={{ flex: 1 }}>
+                        <Field label="Unit" style={{ flex: '1 1 140px' }}>
                           <select
-                            style={inputStyle}
+                            className="input"
                             value={form.dailyFrequencyTime}
                             onChange={(e) => setForm((f) => ({ ...f, dailyFrequencyTime: Number(e.target.value) }))}
                           >
@@ -485,19 +481,19 @@ export function TasksPage() {
                           </select>
                         </Field>
                       </div>
-                      <div style={{ display: 'flex', gap: 10 }}>
-                        <Field label="Start time" style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <Field label="Start time" style={{ flex: '1 1 140px' }}>
                           <input
                             type="time"
-                            style={inputStyle}
+                            className="input"
                             value={form.dailyStartTime}
                             onChange={(e) => setForm((f) => ({ ...f, dailyStartTime: e.target.value }))}
                           />
                         </Field>
-                        <Field label="End time" style={{ flex: 1 }}>
+                        <Field label="End time" style={{ flex: '1 1 140px' }}>
                           <input
                             type="time"
-                            style={inputStyle}
+                            className="input"
                             value={form.dailyEndTime}
                             onChange={(e) => setForm((f) => ({ ...f, dailyEndTime: e.target.value }))}
                           />
@@ -508,20 +504,20 @@ export function TasksPage() {
                 </>
               )}
 
-              <div style={{ display: 'flex', gap: 10 }}>
-                <Field label="Start date" style={{ flex: 1 }}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <Field label="Start date" style={{ flex: '1 1 140px' }}>
                   <input
                     type="date"
-                    style={inputStyle}
+                    className="input"
                     value={form.startDate}
                     onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
                     required
                   />
                 </Field>
-                <Field label="End date (optional)" style={{ flex: 1 }}>
+                <Field label="End date (optional)" style={{ flex: '1 1 140px' }}>
                   <input
                     type="date"
-                    style={inputStyle}
+                    className="input"
                     value={form.endDate}
                     onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
                   />
@@ -553,21 +549,12 @@ export function TasksPage() {
   )
 }
 
+/// Wrapping <label>: the control inside is the labelled one (no ids needed).
 function Field({ label, children, style }: { label: string; children: ReactNode; style?: CSSProperties }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, ...style }}>
-      <label style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-dim)' }}>{label}</label>
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0, ...style }}>
+      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-dim)' }}>{label}</span>
       {children}
-    </div>
+    </label>
   )
-}
-
-const inputStyle: CSSProperties = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--surface)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '8px 10px',
-  color: 'var(--text)',
 }

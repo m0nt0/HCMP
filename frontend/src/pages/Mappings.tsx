@@ -1,7 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { InfoIcon } from '../components/icons'
+import { DataTable } from '../components/DataTable'
+import { PageHeader, RowMenu } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { MONO } from './pageUtil'
+import { Confirm, ErrorBox, Field, H2, type Ask } from './pageBits'
+import { errText } from './pageUtil'
 
 interface MappingRow {
   name: string
@@ -11,9 +15,9 @@ interface MappingRow {
 type MapType = 'global' | 'routine' | 'package'
 
 const SECTIONS: { type: MapType; label: string; endpoint: string; placeholder: string }[] = [
-  { type: 'global', label: 'Global Mappings', endpoint: 'globals', placeholder: 'MyGlobal or MyGlobal(*)' },
-  { type: 'routine', label: 'Routine Mappings', endpoint: 'routines', placeholder: 'MyRoutine' },
-  { type: 'package', label: 'Package Mappings', endpoint: 'packages', placeholder: 'My.Package' },
+  { type: 'global', label: 'Global mappings', endpoint: 'globals', placeholder: 'MyGlobal or MyGlobal(*)' },
+  { type: 'routine', label: 'Routine mappings', endpoint: 'routines', placeholder: 'MyRoutine' },
+  { type: 'package', label: 'Package mappings', endpoint: 'packages', placeholder: 'My.Package' },
 ]
 
 /// System Administration / Configuration / Mappings, one namespace at a time
@@ -24,15 +28,11 @@ export function MappingsPage() {
 
   return (
     <>
-      <div>
-        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>
-          System Administration / Configuration / Mappings
-        </div>
-        <h1 style={{ fontSize: 24 }}>Namespace Mappings</h1>
-        <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>
-          Global, routine, and package mappings for a single namespace at a time.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb="System Administration / Configuration / Mappings"
+        title="Namespace Mappings"
+        description="Which database serves each global, routine and package of one namespace."
+      />
 
       <form
         onSubmit={(e) => {
@@ -40,15 +40,12 @@ export function MappingsPage() {
           setAppliedNamespace(namespace)
         }}
         className="card"
-        style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', width: 'fit-content' }}
+        style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <label htmlFor="mapns" style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-dim)' }}>
-            Namespace
-          </label>
-          <input id="mapns" value={namespace} onChange={(e) => setNamespace(e.target.value)} style={inputStyle} className="mono" />
-        </div>
-        <button type="submit" className="btn">
+        <Field label="Namespace" id="mapns">
+          <input id="mapns" value={namespace} onChange={(e) => setNamespace(e.target.value)} className="input mono" style={MONO} />
+        </Field>
+        <button type="submit" className="btn btn-primary">
           Load
         </button>
       </form>
@@ -73,6 +70,7 @@ function MappingSection({
   const [name, setName] = useState('')
   const [database, setDatabase] = useState('')
   const [busy, setBusy] = useState(false)
+  const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = () => {
     setError(null)
@@ -95,88 +93,62 @@ function MappingSection({
       setDatabase('')
       load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     } finally {
       setBusy(false)
     }
   }
 
-  const remove = async (row: MappingRow) => {
-    if (!confirm(`Remove mapping "${row.name}"?`)) return
-    try {
-      await apiFetch(`/mappings/${section.type}/${encodeURIComponent(namespace)}/${encodeURIComponent(row.name)}`, {
-        method: 'DELETE',
-      })
-      load()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
-    }
-  }
+  const remove = (row: MappingRow) =>
+    setAsk({
+      title: `Remove mapping "${row.name}"?`,
+      body: (
+        <>
+          <span className="mono">{row.name}</span> in <span className="mono">{namespace}</span> stops being served from <span className="mono">{row.database}</span>; the
+          namespace falls back to its default database for it. Data is not deleted.
+        </>
+      ),
+      label: 'Remove mapping',
+      run: async () => {
+        await apiFetch(`/mappings/${section.type}/${encodeURIComponent(namespace)}/${encodeURIComponent(row.name)}`, { method: 'DELETE' })
+        load()
+      },
+    })
 
+  const id = `map-${section.type}`
   return (
-    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-      <div style={{ padding: '14px 18px', fontSize: 13.5, fontWeight: 500 }}>{section.label}</div>
-      {error && (
-        <div className="callout" style={{ margin: '0 18px 14px', background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-          <InfoIcon />
-          <span>{error}</span>
-        </div>
-      )}
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-label={section.label}>
+      <H2>{section.label}</H2>
+      <ErrorBox text={error} />
       {rows && (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Database</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.name}>
-                <td className="mono">{r.name}</td>
-                <td className="mono">{r.database}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(r)} {...lockConfig}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          columns={[
+            { key: 'name', label: 'Name', mono: true },
+            { key: 'database', label: 'Database', mono: true },
+          ]}
+          rows={rows}
+          rowKey={(r) => r.name}
+          renderActions={(row) => (
+            <RowMenu label={`Actions for ${row.name}`}>
+              <button role="menuitem" className="menu-danger" onClick={() => remove(row)} {...lockConfig}>
+                Remove…
+              </button>
+            </RowMenu>
+          )}
+        />
       )}
-      <form onSubmit={add} style={{ display: 'flex', gap: 8, padding: 14, borderTop: '0.5px solid var(--border)' }}>
-        <input
-          placeholder={section.placeholder}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          className="mono"
-          style={{ ...inputStyle, flex: 1 }}
-        />
-        <input
-          placeholder="Database"
-          value={database}
-          onChange={(e) => setDatabase(e.target.value)}
-          required
-          className="mono"
-          style={{ ...inputStyle, width: 160 }}
-        />
+      <form onSubmit={add} className="card" style={{ display: 'flex', gap: 12, padding: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <Field label="Name" id={`${id}-name`} grow>
+          <input id={`${id}-name`} placeholder={section.placeholder} value={name} onChange={(e) => setName(e.target.value)} required className="input mono" style={MONO} />
+        </Field>
+        <Field label="Database" id={`${id}-db`}>
+          <input id={`${id}-db`} value={database} onChange={(e) => setDatabase(e.target.value)} required className="input mono" style={MONO} />
+        </Field>
         <button type="submit" className="btn btn-primary" disabled={busy} {...lockConfig}>
-          Add
+          Add mapping
         </button>
       </form>
-    </div>
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
+    </section>
   )
-}
-
-const inputStyle = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '8px 10px',
-  color: 'var(--text)',
 }

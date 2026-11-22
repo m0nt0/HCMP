@@ -1106,6 +1106,31 @@ no mobile layout. After (all in shared code; pages only configure):
   Databases use them. `lib/relativeTime.ts` has a test (`node scripts/relative-time.test.mjs`).
 - Not done: the Users status segmented control from the mockup; a "Disable" menu entry (no API call for it).
 
+## UI redesign wave B3 (remaining pages)
+
+Every page outside Users/Roles/Resources/Databases (wave A), GenericConfig/SecuritySettings and Mirror*/Install*/Sharding
+(other agents) now uses `PageHeader` (breadcrumb, serif title, one-line description, actions), `.input`/`.btn` classes,
+`label for=id`, and inline API errors (`role="alert"`). New helpers in `frontend/src/pages/pageBits.tsx` (+ `pageUtil.ts`):
+`ErrorBox`, `Loading`, `YesNo` (1/0/Yes/No -> pill), `Field`, `Tabs`, `H2` and `Confirm` (Modal-based confirmation that states
+the consequence and shows the API error inline). API calls are unchanged.
+
+- **Lists** (`lists.tsx`): Yes/No pills instead of raw values (Databases "Mounted" is now Mounted/Dismounted, the raw 1/0 is gone), ChipList for
+  roles/permissions/hosts, RelTime for certificate expiry, mono identifiers. Protected ("system", no Delete): Applications (`/csp/sys*`, `/csp/broker`,
+  `/api/atelier|mgmnt|deepsee|iknow|monitor|docdb|iam|sql`, `/isc/`, ...; conservative regex), Namespaces (`%*`, USER, HSLIB, HSCUSTOM, HSSYS, ENSLIB, DOCBOOK, SAMPLES),
+  Services (all), the system-default Server listener.
+- **Operations**: Processes (state pill RUN/RUNW, job number opens details, `...` menu: Details / Terminate with confirm), Web Sessions
+  (End session in menu + confirm), Task Manager (Enabled/Suspended pill, RowMenu, delete confirm, form with real labels), Background Tasks
+  (labelled form, Truncate confirms), Licensing (expiry pill, definition-list key card, activation confirm lists the reductions), System Monitor
+  (metric cards with OK/Warning/Troubled tones), System Logs (list + viewer: mono, wrapped, WARN/SEVERE/FATAL marked and coloured).
+- **Explorer**: SQL (mono editor, Ctrl/Cmd+Enter, results in `DataTable`), SQL Activity (cancel / purge confirm), Classes/Routines (menu, delete confirm), Globals
+  (Yes/No pills, kill confirm).
+- **Config/Security**: Mappings (DataTable + remove confirm), Auditing (Audited pill; disabling an event confirms), M15 (MFT, IntegratedML, xDBC, Encryption:
+  key actions in menus, every destructive step confirms).
+- **Home**: instance name + version (`/health`), mirror health (`/mirror/status`, link to Monitor), licence status/expiry, databases mounted (`/databases`),
+  quick links. No external requests; the built `dist/` contains no remote hosts.
+- Not done: Databases Dismount and the generic Delete in `CrudListPage` still use the shared component's behaviour (window confirm for Delete); the Databases list has no
+  read-only/journal state because `/databases` does not return it.
+
 ## UI redesign wave B1 (configuration forms)
 
 Config singleton pages (`/config/Startup|ECP|Journal|Miscellaneous|Cluster|Telnet`), the `/config-list/*` edit modals and

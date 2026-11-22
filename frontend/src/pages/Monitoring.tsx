@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
-import { InfoIcon } from '../components/icons'
+import { PageHeader, StatusPill, type Tone } from '../components/ui'
+import { ErrorBox, H2, Loading, Tabs } from './pageBits'
 import { apiFetch } from '../lib/apiClient'
 
 interface TxnRow {
@@ -48,16 +49,21 @@ export function MonitoringPage() {
   const [tab, setTab] = useState<'dashboard' | 'transactions'>('dashboard')
   return (
     <>
-      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>System Operations / System Monitor</div>
-      <h1 style={{ fontSize: 24, marginBottom: 6 }}>System Monitor</h1>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <button className={tab === 'dashboard' ? 'btn btn-primary' : 'btn'} onClick={() => setTab('dashboard')}>
-          Dashboard
-        </button>
-        <button className={tab === 'transactions' ? 'btn btn-primary' : 'btn'} onClick={() => setTab('transactions')}>
-          Transactions
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb="System Operations / System Monitor"
+        title="System Monitor"
+        description="Health of each subsystem as reported by System Monitor, and the longest-running open transactions."
+        actions={
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            items={[
+              ['dashboard', 'Dashboard'],
+              ['transactions', 'Transactions'],
+            ]}
+          />
+        }
+      />
       {tab === 'dashboard' ? <DashboardTab /> : <TransactionsTab />}
     </>
   )
@@ -74,34 +80,20 @@ function DashboardTab() {
   }, [])
 
   if (error) {
-    return (
-      <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-        <InfoIcon />
-        <span>{error}</span>
-      </div>
-    )
+    return <ErrorBox text={error} />
   }
   if (!data) {
-    return (
-      <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-        Loading…
-      </div>
-    )
+    return <Loading />
   }
   if (!data.systemMonitorRunning) {
-    return (
-      <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-        <InfoIcon />
-        <span>Dashboard data not available because System Monitor is not running.</span>
-      </div>
-    )
+    return <ErrorBox text="Dashboard data not available because System Monitor is not running." />
   }
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
       {Object.entries(data.metrics).map(([key, value]) => (
-        <div key={key} className="card" style={{ padding: 14 }}>
-          <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>{METRIC_LABELS[key] ?? key}</div>
+        <div key={key} className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="dim" style={{ fontSize: 14 }}>{METRIC_LABELS[key] ?? key}</div>
           <MetricValue value={value} />
         </div>
       ))}
@@ -109,19 +101,12 @@ function DashboardTab() {
   )
 }
 
+const TONES: Record<string, Tone> = { OK: 'success', Warning: 'warning', Troubled: 'danger' }
+
 function MetricValue({ value }: { value: string | number }) {
-  if (value === 'OK') {
-    return (
-      <span className="badge badge-accent">
-        <span className="dot" />
-        OK
-      </span>
-    )
-  }
-  if (value === 'Warning' || value === 'Troubled') {
-    return <span style={{ color: 'var(--danger)', fontWeight: 500 }}>{value}</span>
-  }
-  return <span style={{ fontSize: 15 }}>{value === '' ? '—' : String(value)}</span>
+  const tone = TONES[String(value)]
+  if (tone) return <StatusPill tone={tone}>{String(value)}</StatusPill>
+  return <span className="mono" style={{ fontSize: 18, overflowWrap: 'anywhere' }}>{value === '' ? '—' : Number.isFinite(Number(value)) ? String(Math.round(Number(value) * 100) / 100) : String(value)}</span>
 }
 
 function TransactionsTab() {
@@ -135,53 +120,39 @@ function TransactionsTab() {
   }, [])
 
   if (error) {
-    return (
-      <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-        <InfoIcon />
-        <span>{error}</span>
-      </div>
-    )
+    return <ErrorBox text={error} />
   }
   if (!data) {
-    return (
-      <div className="card" style={{ padding: 18, color: 'var(--text-dim)', fontSize: 13 }}>
-        Loading…
-      </div>
-    )
+    return <Loading />
   }
   if (!data.systemMonitorRunning) {
-    return (
-      <div className="callout" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-        <InfoIcon />
-        <span>Transaction data not available because System Monitor is not running.</span>
-      </div>
-    )
+    return <ErrorBox text="Transaction data not available because System Monitor is not running." />
   }
 
   return (
     <>
-      <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 8px' }}>Top 5 Local Transactions</h2>
+      <H2>Top 5 local transactions</H2>
       {data.local.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>There are no open local transactions.</p>
+        <p className="dim" style={{ margin: 0 }}>There are no open local transactions.</p>
       ) : (
         <DataTable
           columns={[
             { key: 'pid', label: 'Process ID', mono: true },
-            { key: 'seconds', label: 'Seconds' },
+            { key: 'seconds', label: 'Seconds', mono: true },
           ]}
           rows={data.local}
           rowKey={(r) => r.pid}
         />
       )}
 
-      <h2 style={{ fontSize: 14, fontWeight: 600, margin: '16px 0 8px' }}>Top 5 Remote (ECP) Transactions</h2>
+      <H2>Top 5 remote (ECP) transactions</H2>
       {data.ecp.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>There are no open remote transactions.</p>
+        <p className="dim" style={{ margin: 0 }}>There are no open remote transactions.</p>
       ) : (
         <DataTable
           columns={[
             { key: 'pid', label: 'Process ID', mono: true },
-            { key: 'seconds', label: 'Seconds' },
+            { key: 'seconds', label: 'Seconds', mono: true },
           ]}
           rows={data.ecp}
           rowKey={(r) => r.pid}
