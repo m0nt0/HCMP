@@ -49,32 +49,38 @@ def mon(i):
 def members_active(expect):
     m = mon(1)
     st = {x["MemberName"]: (x["CurrentRole"], x["CurrentStatus"]) for x in m.get("members", [])}
-    return all(n in st and st[n][1] == "Active" for n in expect) and st
+    # an async member's CurrentStatus is "Async", not "Active"
+    return all(n in st and st[n][1] in ("Active", "Async") for n in expect) and st
 
 
 def role(i):
-    return mon(i).get("role")
+    m = mon(i)
+    return m.get("role") if isinstance(m, dict) else None
 
 
 # ---------------------------------------------------------------- a. SSL mirror through the IMPHC API
-c, r = call(1, "POST", "/mirror/create", {"mirrorName": "TLSMIR", "systemName": "NODE1", "UseSSL": 1, "ssl": SSL,
-                                          "ECPAddress": C[1], "MirrorAddress": C[1], "AgentAddress": C[1]})
-check("create SSL mirror on t1 (UseSSL + %MirrorServer/%MirrorClient from files)", ok(c, r), (c, r))
-m = mon(1)
-check("t1 Primary and monitor reports useSSL", m.get("role") == "Primary" and m.get("useSSL") in (1, True), m)
-c, s = call(1, "GET", "/ssl-configs")
-check("%MirrorServer and %MirrorClient SSL configs exist", {"%MirrorServer", "%MirrorClient"} <= {x["name"] for x in s}, s)
-time.sleep(10)
-for i, (name, kind, body) in {2: ("NODE2", "failover", {}), 3: ("NODE3", "async", {"asyncType": 0})}.items():
-    c, r = call(i, "POST", "/mirror/join/" + kind, dict({"mirrorName": "TLSMIR", "systemName": name, "instanceName": "IRIS", "remoteAgentAddress": C[1],
-                                                         "ECPAddress": C[i], "MirrorAddress": C[i], "AgentAddress": C[i], "ssl": SSL}, **body))
-    check("t%d joins as %s with SSL" % (i, kind), ok(c, r), (c, r))
-# an SSL mirror makes the primary authorize new members (SYS.Mirror.PendingNewMembers / AuthorizePendingMembers)
-pend = wait(lambda: mon(1).get("pendingMembers"), 10, 3)
-if pend:
-    c, r = call(1, "POST", "/mirror/members/authorize", {"dns": [p.get("DN") for p in pend]})
+if len(mon(1).get("members", [])) == 3:  # re-run on a populated lab: skip the setup
+    print("mirror already set up, skipping create/join")
+else:
+    c, r = call(1, "POST", "/mirror/create", {"mirrorName": "TLSMIR", "systemName": "NODE1", "UseSSL": 1, "ssl": SSL,
+                                              "ECPAddress": C[1], "MirrorAddress": C[1], "AgentAddress": C[1]})
+    check("create SSL mirror on t1 (UseSSL + %MirrorServer/%MirrorClient from files)", ok(c, r), (c, r))
+    m = mon(1)
+    check("t1 Primary and monitor reports useSSL", wait(lambda: mon(1).get("role") == "Primary", 20, 3) and m.get("useSSL") in (1, True) and m.get("useSSL") in (1, True), m)
+    c, s = call(1, "GET", "/ssl-configs")
+    check("%MirrorServer and %MirrorClient SSL configs exist", {"%MirrorServer", "%MirrorClient"} <= {x["name"] for x in s}, s)
+    time.sleep(10)
+    for i, (name, kind, body) in {2: ("NODE2", "failover", {}), 3: ("NODE3", "async", {"asyncType": 0})}.items():
+        c, r = call(i, "POST", "/mirror/join/" + kind, dict({"mirrorName": "TLSMIR", "systemName": name, "instanceName": "IRIS", "remoteAgentAddress": C[1],
+                                                             "ECPAddress": C[i], "MirrorAddress": C[i], "AgentAddress": C[i], "ssl": SSL}, **body))
+        check("t%d joins as %s with SSL" % (i, kind), ok(c, r), (c, r))
+    # SSL mirror: every joiner (failover or async) waits in the primary's pending list until its DN is authorized
+    # (AddFailoverMember on the primary is NOT the way: it recorded the wrong DN and the member's agent may not be ready).
+    pend = wait(lambda: (lambda p: p if {x["Name"] for x in p} >= {"NODE2", "NODE3"} else None)(mon(1).get("pendingMembers") or []), 30, 3)
+    check("t2 and t3 show up in the pending members list (SSLComputerName column = DN)", pend and all(p.get("SSLComputerName", "").startswith("CN=imphc-t") for p in pend), mon(1).get("pendingMembers"))
+    c, r = call(1, "POST", "/mirror/members/authorize", {"dns": sorted({p["SSLComputerName"] for p in pend or []})})
     check("primary authorizes the pending members", ok(c, r), (c, r))
-check("all three members Active", wait(lambda: members_active(("NODE1", "NODE2", "NODE3")), 60, 5), mon(1).get("members"))
+check("all three members Active", wait(lambda: members_active(("NODE1", "NODE2", "NODE3")), 120, 5), mon(1).get("members"))
 check("t2 Backup, t3 Async, both report useSSL", role(2) == "Backup" and role(3) == "Async" and mon(2).get("useSSL") and mon(3).get("useSSL"), (role(2), role(3)))
 
 # ---------------------------------------------------------------- c. nodes over https with a verifying client config
@@ -82,8 +88,9 @@ check("t2 Backup, t3 Async, both report useSSL", role(2) == "Backup" and role(3)
 c, r = call(1, "POST", "/ssl-configs", {"Name": "ZTlsClient", "Enabled": 1, "Type": 0, "VerifyPeer": 1, "CAFile": CERTS + "ca.pem",
                                         "Protocols": 24})
 check("create verifying client SSL config", ok(c, r), (c, r))
-c, r = call(1, "POST", "/ssl-configs", {"Name": "ZTlsNoCA", "Enabled": 1, "Type": 0, "VerifyPeer": 1, "CAFile": CERTS + "nonexistent-ca.pem"})
-check("create client SSL config without a usable CA", True, (c, r))  # may be refused outright by IRIS: both outcomes fail the node test below
+dx(1, "openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/zotherca.key -out %szotherca.pem -subj /CN=other-ca -days 2 2>/dev/null; rm -f /tmp/zotherca.key" % CERTS)
+c, r = call(1, "POST", "/ssl-configs", {"Name": "ZTlsNoCA", "Enabled": 1, "Type": 0, "VerifyPeer": 1, "CAFile": CERTS + "zotherca.pem"})  # trusts a CA that did not sign the gateways
+check("create client SSL config whose CA does not match the gateways", ok(c, r), (c, r))
 nodes = {}
 for i in (2, 3):
     c, r = call(1, "POST", "/nodes", {"hostname": "imphc-t%d-gw" % i, "webServerPort": 443, "useHttps": 1, "sslConfig": "ZTlsClient",
@@ -112,6 +119,9 @@ c, r = call(1, "PUT", "/sync/settings", {"keepMirrorConfigInSync": True, "confir
 check("enable keepMirrorConfigInSync", c == 200 and r.get("keepMirrorConfigInSync"), (c, r))
 call(1, "POST", "/resources", {"Name": "ZTlsRes", "Description": "over https", "PublicPermission": ""})
 check("auto-sync pushed a new resource to t2 and t3 over https", wait(lambda: all(call(i, "GET", "/resources/ZTlsRes")[0] == 200 for i in (2, 3)), 40, 3), "")
+time.sleep(20)  # let the push run finish: it must NOT replace the members' own mirror cert/key (%MirrorServer/%MirrorClient are node identity)
+own = lambda i: dx(i, "cat %snode.pem" % CERTS) == open(os.path.join(os.path.dirname(os.path.abspath(CA_FILE)), "imphc-t%d.pem" % i)).read().strip()
+check("auto-sync left t2/t3's own node.pem untouched", own(2) and own(3) and not dx(2, "ls %snode.pem.replaced* 2>/dev/null" % CERTS), dx(2, "ls %s" % CERTS))
 dx(1, "cp %snode.pem %sztlssync.pem; cp %snode.key %sztlssync.key" % (CERTS, CERTS, CERTS, CERTS))
 c, r = call(1, "POST", "/ssl-configs", {"Name": "ZTlsSync", "Enabled": 1, "Type": 1, "CertificateFile": CERTS + "ztlssync.pem",
                                         "PrivateKeyFile": CERTS + "ztlssync.key", "CAFile": CERTS + "ca.pem"})
@@ -131,12 +141,12 @@ if not os.environ.get("TLS_NO_FAILOVER"):
     check("failover: t2 Primary", wait(lambda: role(2) == "Primary", 60, 3), role(2))
     check("t3 (async) still connected to the new primary over SSL", wait(lambda: any(x["MemberName"] == "NODE3" and x["CurrentStatus"] == "Active"
                                                                                 for x in mon(2).get("members", [])) or mon(3).get("role") == "Async", 30, 3), mon(2).get("members"))
-    subprocess.run(["docker", "start", C[1]], capture_output=True)
-    check("t1 back as Backup over SSL", wait(lambda: role(1) == "Backup", 80, 5), role(1))
+    subprocess.run(["docker", "restart", C[1]], capture_output=True)  # plain start raced the stop once: IRIS stayed down
+    check("t1 back as Backup over SSL", wait(lambda: role(1) == "Backup", 120, 5), role(1))
     subprocess.run(["docker", "stop", "-t", "60", C[2]], capture_output=True)
     check("failback: t1 Primary", wait(lambda: role(1) == "Primary", 60, 3), role(1))
-    subprocess.run(["docker", "start", C[2]], capture_output=True)
-    check("t2 Backup again", wait(lambda: role(2) == "Backup", 80, 5), role(2))
+    subprocess.run(["docker", "restart", C[2]], capture_output=True)  # plain start raced the stop once: IRIS stayed down
+    check("t2 Backup again", wait(lambda: role(2) == "Backup", 120, 5), role(2))
 
 # ---------------------------------------------------------------- cleanup
 call(1, "PUT", "/sync/settings", {"keepMirrorConfigInSync": False})
@@ -144,7 +154,7 @@ for i in (1, 2, 3):
     call(i, "DELETE", "/resources/ZTlsRes")
     call(i, "DELETE", "/ssl-configs/ZTlsSync")
     call(i, "DELETE", "/x509-credentials/ZTlsCred")
-    dx(i, "rm -f %sztlssync*" % CERTS)
+    dx(i, "rm -f %sztlssync* %szotherca.pem" % (CERTS, CERTS))
 for i in (1,):
     call(i, "DELETE", "/ssl-configs/ZTlsClient")
     call(i, "DELETE", "/ssl-configs/ZTlsNoCA")

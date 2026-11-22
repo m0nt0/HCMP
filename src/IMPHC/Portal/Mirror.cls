@@ -56,7 +56,18 @@ ClassMethod QueryRows(class As %String, query As %String, args...) As %DynamicAr
 {
     set rows = []
     set statement = ##class(%SQL.Statement).%New()
-    quit:$$$ISERR(statement.%PrepareClassQuery(class, query)) rows
+    // queries without an SQL projection (SYS.Mirror:PendingNewMembers, found with SSL mirrors) cannot be prepared: %ResultSet runs them
+    if $$$ISERR(statement.%PrepareClassQuery(class, query)) {
+        set rs = ##class(%ResultSet).%New(class _ ":" _ query)
+        quit:'$ISOBJECT(rs) rows
+        quit:$$$ISERR(rs.Execute(args...)) rows
+        while rs.Next() {
+            set row = {}
+            for i = 1:1:rs.GetColumnCount() do row.%Set(rs.GetColumnName(i), rs.GetData(i))
+            do rows.%Push(row)
+        }
+        quit rows
+    }
     set resultset = statement.%Execute(args...)
     // a member whose mirror config was removed by the primary (orphaned, role "Unknown") has queries that fail: no rows, not a 500
     quit:(('$ISOBJECT(resultset)) || (resultset.%SQLCODE < 0)) rows

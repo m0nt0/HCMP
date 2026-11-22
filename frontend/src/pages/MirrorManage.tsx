@@ -193,8 +193,8 @@ export function MirrorMonitorPage() {
         {isPrimary && (mon.pendingMembers ?? []).length > 0 && (
           <button {...lockMirror} className="btn btn-primary" onClick={() => setConfirm({
             title: 'Authorize new members',
-            message: `Authorize ${(mon.pendingMembers ?? []).length} pending member(s) to join the SSL mirror: ${(mon.pendingMembers ?? []).map((r) => r.DN ?? r.Name ?? '').join('; ')}`,
-            path: '/mirror/members/authorize', body: { dns: (mon.pendingMembers ?? []).map((r) => r.DN) },
+            message: `Authorize ${(mon.pendingMembers ?? []).length} pending member(s) to join the SSL mirror: ${(mon.pendingMembers ?? []).map((r) => r.SSLComputerName ?? r.Name ?? '').join('; ')}`,
+            path: '/mirror/members/authorize', body: { dns: (mon.pendingMembers ?? []).map((r) => r.SSLComputerName) },
           })}>Authorize pending members</button>
         )}
         <span style={{ flex: 1 }} />

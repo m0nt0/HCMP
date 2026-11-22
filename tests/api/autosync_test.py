@@ -2,6 +2,8 @@
 Usage: python3 -I tests/api/autosync_test.py      (IMPHC_BASE = the mirror PRIMARY, default :52773; NODE1 must be primary)
 Env: IMPHC_BACKUP / IMPHC_ASYNC (default :52774 / :52775), IMPHC_NODE2_HOST / IMPHC_NODE3_HOST (how the primary reaches the
 other Web Gateways), IMPHC_C1 / IMPHC_C2 / IMPHC_C3 (container names), AUTOSYNC_NO_FAILOVER=1 to skip the failover phase.
+AUTOSYNC_HTTPS=1: register the nodes over https (port 443, verifying client SSL config ZAutoClient with <mgr>/certs/ca.pem), see
+scripts/tls/lab-up.sh and doc/plan.md 15.18 (then IMPHC_NODE2_HOST/IMPHC_NODE3_HOST = imphc-t2-gw / imphc-t3-gw, C1/C2/C3 = imphc-t1/2/3).
 Creates only ZAuto* objects and zauto* cert files and removes them from all three nodes. Ends with NODE1 primary, flag off."""
 import sys, os, json, time, subprocess, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +18,8 @@ C1, C2, C3 = (os.environ.get("IMPHC_C1", "imphc-discovery"), os.environ.get("IMP
 CERTS = "/usr/irissys/mgr/certs/"
 OUTSIDE_CA = "/tmp/zautoca.pem"
 q = urllib.parse.quote
+HTTPS = os.environ.get("AUTOSYNC_HTTPS")
+NODE_EXTRA = {"webServerPort": 443, "useHttps": 1, "sslConfig": "ZAutoClient"} if HTTPS else {"webServerPort": 80}
 results = []
 
 
@@ -73,6 +77,7 @@ def cleanup(everywhere=True):
     for base in (N1, N2, N3):
         call(base, "DELETE", "/applications/detail?name=" + q("/zautoapp"))
         call(base, "DELETE", "/ssl-configs/ZAutoSSL")
+        call(base, "DELETE", "/ssl-configs/ZAutoClient")
         call(base, "DELETE", "/users/zautouser")
         call(base, "DELETE", "/roles/ZAutoRole")
         for r in ("ZAutoRes", "ZAutoBackupOnly", "ZAutoFail", "ZAutoBack"):
@@ -107,8 +112,11 @@ check("NODE1 is the mirror primary", c == 200 and s0.get("isPrimary") in (1, Tru
 check("flag starts off", not s0.get("keepMirrorConfigInSync"), s0)
 
 # ---------------------------------------------------------------- registry + interval
-c, n2 = call(N1, "POST", "/nodes", {"hostname": HOST2, "webServerPort": 80, "username": "_SYSTEM", "password": "sys"})
-c, n3 = call(N1, "POST", "/nodes", {"hostname": HOST3, "webServerPort": 80, "username": "_SYSTEM", "password": "sys"})
+if HTTPS:
+    c, r = call(N1, "POST", "/ssl-configs", {"Name": "ZAutoClient", "Enabled": 1, "Type": 0, "VerifyPeer": 1, "CAFile": CERTS + "ca.pem"})
+    check("verifying client SSL config for the https nodes", ok(c, r), (c, r))
+c, n2 = call(N1, "POST", "/nodes", dict({"hostname": HOST2, "username": "_SYSTEM", "password": "sys"}, **NODE_EXTRA))
+c, n3 = call(N1, "POST", "/nodes", dict({"hostname": HOST3, "username": "_SYSTEM", "password": "sys"}, **NODE_EXTRA))
 call(N1, "POST", "/nodes/%s/test" % n2["id"])
 c, r = call(N1, "POST", "/nodes/%s/test" % n3["id"])
 check("nodes registered and Ready", r.get("state") == "Ready", r)

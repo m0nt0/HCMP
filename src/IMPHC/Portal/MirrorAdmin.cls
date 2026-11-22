@@ -80,8 +80,11 @@ ClassMethod Authorize(payload As %DynamicObject, Output sc As %Status) As %Dynam
 {
     set dns = ""
     set iter = payload.dns.%GetIterator()
-    while iter.%GetNext(, .dn) { set dns = dns _ $select(dns="":"", 1:";") _ dn }
-    set sc = ##class(SYS.Mirror).AuthorizePendingMembers(dns)
+    while iter.%GetNext(, .dn) { set dns = dns _ $listbuild(dn) }
+    // a $LIST in gives a $LIST of per-DN statuses back: the first failure is the answer
+    set res = ##class(SYS.Mirror).AuthorizePendingMembers(dns)
+    set sc = $$$OK
+    for i = 1:1:$listlength(res) { if $$$ISERR($list(res, i)) set sc = $list(res, i) quit }
     quit {"ok": ($$$ISOK(sc))}
 }
 
