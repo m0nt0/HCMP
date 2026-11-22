@@ -978,49 +978,71 @@ Done and verified live on a bare 2026.3 container (`imphc-inst` behind `imphc-in
 ### 15.18 Initial copy of a newly mirrored database (2026-11-22)
 
 **Status: implemented and verified live** (3-node lab `scripts/mirror-lab-up.sh`: primary, failover backup, DR async; the primary
-role moved to c1 after a restart, the test detects roles). `tests/api/mirror_copy_test.py` 55/55, `mirror_test.py` 39/39, `crud_test.py`
+role moved to c1 after a restart, the test detects roles). `tests/api/mirror_copy_test.py` 93/93 (after the online-backup revision below), `mirror_test.py` 39/39, `crud_test.py`
 48/48, `authz_test.py` 208/208, frontend `tsc -p tsconfig.app.json` + `npm run build` clean. Bugs found while testing: ObjectScript
 postconditionals need parentheses around `=`/`||` expressions; `%File.GetFileSize` of a missing file is -2; `SYS.Database.%ExistsId` is
 true for any IRIS.DAT in a directory even when no database is configured (use Config.Databases: `Configured`); ExternalFreeze has no
-auto-thaw on non-clustered IRIS (see below); `/sync/audit` filtered the new `mirror-copy` category out.
+auto-thaw on non-clustered IRIS (first design, replaced: see Revision); `/sync/audit` filtered the new `mirror-copy` category out.
 
-**Proven by hand (2026.3, c2 primary, c1 backup):** AddDatabaseToMirrorSet -> `Backup.General.ExternalFreeze("", text, 1, 10, 0, 0, timeout)` ->
-`%File.CopyFile(IRIS.DAT)` -> `ExternalThaw()` (a second thaw returns an error status = how an expired freeze shows) -> on the member the file in
-`<dir>/IRIS.DAT`, `Config.Databases.Create(name, Directory)` (it mounts the DB by itself), `SYS.Database.MirrorActivationRequired = 1,
-InActiveMirror = 0`, `SYS.Mirror.ActivateMirroredDatabase(dir)` + `SYS.Mirror.CatchupDB($lb(sfn))` (both return plain 1) -> monitor row
-`Dejournaling / Caught up`, 3100 of 3100 nodes readable including the 100 written after the thaw. `MountDatabase` on an already mounted DB errors.
+**Revision (2026-11-22): the freeze is gone.** The first version used `Backup.General.ExternalFreeze` + a local copy of IRIS.DAT +
+`ExternalThaw`. Measured on the lab (2026.3, watcher polling `IsWDSuspended()` every 10 ms): the write daemon stays suspended for the
+WHOLE file copy, so the suspension grows with the DB size (about 2 s here on a very fast disk, minutes on real servers) and after
+`ExternalFreezeTimeOut` user processes stall. That is unacceptable, so **no code in `src/` calls ExternalFreeze / SuspendWD any more**
+(`mirror_copy_test.py` greps for it). The copy now uses the multi-process online backup, whose WD pauses are internal, short and constant.
+
+**Proven by hand (2026.3):** `Backup.Online.Run("F", dir, desc)` backs up the databases in the `Backup.General` list (names, not
+directories; `ClearDatabaseList` + `AddDatabaseToList(name)`), writes `manifest.json` (`firstJournalForRecovery`, per DB `restoreTo`,
+`mirrorName`) + one dir per DB; on the member `Backup.Online.Restore(dir, .dj, "", $lb(dbDir))` + `FinishRestore()` restores it and leaves
+the mirrored DB with `MirrorActivationRequired = 1`; then `SYS.Mirror.ActivateMirroredDatabase(dir)` + `CatchupDB($lb(sfn))` (both
+return plain 1) -> monitor row `Dejournaling / Caught up`. `Config.Databases.Create(name, Directory)` for a missing config.
 
 **Design (`IMPHC.Portal.MirrorCopy`)**
 - `POST /mirror/databases {copy: "auto"|"manual"}` (primary; absent = manual). `auto` starts a background job (`JOB`); `POST /mirror/copy
-  {directory, freezeTimeout, stagingDir}` starts one for a DB that is already mirrored (retry, or after registering another node). Job state
-  in `^IMPHC.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Freezing/Hashing/Sending/Done/Partial/Failed + per member
-  state: Sending n/total bytes, Activating, Verifying, Done, Failed, manual-needed). Audited in `IMPHC.Data.AuditLog` (category `mirror-copy`).
-- Primary: ExternalFreeze (`ExternalFreezeTimeOut = freezeTimeout`, default 600 s) -> local `CopyFile` to
-  `<mgr>/imphc-copy/copy<id>.dat` -> ExternalThaw ALWAYS (also after an exception or a failed copy; verified). On a non-clustered
-  instance ExternalFreeze only suspends the WRITE DAEMON: other processes keep updating buffers and journal and are stalled only when the
-  buffers run out or after ExternalFreezeTimeOut (the doc says so; an "auto-thaw after N s" does not exist, a first design assumed it and
-  the test showed it wrong). So the impact is less than a full write freeze but unbounded for a huge copy. No global is written
-  between freeze and thaw. A failed thaw fails the job with a message to thaw by hand. sha256 over the staging file after the thaw.
+  {directory, stagingDir}` starts one for a DB that is already mirrored (retry, or after registering another node). Job state
+  in `^IMPHC.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Backing up/Hashing/Sending/Done/Partial/Failed + per member
+  state: Sending n/total bytes, Activating, Verifying, Done, Failed, manual-needed; field `firstJournalForRecovery` = the manifest's).
+  Audited in `IMPHC.Data.AuditLog` (category `mirror-copy`).
+- Primary: run lock `^IMPHC.MirrorCopy("run")`; refuses while a backup abort is in progress; saves the `Backup.General` database list,
+  replaces it by this DB, `Backup.Online.Run("F", <mgr>/imphc-copy/copy<id>/)`, reads the manifest, and ALWAYS puts the original list back (also
+  after an error; tested with a failing staging dir). IRIS has no "is a backup running" call: `AbortBackup` is NOT used as a probe (it
+  would kill someone else's backup); `Backup.Online.Run` itself fails when another backup is active, and that error fails the job.
+  Then sha256 per file of the backup dir, transfer, delete the staging dir.
 - Members come from `Monitor().members` and are matched to the node registry by `MirrorMemberName` (set by "Test connection"). Not in the
   registry / never tested -> `manual-needed`, the job ends `Partial`. Otherwise `/mirror/copy/receive/begin|chunk|finish|abort` over
-  `Nodes.Call` (1 MB raw chunks, base64 in JSON, offset checked, size and sha256 verified on `finish`), then the sender polls the member's
-  `/mirror/monitor` until the DB is `Caught up` (3 min).
-- Member `finish`: dismount if present, place `IRIS.DAT`, create the config if missing (same name/directory), mount, Activate (only if
-  `MirrorActivationRequired`) + CatchupDB. Any failure rolls back (dismount, delete the config it created, delete the file it placed): no half
-  mounted DB. A DB that is already active in the mirror is skipped ("Already an active mirrored database"); a non-mirrored DB at the
-  directory is refused. Needs 2x the file size free in `<mgr>/imphc-copy`.
+  `Nodes.Call`, once per backup file (`begin {directory, name, size, sha256, group, file, total}`; 1 MB raw chunks, base64 in JSON, offset
+  checked; `finish` verifies size + sha256 of that file, the last one sends `install: true`), then the sender polls the member's
+  `/mirror/monitor` until the DB is `Caught up` (3 min). Staging on the member: `<mgr>/imphc-copy/rx<group>/`, needs 2x the backup size free.
+- Member install: manifest must exist; config created if missing (dir created), DB dismounted, `Backup.Online.Restore` of that DB into
+  the same directory + `FinishRestore`, mount, Activate (only if `MirrorActivationRequired`) + CatchupDB. Any failure rolls back (dismount,
+  delete the config it created, delete the file it placed) and the staging dir is deleted: no half mounted DB. A DB that is already active
+  in the mirror is skipped ("Already an active mirrored database"); a non-mirrored DB at the directory is refused.
 - Manual mode on the member: `GET /mirror/copy/needs` (missing mirrored DBs + local mirrored DBs with `MirrorActivationRequired`
-  ("activate") or not `InActiveMirror` ("catchup", e.g. dismounted) ; works on any member, also long after the first copy) and
+  ("activate") or not `InActiveMirror` ("catchup", e.g. dismounted); works on any member, also long after the first copy) and
   `POST /mirror/copy/activate {directory, name?}` ("Activate + Catch up"; registers the DB config first when the directory holds an
-  IRIS.DAT but is not configured). UI: Mirror / Monitor (add dialog: Automatic / Manual, size, freeze warning; "waiting for activation"
+  IRIS.DAT but is not configured). The user does the backup/restore by hand (`Backup.Online.Run` on the primary, `Restore` + `FinishRestore`
+  on the member). UI: Mirror / Monitor (add dialog: Automatic / Manual, size, the online-backup note below; "waiting for activation"
   table; "I copied the file..." dialog; job progress card).
 - Authz: all new POSTs need IMPHC_Mirror (explicit `W /mirror/copy*` rule), GETs IMPHC_View; added to `authz_test.py` WRITES.
 
-**Limits**: the write daemon of the whole primary instance is suspended for the duration of ONE local copy of the DB file (seconds per GB on SSD, but
-unbounded for very large DBs: use manual mode with a snapshot for those); the file is held 1x on the primary and 2x on the member
-temporarily; the transfer is base64 over HTTP (about 1.4x the bytes, single stream); encrypted databases (key must exist on the member),
-an existing non-empty target DB and members with an https registry entry without a trusted certificate were not looked at; one job at a time.
-A `testDelay` option (seconds to hold the freeze) exists for the tests only. Not tested: an actual failover after the copy (data was verified by global counts on the backup and the async, including writes made during the copy), DBs larger than a few MB, encrypted DBs, https node registry entries.
+**Write daemon, measured (`mirror_copy_test.py` watchdog: own IRIS session, `IsWDSuspended()` every 10 ms + one timed write per loop
+into the DB being copied; asserts total suspension < 10 s, longest pause < 5 s, max write latency < 1 s on every automatic copy):**
+
+| DB | WD suspended in total | longest single pause | max write latency |
+|----|-----------------------|----------------------|-------------------|
+| 5000 small nodes | 4.01 s | 2.01 s | 0.001 s |
+| 61 MB file (50 MB of data) | 3.99 s | 2.00 s | 0.003 s |
+| 735 MB file (600 MB of data) | 4.01 s | 3.01 s | 0.402 s |
+
+So the suspension is constant (a few internal pauses), not size-dependent; `mirror_copy_test.py` asserts big <= 1.5 x small + 1 s. IRIS cannot
+take a consistent copy of a live database with zero pauses. The old freeze held the WD for the whole copy.
+
+**Limits / notes**: a full `Backup.Online` of a DB can affect the incremental tracking of that DB: after an automatic copy give it a new full
+backup in the regular backup chain (also stated in the UI). Do not interleave with `^BACKUP` / task-manager backups (IRIS doc). The backup is
+held 1x on the primary and 2x on the member temporarily; the transfer is base64 over HTTP (about 1.4x the bytes, single stream); the
+"backup running" guard is only our run lock + `Backup.Online.Run` failing; encrypted databases (key must exist on the member), an
+existing non-empty target DB and members with an https registry entry without a trusted certificate were not looked at; one job at a time.
+Not tested: an actual failover after the copy (data was verified by global counts on the backup and the async, including writes made
+during the copy), DBs above ~1 GB, encrypted DBs, https node registry entries, a copy while a scheduled task-manager backup runs.
 
 ### 15.19 TLS lab + SSL mirror (2026-11-22) - verified live
 

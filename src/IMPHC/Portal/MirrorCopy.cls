@@ -1,8 +1,9 @@
 /// Mirror -> initial copy of a newly mirrored database to the other members (doc/plan.md 15.18).
-/// Documented IRIS procedure, automated: on the primary ExternalFreeze -> copy IRIS.DAT to a local staging file ->
-/// ExternalThaw (always); then the file is streamed in chunks to every other member found in the node registry
-/// (IMPHC REST, /mirror/copy/receive/*, sha256 checked); the member places it, mounts it, ActivateMirroredDatabase +
-/// CatchupDB. Manual mode uses Needs / Activate on the member after the user copied the file themselves.
+/// On the primary a full online backup of just this database (Backup.Online.Run "F"; NEVER ExternalFreeze / SuspendWD: the
+/// write daemon is only paused briefly and internally, independent of the DB size). Every file of the backup directory
+/// (manifest included) is streamed in chunks to every other member found in the node registry (IMPHC REST,
+/// /mirror/copy/receive/*, sha256 per file); the member runs Backup.Online.Restore + FinishRestore, mounts, ActivateMirroredDatabase
+/// + CatchupDB. Manual mode uses Needs / Activate on the member after the user copied the database themselves.
 /// Job state lives in ^IMPHC.MirrorCopy(id) (polled via GET /mirror/copy/:id), every step is audited in IMPHC.Data.AuditLog.
 Class IMPHC.Portal.MirrorCopy Extends %RegisteredObject
 {
@@ -98,8 +99,7 @@ ClassMethod Finish(id As %String, state As %String, message As %String = "") [ P
 
 // ---- primary: the job -------------------------------------------------------------------------
 
-/// payload: {directory, freezeTimeout (s, 1-3600, default 600: ExternalFreezeTimeOut, how long other processes may keep
-/// updating before IRIS stalls them), stagingDir, testDelay (tests: seconds to hold the freeze)}.
+/// payload: {directory, stagingDir (optional)}.
 /// Returns at once; the job runs in the background.
 ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
@@ -116,12 +116,10 @@ ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicOb
     set name = "", iter = ##class(IMPHC.Portal.Mirror).Databases().%GetIterator()
     while iter.%GetNext(, .db) { set:(db.directory = dir) name = db.name }
     set id = $INCREMENT(^IMPHC.MirrorCopy)
-    set fz = +payload.freezeTimeout
-    set:((fz < 1) || (fz > 3600)) fz = 600
     set ^IMPHC.MirrorCopy(id, "f", "state") = "Queued", ^IMPHC.MirrorCopy(id, "f", "directory") = dir, ^IMPHC.MirrorCopy(id, "f", "name") = name
     set ^IMPHC.MirrorCopy(id, "f", "mirrorDBName") = ##class(SYS.Database).%OpenId(dir).MirrorDBName
     set ^IMPHC.MirrorCopy(id, "f", "actor") = $USERNAME, ^IMPHC.MirrorCopy(id, "f", "startedUTC") = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
-    set ^IMPHC.MirrorCopy(id, "o", "freezeTimeout") = fz, ^IMPHC.MirrorCopy(id, "o", "testDelay") = +payload.testDelay, ^IMPHC.MirrorCopy(id, "o", "stagingDir") = payload.stagingDir
+    set ^IMPHC.MirrorCopy(id, "o", "stagingDir") = payload.stagingDir
     job ##class(IMPHC.Portal.MirrorCopy).Run(id)
     quit {"ok": true, "copyId": (id)}
 }
@@ -133,41 +131,27 @@ ClassMethod Run(id As %String)
 
 ClassMethod Execute(id As %String) [ Private ]
 {
-    set dir = ^IMPHC.MirrorCopy(id, "f", "directory"), fz = ^IMPHC.MirrorCopy(id, "o", "freezeTimeout"), delay = ^IMPHC.MirrorCopy(id, "o", "testDelay")
+    set dir = ^IMPHC.MirrorCopy(id, "f", "directory"), name = ^IMPHC.MirrorCopy(id, "f", "name")
     lock +^IMPHC.MirrorCopy("run"):0
     if '$TEST { do ..Finish(id, "Failed", "Another initial copy is already running") quit }
-    set file = ..StagingDir(^IMPHC.MirrorCopy(id, "o", "stagingDir")) _ "copy" _ id _ ".dat"
-    do ..Put(id, "state", "Freezing")
-    do ##class(IMPHC.Data.AuditLog).Record(^IMPHC.MirrorCopy(id, "f", "actor"), "mirror-copy", "initial copy of " _ dir _ " started (job " _ id _ "): ExternalFreeze (write daemon suspended) for the local file copy")
-
-    // Frozen window: only the write daemon is suspended (non-clustered IRIS): other processes keep updating buffers + journal and
-    // are only stalled if the buffers run out or after fz seconds (ExternalFreezeTimeOut, system default 600). There is NO
-    // auto-thaw, so the thaw below must always run. Nothing here writes a global, to stay clear of any stall.
-    set frozen = 0, err = ""
-    try {
-        set fsc = ##class(Backup.General).ExternalFreeze("", "IMPHC initial mirror copy " _ id, 1, 10, 0, 0, fz)
-        if $$$ISERR(fsc) {
-            set err = "ExternalFreeze failed: " _ ..Err(fsc)
-        } else {
-            set frozen = 1
-            hang:delay delay
-            if '##class(%File).CopyFile(dir _ "IRIS.DAT", file, 1, .rc) set err = "Copying IRIS.DAT failed (OS code " _ $GET(rc) _ ")"
-        }
-    } catch ex { set err = ex.DisplayString() }
-    if frozen {
-        set tsc = ##class(Backup.General).ExternalThaw()
-        set:$$$ISERR(tsc) err = err _ $SELECT(err '= "": "; ", 1: "") _ "ExternalThaw failed: " _ ..Err(tsc) _ " (run Backup.General.ExternalThaw() on the primary by hand!)"
-    }
+    set bdir = ..StagingDir(^IMPHC.MirrorCopy(id, "o", "stagingDir")) _ "copy" _ id _ "/"
+    do ..Put(id, "state", "Backing up")
+    do ##class(IMPHC.Data.AuditLog).Record(^IMPHC.MirrorCopy(id, "f", "actor"), "mirror-copy", "initial copy of " _ dir _ " started (job " _ id _ "): online backup (brief internal write-daemon pauses, no freeze)")
+    set err = ..Backup(id, name, bdir)
     if err '= "" {
-        do ##class(%File).Delete(file)
-        do ..Finish(id, "Failed", err _ " - writes on the primary are not frozen")
+        do ##class(%File).RemoveDirectoryTree(bdir)
+        do ..Finish(id, "Failed", err)
         quit
     }
 
     do ..Put(id, "state", "Hashing")
-    set size = ##class(%File).GetFileSize(file), hash = ..HashFile(file)
-    do ..Put(id, "bytes", size)
-    do ..Put(id, "sha256", hash)
+    do ..Files(bdir, "", .files)
+    set total = 0, rel = ""
+    for {
+        set rel = $ORDER(files(rel)) quit:rel=""
+        set files(rel) = $LISTBUILD(##class(%File).GetFileSize(bdir _ rel), ..HashFile(bdir _ rel)), total = total + $LIST(files(rel), 1)
+    }
+    do ..Put(id, "bytes", total)
     set self = ##class(IMPHC.Portal.Sync).LocalMemberName(), pending = 0, iter = ##class(IMPHC.Portal.Mirror).Monitor().members.%GetIterator()
     while iter.%GetNext(, .mem) {
         continue:(mem.MemberName = self)
@@ -178,14 +162,56 @@ ClassMethod Execute(id As %String) [ Private ]
             continue
         }
         do ..Put(id, "state", "Sending")
-        do ..PutM(id, member, "Sending", "0 / " _ size _ " bytes")
-        set ok = ..SendTo(id, node, member, file, size, hash, .msg)
+        do ..PutM(id, member, "Sending", "0 / " _ total _ " bytes")
+        set ok = ..SendTo(id, node, member, bdir, .files, total, .msg)
         do ..PutM(id, member, $SELECT(ok: "Done", 1: "Failed"), msg)
         do ##class(IMPHC.Data.AuditLog).Record(^IMPHC.MirrorCopy(id, "f", "actor"), "mirror-copy", "copy of " _ dir _ " to " _ member _ ": " _ $SELECT(ok: "done", 1: "failed - " _ msg), node.Hostname)
         set:'ok pending = 1
     }
-    do ##class(%File).Delete(file)
+    do ##class(%File).RemoveDirectoryTree(bdir)
     do ..Finish(id, $SELECT(pending: "Partial", 1: "Done"), $SELECT(pending: "Some members need attention (see members)", 1: ""))
+}
+
+/// Full online backup of ONE database into bdir; returns "" or the error. The Backup.General database list is replaced by this
+/// database for the run and ALWAYS put back (also after an error). No ExternalFreeze / SuspendWD anywhere: the write daemon is
+/// only paused by IRIS itself for a few seconds in total, independent of the database size.
+ClassMethod Backup(id As %String, name As %String, bdir As %String) As %String [ Private ]
+{
+    set err = "", saved = "", listChanged = 0
+    try {
+        if ##class(Backup.General).GetAbortStatus() { set err = "A backup abort is in progress on this instance" quit }
+        // shortcut: IRIS has no "is a backup running" call; our run lock plus Backup.Online.Run (it fails while another backup
+        // is active) are the guard. AbortBackup is deliberately never called: it would kill somebody else's backup.
+        if '##class(%File).CreateDirectoryChain(bdir) { set err = "Cannot create the backup directory " _ bdir quit }
+        set rs = ##class(%ResultSet).%New("Backup.General:DatabaseList")
+        do rs.Execute()
+        while rs.Next() { set saved = saved _ $LISTBUILD(rs.GetData(1)) }
+        set listChanged = 1
+        set sc = ##class(Backup.General).ClearDatabaseList()
+        set:$$$ISOK(sc) sc = ##class(Backup.General).AddDatabaseToList(name)
+        set:$$$ISOK(sc) sc = ##class(Backup.Online).Run("F", bdir, "IMPHC initial mirror copy " _ id)
+        if $$$ISERR(sc) { set err = "Online backup failed: " _ $SYSTEM.Status.GetOneErrorText(sc) quit }
+        set sc = ##class(Backup.Online).GetManifest(bdir, .man)
+        if $$$ISERR(sc) { set err = "Backup manifest unreadable: " _ $SYSTEM.Status.GetOneErrorText(sc) quit }
+        do ..Put(id, "firstJournalForRecovery", man.firstJournalForRecovery)
+    } catch ex { set err = ex.DisplayString() }
+    if listChanged {
+        set rsc = ##class(Backup.General).ClearDatabaseList()
+        // put back every entry even if one fails (e.g. a DB deleted meanwhile): a short list would silently shrink the user's backups
+        for i = 1:1:$LISTLENGTH(saved) { set asc = ##class(Backup.General).AddDatabaseToList($LIST(saved, i)) set:$$$ISERR(asc)&&$$$ISOK(rsc) rsc = asc }
+        set:$$$ISERR(rsc) err = err _ $SELECT(err '= "": "; ", 1: "") _ "could not restore the Backup.General database list: " _ $SYSTEM.Status.GetOneErrorText(rsc) _ " (it was: " _ $LISTTOSTRING(saved) _ ")"
+    }
+    quit err
+}
+
+/// files(relativePath) for every file below root (recursive).
+ClassMethod Files(root As %String, sub As %String, ByRef files) [ Private ]
+{
+    set rs = ##class(%File).FileSetFunc(root _ sub, "*", , 1)
+    while rs.%Next() {
+        set rel = sub _ rs.%Get("ItemName")
+        if rs.%Get("Type") = "D" { do ..Files(root, rel _ "/", .files) } else { set files(rel) = "" }
+    }
 }
 
 ClassMethod NodeFor(member As %String) As IMPHC.Data.Node [ Private ]
@@ -195,27 +221,35 @@ ClassMethod NodeFor(member As %String) As IMPHC.Data.Node [ Private ]
     quit ##class(IMPHC.Data.Node).%OpenId(rs.%Get("ID"))
 }
 
-/// Streams the staging file to one member and waits until its copy is an active, caught-up mirrored database.
-/// Returns 1 on success; msg says what happened either way.
-ClassMethod SendTo(id As %String, node As IMPHC.Data.Node, member As %String, file As %String, size As %Integer, hash As %String, Output msg As %String) As %Boolean [ Private ]
+/// Streams every file of the backup directory to one member and waits until its restored copy is an active, caught-up
+/// mirrored database. Returns 1 on success; msg says what happened either way.
+ClassMethod SendTo(id As %String, node As IMPHC.Data.Node, member As %String, bdir As %String, ByRef files, total As %Integer, Output msg As %String) As %Boolean [ Private ]
 {
-    set dir = ^IMPHC.MirrorCopy(id, "f", "directory"), msg = ""
-    set r = ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/begin", {"directory": (dir), "name": (^IMPHC.MirrorCopy(id, "f", "name")), "size": (size), "sha256": (hash)}, .sc, , 60)
-    if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) quit 0 }
-    if r.alreadyActive { set msg = "Already an active mirrored database on this member" quit 1 }
-    set token = r.token, off = 0, stream = ##class(%Stream.FileBinary).%New()
-    do stream.LinkToFile(file)
-    while 'stream.AtEnd {
-        set data = stream.Read(..#CHUNK)
-        do ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/chunk", {"token": (token), "offset": (off), "data": ($SYSTEM.Encryption.Base64Encode(data))}, .sc, , 120)
+    set dir = ^IMPHC.MirrorCopy(id, "f", "directory"), msg = "", sc = $$$OK, sent = 0, rel = "", last = "", fail = 0
+    for { set rel = $ORDER(files(rel)) quit:rel=""  set last = rel }
+    set rel = ""
+    for {
+        set rel = $ORDER(files(rel)) quit:rel=""
+        set size = $LIST(files(rel), 1)
+        set r = ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/begin", {"directory": (dir), "name": (^IMPHC.MirrorCopy(id, "f", "name")), "size": (size), "sha256": ($LIST(files(rel), 2)), "group": ("j" _ id), "file": (rel), "total": (total)}, .sc, , 60)
+        if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) quit }
+        if r.alreadyActive { set msg = "Already an active mirrored database on this member" quit }
+        set token = r.token, off = 0, stream = ##class(%Stream.FileBinary).%New()
+        do stream.LinkToFile(bdir _ rel)
+        while 'stream.AtEnd {
+            set data = stream.Read(..#CHUNK)
+            do ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/chunk", {"token": (token), "offset": (off), "data": ($SYSTEM.Encryption.Base64Encode(data))}, .sc, , 120)
+            if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) do ..Abort(node, token) set fail = 1 quit }
+            set off = off + $LENGTH(data), sent = sent + $LENGTH(data)
+            do ..PutM(id, member, "Sending", sent _ " / " _ total _ " bytes (" _ rel _ ")")
+        }
+        quit:fail
+        // every file is verified (size + sha256) by its finish; the last one also installs the whole backup
+        if rel = last do ..PutM(id, member, "Activating", "restoring the backup")
+        do ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/finish", {"token": (token), "install": (rel = last)}, .sc, , 3600)
         if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) do ..Abort(node, token) quit }
-        set off = off + $LENGTH(data)
-        do ..PutM(id, member, "Sending", off _ " / " _ size _ " bytes")
     }
-    quit:$$$ISERR(sc) 0
-    do ..PutM(id, member, "Activating", "")
-    do ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/finish", {"token": (token)}, .sc, , 900)
-    if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) do ..Abort(node, token) quit 0 }
+    quit:(msg '= "") ($EXTRACT(msg, 1, 7) = "Already")
     do ..PutM(id, member, "Verifying", "")
     for i = 1:1:60 {
         set mon = ##class(IMPHC.Portal.Nodes).Call(node, "GET", "/mirror/monitor", , .sc, , 30)
@@ -228,7 +262,7 @@ ClassMethod SendTo(id As %String, node As IMPHC.Data.Node, member As %String, fi
         }
         hang 3
     }
-    if msg = "" set msg = "Copied and activated, but the database did not report 'Caught up' within 3 minutes"
+    if msg = "" set msg = "Restored and activated, but the database did not report 'Caught up' within 3 minutes"
     quit ($EXTRACT(msg, 1, 6) = "Active")
 }
 
@@ -237,16 +271,21 @@ ClassMethod Abort(node As IMPHC.Data.Node, token As %String) [ Private ]
     do ##class(IMPHC.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/abort", {"token": (token)}, , , 30)
 }
 
-// ---- member: receive the file ----------------------------------------------------------------
+// ---- member: receive the backup files --------------------------------------------------------
 
-/// payload: {directory, name, size, sha256}. Checks the target and opens a staging file; returns {token}.
+/// payload: {directory, name, size, sha256, group?, file?, total?}. One call per backup file: group names the backup (staging
+/// dir <mgr>/imphc-copy/rx<group>/), file is its path inside the backup directory. Checks the target; returns {token}.
 ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
-    set sc = $$$OK, dir = ..Dir(payload.directory), name = payload.name, size = +payload.size
+    set sc = $$$OK, dir = ..Dir(payload.directory), name = payload.name, size = +payload.size, total = +payload.total
+    set:(total < size) total = size
+    set token = $INCREMENT(^IMPHC.MirrorCopy("rx")), group = $SELECT(payload.group '= "": payload.group, 1: "t" _ token), rel = $SELECT(payload.file '= "": payload.file, 1: "file")
     if '$SYSTEM.Mirror.IsMember() || $SYSTEM.Mirror.IsPrimary() {
         set sc = $$$ERROR($$$GeneralError, "Not a backup/async mirror member")
     } elseif ($EXTRACT(dir) '= "/") || (dir [ "..") || '$MATCH(name, "[A-Za-z0-9_%-]+") || (size < 1) || (payload.sha256 = "") {
         set sc = $$$ERROR($$$GeneralError, "directory (absolute), name, size and sha256 are required")
+    } elseif '$MATCH(group, "[A-Za-z0-9]+") || '$MATCH(rel, "[A-Za-z0-9_.%/ -]+") || (rel [ "..") || ($EXTRACT(rel) = "/") {
+        set sc = $$$ERROR($$$GeneralError, "invalid group or file name")
     } elseif ##class(Config.Databases).Exists(name, .cfg) && (cfg.Directory '= dir) {
         set sc = $$$ERROR($$$GeneralError, "Database name " _ name _ " is already configured for " _ cfg.Directory)
     } elseif '..Configured(dir) && ##class(%File).Exists(dir _ "IRIS.DAT") {
@@ -262,14 +301,31 @@ ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %Dy
     quit:$$$ISERR(sc) {"ok": false}
     set staging = ..StagingDir()
     do ##class(%File).GetDirectorySpace(staging, .free, , 0)
-    if free < (2 * size) {
-        set sc = $$$ERROR($$$GeneralError, "Not enough free space in " _ staging _ " (needs " _ (2 * size) _ " bytes, " _ free _ " free)")
+    if free < (2 * total) {
+        set sc = $$$ERROR($$$GeneralError, "Not enough free space in " _ staging _ " (needs " _ (2 * total) _ " bytes, " _ free _ " free)")
         quit {"ok": false}
     }
-    set token = $INCREMENT(^IMPHC.MirrorCopy("rx")), file = staging _ "rx" _ token _ ".dat"
+    set file = ..RxDir(group) _ rel
+    do ##class(%File).CreateDirectoryChain(##class(%File).GetDirectory(file))
     do ##class(%File).Delete(file)
-    set ^IMPHC.MirrorCopy("rx", token) = $LISTBUILD(dir, name, file, size, payload.sha256)
+    set ^IMPHC.MirrorCopy("rx", token) = $LISTBUILD(dir, name, file, size, payload.sha256, group)
     quit {"ok": true, "token": (token)}
+}
+
+ClassMethod RxDir(group As %String) As %String [ Private ]
+{
+    quit ..StagingDir() _ "rx" _ group _ "/"
+}
+
+/// Forgets every transfer of the group and deletes its staging dir.
+ClassMethod DropGroup(group As %String) [ Private ]
+{
+    set t = ""
+    for {
+        set t = $ORDER(^IMPHC.MirrorCopy("rx", t)) quit:t=""
+        kill:($LIST(^IMPHC.MirrorCopy("rx", t), 6) = group) ^IMPHC.MirrorCopy("rx", t)
+    }
+    do ##class(%File).RemoveDirectoryTree(..RxDir(group))
 }
 
 ClassMethod ReceiveChunk(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
@@ -291,49 +347,55 @@ ClassMethod ReceiveChunk(payload As %DynamicObject, Output sc As %Status) As %Dy
     quit {"ok": ($$$ISOK(sc)), "received": (have + $LENGTH(data))}
 }
 
+/// Drops the whole backup (every file of the token's group).
 ClassMethod ReceiveAbort(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     set sc = $$$OK, token = +payload.token
-    if $DATA(^IMPHC.MirrorCopy("rx", token)) {
-        do ##class(%File).Delete($LIST(^IMPHC.MirrorCopy("rx", token), 3))
-        kill ^IMPHC.MirrorCopy("rx", token)
-    }
+    do:$DATA(^IMPHC.MirrorCopy("rx", token)) ..DropGroup($LIST(^IMPHC.MirrorCopy("rx", token), 6))
     quit {"ok": true}
 }
 
-/// Verifies size + sha256, places the file as dir/IRIS.DAT (config created if missing), mounts, activates, catches up.
-/// On any failure the member is put back as it was: nothing half-mounted, no new config, no stray file.
+/// payload: {token, install (default 1)}. Verifies size + sha256 of that file. With install the whole backup (all files of the
+/// group are there by now) is restored: Backup.Online.Restore + FinishRestore, config created if missing, mount, activate,
+/// catch up. On any failure the member is put back as it was: nothing half-mounted, no new config, no stray file.
 ClassMethod ReceiveFinish(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     set sc = $$$OK, token = +payload.token
     if '$DATA(^IMPHC.MirrorCopy("rx", token)) { set sc = $$$ERROR($$$GeneralError, "Unknown transfer " _ token) quit {"ok": false} }
-    set rx = ^IMPHC.MirrorCopy("rx", token), dir = $LIST(rx, 1), name = $LIST(rx, 2), file = $LIST(rx, 3)
+    set rx = ^IMPHC.MirrorCopy("rx", token), dir = $LIST(rx, 1), name = $LIST(rx, 2), file = $LIST(rx, 3), group = $LIST(rx, 6)
+    set install = $SELECT(payload.%IsDefined("install"): payload.install, 1: 1)
     if (##class(%File).GetFileSize(file) '= $LIST(rx, 4)) || (..HashFile(file) '= $LIST(rx, 5)) {
         set sc = $$$ERROR($$$GeneralError, "Received file is incomplete or its sha256 does not match")
+    } elseif install {
+        set sc = ..Install(dir, name, ..RxDir(group))
     } else {
-        set sc = ..Install(dir, name, file)
+        quit {"ok": true}
     }
-    do ..ReceiveAbort({"token": (token)})
+    do ..DropGroup(group)
     do ##class(IMPHC.Data.AuditLog).Record($USERNAME, "mirror-copy", "received initial copy of " _ dir _ " (" _ name _ "): " _ $SELECT($$$ISOK(sc): "activated", 1: $SYSTEM.Status.GetErrorText(sc)))
     quit {"ok": ($$$ISOK(sc))}
 }
 
-ClassMethod Install(dir As %String, name As %String, file As %String) As %Status [ Private ]
+/// bdir = the received backup directory (manifest.json + one dir per database).
+ClassMethod Install(dir As %String, name As %String, bdir As %String) As %Status [ Private ]
 {
     set existed = ..Configured(dir), cfgCreated = 0, sc = $$$OK
+    if '##class(%File).Exists(bdir _ "manifest.json") {
+        quit $$$ERROR($$$GeneralError, "The received files are not an online backup (no manifest.json)")
+    }
     if existed {
         if ##class(SYS.Database).%OpenId(dir).Mounted set sc = ##class(SYS.Database).DismountDatabase(dir)
-    } elseif '##class(%File).DirectoryExists(dir) {
-        set sc = ##class(%File).CreateDirectoryChain(dir)
+    } else {
+        set:'##class(%File).DirectoryExists(dir) sc = ##class(%File).CreateDirectoryChain(dir)
+        set props("Directory") = dir
+        set:$$$ISOK(sc) sc = ##class(Config.Databases).Create(name, .props), cfgCreated = 1
+        // the config of a database without IRIS.DAT may or may not leave it mounted: make sure it is not
+        if $$$ISOK(sc), ##class(SYS.Database).%ExistsId(dir), ##class(SYS.Database).%OpenId(dir).Mounted set sc = ##class(SYS.Database).DismountDatabase(dir)
     }
-    if $$$ISOK(sc), '##class(%File).CopyFile(file, dir _ "IRIS.DAT", 1, .rc) set sc = $$$ERROR($$$GeneralError, "Placing IRIS.DAT failed (OS code " _ $GET(rc) _ ")")
     if $$$ISOK(sc) {
-        if ##class(Config.Databases).Exists(name) {
-            set sc = ##class(SYS.Database).MountDatabase(dir, 0, 0, 0)
-        } else {
-            set props("Directory") = dir, cfgCreated = 1
-            set sc = ##class(Config.Databases).Create(name, .props)
-        }
+        set sc = ##class(Backup.Online).Restore(bdir, .dj, "", $LISTBUILD(dir))
+        set fsc = ##class(Backup.Online).FinishRestore()
+        set:$$$ISOK(sc) sc = fsc
     }
     set:$$$ISOK(sc) sc = ..ActivateDir(dir)
     if $$$ISERR(sc) {

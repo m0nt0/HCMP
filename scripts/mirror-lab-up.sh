@@ -30,6 +30,7 @@ for u="_SYSTEM","SuperUser","Admin" { kill p  set p("Password")="sys",p("ChangeP
 kill p set p("Enabled")=1 do ##class(Security.Services).Modify("%Service_Mirror",.p)
 halt
 EOT
+  [ -x "$REPO_ROOT/frontend/node_modules/.bin/tsc" ] || (cd "$REPO_ROOT/frontend" && npm ci --silent)  # fresh worktree
   IMPHC_CONTAINER=$c bash "$REPO_ROOT/scripts/load.sh"
   IMPHC_CONTAINER=$c bash "$REPO_ROOT/scripts/deploy-frontend.sh"
 done
