@@ -90,6 +90,15 @@ ClassMethod Uninstall(deleteData As %Boolean = 0) As %Status
     for n = "HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror" {
         if ##class(Security.Resources).Exists(n) { do ##class(Security.Resources).Delete(n) write "resource ", n, " removed", ! }
     }
+    // the Interoperability pages map package HCMP + routines HCMP.* into each interop namespace on first use: remove them
+    do ##class(%SYS.Namespace).ListAll(.all)
+    set ns = ""
+    for {
+        set ns = $ORDER(all(ns))
+        quit:ns=""
+        if ##class(Config.MapPackages).Exists(ns, "HCMP") { do ##class(Config.MapPackages).Delete(ns, "HCMP") write "package mapping HCMP removed from ", ns, ! }
+        if ##class(Config.MapRoutines).Exists(ns, "HCMP.*") { do ##class(Config.MapRoutines).Delete(ns, "HCMP.*") write "routine mapping HCMP.* removed from ", ns, ! }
+    }
     kill ^HCMP.Install
     if deleteData {
         do ##class(HCMP.Data.Node).%KillExtent(), ##class(HCMP.Data.AuditLog).%KillExtent(), ##class(HCMP.Data.Settings).%KillExtent()
