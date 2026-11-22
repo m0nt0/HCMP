@@ -219,6 +219,15 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/databases" Method="GET" Call="MirrorDatabases"/>
 <Route Url="/mirror/databases" Method="POST" Call="MirrorAddDatabase"/>
 <Route Url="/mirror/databases/remove" Method="POST" Call="MirrorRemoveDatabase"/>
+<Route Url="/mirror/copy" Method="GET" Call="MirrorCopyList"/>
+<Route Url="/mirror/copy" Method="POST" Call="MirrorCopyStart"/>
+<Route Url="/mirror/copy/needs" Method="GET" Call="MirrorCopyNeeds"/>
+<Route Url="/mirror/copy/activate" Method="POST" Call="MirrorCopyActivate"/>
+<Route Url="/mirror/copy/receive/begin" Method="POST" Call="MirrorCopyRxBegin"/>
+<Route Url="/mirror/copy/receive/chunk" Method="POST" Call="MirrorCopyRxChunk"/>
+<Route Url="/mirror/copy/receive/finish" Method="POST" Call="MirrorCopyRxFinish"/>
+<Route Url="/mirror/copy/receive/abort" Method="POST" Call="MirrorCopyRxAbort"/>
+<Route Url="/mirror/copy/:id" Method="GET" Call="MirrorCopyGet"/>
 <Route Url="/mirror/create" Method="POST" Call="MirrorCreate"/>
 <Route Url="/mirror/join/failover" Method="POST" Call="MirrorJoinFailover"/>
 <Route Url="/mirror/join/async" Method="POST" Call="MirrorJoinAsync"/>
@@ -1551,6 +1560,61 @@ ClassMethod LicensingKeyActivate() As %Status
 ClassMethod MirrorDatabases() As %Status
 {
     write ##class(IMPHC.Portal.Mirror).Databases().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyList() As %Status
+{
+    write ##class(IMPHC.Portal.MirrorCopy).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyGet(id As %String) As %Status
+{
+    set result = ##class(IMPHC.Portal.MirrorCopy).Get(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyNeeds() As %Status
+{
+    write ##class(IMPHC.Portal.MirrorCopy).Needs().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyStart() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorCopy).Start(..Body(), .sc), sc, "202 Accepted")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyActivate() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorCopy).Activate(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxBegin() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorCopy).ReceiveBegin(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxChunk() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorCopy).ReceiveChunk(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxFinish() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorCopy).ReceiveFinish(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyRxAbort() As %Status
+{
+    do ..Reply(##class(IMPHC.Portal.MirrorCopy).ReceiveAbort(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 

@@ -46,6 +46,9 @@ WRITES = [
     ("POST", "/mirror/members/remove", {}, "IMPHC_Mirror"),
     ("POST", "/nodes", {}, "IMPHC_Mirror"),
     ("POST", "/sync/apply", {}, "IMPHC_Mirror"),
+    ("POST", "/mirror/copy", {}, "IMPHC_Mirror"),
+    ("POST", "/mirror/copy/activate", {}, "IMPHC_Mirror"),
+    ("POST", "/mirror/copy/receive/begin", {}, "IMPHC_Mirror"),
     ("POST", "/install/remote", {}, "IMPHC_Mirror"),
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]

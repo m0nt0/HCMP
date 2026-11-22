@@ -9,6 +9,8 @@ import api
 PRIMARY = os.environ.get("IMPHC_BASE", "http://localhost:52773/api/imphc")
 BACKUP = os.environ.get("IMPHC_BACKUP", "http://localhost:52774/api/imphc")
 ASYNC = os.environ.get("IMPHC_ASYNC", "http://localhost:52775/api/imphc")
+PRIMARY_HOST = os.environ.get("IMPHC_PRIMARY_HOST", "imphc-discovery")  # container names as seen from the async member
+ASYNC_HOST = os.environ.get("IMPHC_ASYNC_HOST", "imphc-node3")
 SUF = str(int(time.time()))  # fresh names per run: a mirrored DB dir cannot be reused once removed from the mirror
 DIR = "/usr/irissys/mgr/ztmir" + SUF + "/"
 NAME = "ZTMIR" + SUF
@@ -97,8 +99,8 @@ if a.get("isMember"):  # leftover from an earlier run
     call(ASYNC, "POST", "/mirror/remove", {"confirm": True})
     time.sleep(10)
 c, r = call(ASYNC, "POST", "/mirror/join/async", {
-    "mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": "imphc-discovery",
-    "asyncType": 0, "ECPAddress": "imphc-node3", "MirrorAddress": "imphc-node3", "AgentAddress": "imphc-node3"})
+    "mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": PRIMARY_HOST,
+    "asyncType": 0, "ECPAddress": ASYNC_HOST, "MirrorAddress": ASYNC_HOST, "AgentAddress": ASYNC_HOST})
 check("join async (DR) on node3", ok(c, r), (c, r))
 c, a = call(ASYNC, "GET", "/mirror/monitor")
 check("node3 role Async, tracks mirror", a.get("role") == "Async" and a.get("mirrorName") == mirror
@@ -131,8 +133,8 @@ check("node3 is no longer a member", gone, "")
 
 # rejoin so the lab keeps a working async member (a later run removes it again first)
 c, r = call(ASYNC, "POST", "/mirror/join/async", {
-    "mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": "imphc-discovery",
-    "asyncType": 0, "ECPAddress": "imphc-node3", "MirrorAddress": "imphc-node3", "AgentAddress": "imphc-node3"})
+    "mirrorName": mirror, "systemName": "NODE3", "instanceName": "IRIS", "remoteAgentAddress": PRIMARY_HOST,
+    "asyncType": 0, "ECPAddress": ASYNC_HOST, "MirrorAddress": ASYNC_HOST, "AgentAddress": ASYNC_HOST})
 check("rejoin node3 as async (leave lab populated)", ok(c, r), (c, r))
 
 bad = [l for l, p in results if not p]

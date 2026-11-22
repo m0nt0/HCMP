@@ -112,6 +112,7 @@ ClassMethod Databases() As %DynamicArray
         set sys = ##class(SYS.Database).%OpenId(db.directory)
         set db.mirrored = +sys.Mirrored
         set db.mirrorDBName = sys.MirrorDBName
+        set db.size = sys.Size
         do result.%Push(db)
     }
     quit result
