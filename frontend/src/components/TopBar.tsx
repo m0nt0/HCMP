@@ -5,6 +5,7 @@ import { useLicense } from '../lib/license'
 import { isEnabled, type FeatureName } from '../lib/licenseGate'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 import { useTheme } from '../lib/theme'
+import { instanceLabel, useTarget } from '../lib/target'
 import { LicenseBadge } from './LicenseBadge'
 import { MenuIcon, MoonIcon, SearchIcon, SunIcon } from './icons'
 import { groups } from './Sidebar'
@@ -50,6 +51,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTMLButtonElement | null>; drawerOpen: boolean; onMenu: () => void }) {
   const mirror = useMirrorStatus()
+  const { selected } = useTarget()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const license = useLicense()
@@ -177,6 +179,11 @@ export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTM
       </label>
       <div className="topbar-spacer" />
       <div className="topbar-right">
+        {selected && (
+          <span className="pill target-pill" title={`All calls go to ${selected.hostname}:${selected.webServerPort}`}>
+            Managing {instanceLabel(selected)}
+          </span>
+        )}
         {health && (
           <span className="pill" title={mirror.status === 'ready' && mirror.data.isMember ? `Mirror ${mirror.data.mirrorName}` : 'Not a mirror member'}>
             <span

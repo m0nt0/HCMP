@@ -6,6 +6,9 @@ Class HCMP.Data.Node Extends %Persistent
 
 Property Hostname As %String(MAXLEN = 255) [ Required ];
 
+/// Short label for the instance rail (optional).
+Property DisplayName As %String(MAXLEN = 64);
+
 Property SuperServerPort As %Integer [ InitialExpression = 1972 ];
 
 Property WebServerPort As %Integer [ InitialExpression = 52773 ];
@@ -83,6 +86,9 @@ Storage Default
 </Value>
 <Value name="14">
 <Value>LastSyncStatus</Value>
+</Value>
+<Value name="15">
+<Value>DisplayName</Value>
 </Value>
 </Data>
 <DataLocation>^HCMP.Data.NodeD</DataLocation>

@@ -6,6 +6,7 @@ import { useLicense } from '../lib/license'
 import { daysToExpiry, isEnabled } from '../lib/licenseGate'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 import { isYes } from './pageUtil'
+import { useTarget } from '../lib/target'
 
 interface Health {
   status: string
@@ -36,6 +37,9 @@ export function HomePage() {
   const [dbs, setDbs] = useState<Db[] | null>(null)
   const license = useLicense()
   const mirror = useMirrorStatus()
+  const { selected } = useTarget()
+  // the instance this page describes: the browser's host only when managing this instance
+  const where = selected ? `${selected.hostname}:${selected.webServerPort}` : location.host
 
   useEffect(() => {
     apiFetch<Health>('/health')
@@ -79,7 +83,7 @@ export function HomePage() {
               {ok && <Big>{health.instanceName || 'IRIS'}</Big>}
               {ok && <span style={{ fontSize: 14 }}>{/\d{4}\.\d+ \(Build \w+\)/.exec(health.version)?.[0] ?? health.version}</span>}
               {ok && health.hcmpVersion && <span className="dim" style={{ fontSize: 14 }}>HCMP {health.hcmpVersion}</span>}
-              <span className="dim mono" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{location.host}</span>
+              <span className="dim mono" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{where}</span>
             </>
           )}
         </Tile>

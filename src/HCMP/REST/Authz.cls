@@ -17,6 +17,7 @@ XData Policy
 GET  /health               -
 GET  /me                   -
 GET  /license/features     -
+*    /remote/*             HCMP_View
 *    /encryption*          HCMP_Security
 *    /nodes*               HCMP_Mirror
 *    /sync/*               HCMP_Mirror

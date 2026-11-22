@@ -239,6 +239,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
 <Route Url="/mirror/remove" Method="POST" Call="MirrorRemoveConfig"/>
 <!-- M4 node registry + sync -->
+<Route Url="/remote/:id/(.*)" Method="GET" Call="RemoteProxy"/>
+<Route Url="/remote/:id/(.*)" Method="POST" Call="RemoteProxy"/>
+<Route Url="/remote/:id/(.*)" Method="PUT" Call="RemoteProxy"/>
+<Route Url="/remote/:id/(.*)" Method="DELETE" Call="RemoteProxy"/>
+<Route Url="/instances" Method="GET" Call="InstancesList"/>
 <Route Url="/nodes" Method="GET" Call="NodesList"/>
 <Route Url="/nodes" Method="POST" Call="NodesCreate"/>
 <Route Url="/nodes/suggestions" Method="GET" Call="NodesSuggestions"/>
@@ -1698,6 +1703,17 @@ ClassMethod MirrorRemoveMember() As %Status
 ClassMethod MirrorRemoveConfig() As %Status
 {
     do ..Reply(##class(HCMP.Portal.MirrorAdmin).RemoveConfig(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod RemoteProxy(id As %String, path As %String) As %Status
+{
+    quit ##class(HCMP.Portal.Remote).Proxy(id, path)
+}
+
+ClassMethod InstancesList() As %Status
+{
+    write ##class(HCMP.Portal.Nodes).Instances().%ToJSON()
     quit $$$OK
 }
 
