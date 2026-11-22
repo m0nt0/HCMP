@@ -7,9 +7,17 @@
 Class IMPHC.Util.Secrets Extends %RegisteredObject
 {
 
-ClassMethod KeyFile() As %String [ Private ]
+ClassMethod KeyFile() As %String
 {
     quit ##class(%File).ManagerDirectory() _ "imphc-node.key"
+}
+
+/// Creates the key file if missing, never overwrites it. Returns 1 when it was created.
+ClassMethod EnsureKey() As %Boolean
+{
+    quit:##class(%File).Exists(..KeyFile()) 0
+    do ..Key()
+    quit 1
 }
 
 ClassMethod Key() As %String [ Private ]

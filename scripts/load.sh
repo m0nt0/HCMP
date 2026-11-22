@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Dev loop: copy src/IMPHC into the imphc-discovery container, import+compile everything
 # in %SYS, then run/refresh the web application setup. See doc/plan.md §4.
+# (Production installs use the single XML from scripts/build-installer.sh, doc/install.md; compiling IMPHC.Install.Projection
+# already runs Setup, the explicit call below is just a harmless second idempotent run.)
 set -euo pipefail
 
 CONTAINER="${IMPHC_CONTAINER:-imphc-discovery}"
