@@ -76,7 +76,7 @@ ClassMethod SetKeep(payload As %DynamicObject, Output sc As %Status) As %Dynamic
 ClassMethod Audit(limit As %Integer = 200) As %DynamicArray
 {
     set result = []
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP ? WhenUTC,Actor,Category,Message,TargetNode FROM IMPHC_Data.AuditLog WHERE Category IN ('sync','settings','nodes','install') ORDER BY ID DESC", +limit)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP ? WhenUTC,Actor,Category,Message,TargetNode FROM IMPHC_Data.AuditLog WHERE Category IN ('sync','settings','nodes','install','mirror-copy') ORDER BY ID DESC", +limit)
     while rs.%Next() {
         do result.%Push({"whenUTC": (rs.%Get("WhenUTC")), "actor": (rs.%Get("Actor")), "category": (rs.%Get("Category")), "message": (rs.%Get("Message")), "targetNode": (rs.%Get("TargetNode"))})
     }

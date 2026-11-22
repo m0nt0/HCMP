@@ -432,8 +432,8 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
               <div className="callout">
                 <InfoIcon />
                 <span>
-                  Database size: {sizeMb ?? '?'} MB. Automatic copy <b>freezes all writes on this primary</b> (ExternalFreeze) for the time of one local
-                  file copy of the database, then streams the copy to every member registered under Mirror / Nodes. Members that are not registered
+                  Database size: {sizeMb ?? '?'} MB. Automatic copy runs <b>ExternalFreeze on this primary</b> (write daemon suspended: updates stay in memory and
+                  the journal, processes can stall if the buffers fill) for the time of one local file copy of the database, then streams the copy to every member registered under Mirror / Nodes. Members that are not registered
                   stay "manual needed".
                 </span>
               </div>

@@ -24,6 +24,15 @@ ClassMethod HashFile(file As %String) As %String [ Private ]
     quit $SYSTEM.Encryption.Base64Encode($SYSTEM.Encryption.SHAHashStream(256, s))
 }
 
+/// Is a database CONFIGURED (Config.Databases) for this directory? SYS.Database.%ExistsId only says an IRIS.DAT is there.
+ClassMethod Configured(dir As %String) As %Boolean [ Private ]
+{
+    set iter = ##class(IMPHC.Portal.Databases).List().%GetIterator()
+    set found = 0
+    while iter.%GetNext(, .db) { if db.directory = dir set found = 1 quit }
+    quit found
+}
+
 ClassMethod Dir(directory As %String) As %String [ Private ]
 {
     quit $SELECT(($EXTRACT(directory, *) = "/") || (directory = ""): directory, 1: directory _ "/")
@@ -72,7 +81,7 @@ ClassMethod List() As %DynamicArray
 {
     set result = [], id = "", n = 0
     for {
-        set id = $ORDER(^IMPHC.MirrorCopy(id), -1) quit:(id = "") || ($INCREMENT(n) > 20)
+        set id = $ORDER(^IMPHC.MirrorCopy(id), -1) quit:((id = "") || ($INCREMENT(n) > 20))
         continue:'$DATA(^IMPHC.MirrorCopy(id, "f"))
         do result.%Push(..Get(id))
     }
@@ -89,7 +98,8 @@ ClassMethod Finish(id As %String, state As %String, message As %String = "") [ P
 
 // ---- primary: the job -------------------------------------------------------------------------
 
-/// payload: {directory, freezeTimeout (s, 1-600, default 120), stagingDir, testDelay (tests: seconds to hold the freeze)}.
+/// payload: {directory, freezeTimeout (s, 1-3600, default 600: ExternalFreezeTimeOut, how long other processes may keep
+/// updating before IRIS stalls them), stagingDir, testDelay (tests: seconds to hold the freeze)}.
 /// Returns at once; the job runs in the background.
 ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
@@ -104,10 +114,10 @@ ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicOb
     }
     quit:$$$ISERR(sc) {"ok": false}
     set name = "", iter = ##class(IMPHC.Portal.Mirror).Databases().%GetIterator()
-    while iter.%GetNext(, .db) { set:db.directory = dir name = db.name }
+    while iter.%GetNext(, .db) { set:(db.directory = dir) name = db.name }
     set id = $INCREMENT(^IMPHC.MirrorCopy)
     set fz = +payload.freezeTimeout
-    set:(fz < 1) || (fz > 600) fz = 120
+    set:((fz < 1) || (fz > 3600)) fz = 600
     set ^IMPHC.MirrorCopy(id, "f", "state") = "Queued", ^IMPHC.MirrorCopy(id, "f", "directory") = dir, ^IMPHC.MirrorCopy(id, "f", "name") = name
     set ^IMPHC.MirrorCopy(id, "f", "mirrorDBName") = ##class(SYS.Database).%OpenId(dir).MirrorDBName
     set ^IMPHC.MirrorCopy(id, "f", "actor") = $USERNAME, ^IMPHC.MirrorCopy(id, "f", "startedUTC") = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
@@ -128,10 +138,11 @@ ClassMethod Execute(id As %String) [ Private ]
     if '$TEST { do ..Finish(id, "Failed", "Another initial copy is already running") quit }
     set file = ..StagingDir(^IMPHC.MirrorCopy(id, "o", "stagingDir")) _ "copy" _ id _ ".dat"
     do ..Put(id, "state", "Freezing")
-    do ##class(IMPHC.Data.AuditLog).Record(^IMPHC.MirrorCopy(id, "f", "actor"), "mirror-copy", "initial copy of " _ dir _ " started (job " _ id _ "): freezing writes for the local file copy")
+    do ##class(IMPHC.Data.AuditLog).Record(^IMPHC.MirrorCopy(id, "f", "actor"), "mirror-copy", "initial copy of " _ dir _ " started (job " _ id _ "): ExternalFreeze (write daemon suspended) for the local file copy")
 
-    // Frozen window: the write daemon is suspended, so NOTHING here may write a global (it would hang until the thaw).
-    // The freeze also expires by itself after fz seconds; a thaw that then fails means the copy may be inconsistent.
+    // Frozen window: only the write daemon is suspended (non-clustered IRIS): other processes keep updating buffers + journal and
+    // are only stalled if the buffers run out or after fz seconds (ExternalFreezeTimeOut, system default 600). There is NO
+    // auto-thaw, so the thaw below must always run. Nothing here writes a global, to stay clear of any stall.
     set frozen = 0, err = ""
     try {
         set fsc = ##class(Backup.General).ExternalFreeze("", "IMPHC initial mirror copy " _ id, 1, 10, 0, 0, fz)
@@ -145,7 +156,7 @@ ClassMethod Execute(id As %String) [ Private ]
     } catch ex { set err = ex.DisplayString() }
     if frozen {
         set tsc = ##class(Backup.General).ExternalThaw()
-        set:$$$ISERR(tsc) err = err _ $SELECT(err '= "": "; ", 1: "") _ "the freeze had already expired (" _ fz _ " s): the copy is not consistent"
+        set:$$$ISERR(tsc) err = err _ $SELECT(err '= "": "; ", 1: "") _ "ExternalThaw failed: " _ ..Err(tsc) _ " (run Backup.General.ExternalThaw() on the primary by hand!)"
     }
     if err '= "" {
         do ##class(%File).Delete(file)
@@ -159,7 +170,7 @@ ClassMethod Execute(id As %String) [ Private ]
     do ..Put(id, "sha256", hash)
     set self = ##class(IMPHC.Portal.Sync).LocalMemberName(), pending = 0, iter = ##class(IMPHC.Portal.Mirror).Monitor().members.%GetIterator()
     while iter.%GetNext(, .mem) {
-        continue:mem.MemberName = self
+        continue:(mem.MemberName = self)
         set member = mem.MemberName, node = ..NodeFor(member)
         if '$ISOBJECT(node) {
             do ..PutM(id, member, "manual-needed", "Not in the IMPHC node registry (or not tested yet): copy the database by hand, then use Activate + Catch up on that member")
@@ -211,9 +222,9 @@ ClassMethod SendTo(id As %String, node As IMPHC.Data.Node, member As %String, fi
         if $$$ISOK(sc) {
             set iter = mon.databases.%GetIterator()
             while iter.%GetNext(, .row) {
-                if (row.Directory = dir) && (row.Latency = "Caught up") set msg = "Active mirrored database, caught up (" _ row.MirrorStatus _ ")" quit
+                if (row.Directory = dir) && (row.Latency = "Caught up") && (row.MirrorStatus = "Dejournaling") set msg = "Active mirrored database, caught up (" _ row.MirrorStatus _ ")" quit
             }
-            quit:msg '= ""
+            quit:(msg '= "")
         }
         hang 3
     }
@@ -238,7 +249,9 @@ ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %Dy
         set sc = $$$ERROR($$$GeneralError, "directory (absolute), name, size and sha256 are required")
     } elseif ##class(Config.Databases).Exists(name, .cfg) && (cfg.Directory '= dir) {
         set sc = $$$ERROR($$$GeneralError, "Database name " _ name _ " is already configured for " _ cfg.Directory)
-    } elseif ##class(SYS.Database).%ExistsId(dir) {
+    } elseif '..Configured(dir) && ##class(%File).Exists(dir _ "IRIS.DAT") {
+        set sc = $$$ERROR($$$GeneralError, dir _ "IRIS.DAT exists but is not a configured database; remove it or use Activate + Catch up")
+    } elseif ..Configured(dir) {
         set db = ##class(SYS.Database).%OpenId(dir)
         if 'db.Mirrored {
             set sc = $$$ERROR($$$GeneralError, "A non-mirrored database already exists at " _ dir _ "; delete it first")
@@ -263,7 +276,7 @@ ClassMethod ReceiveChunk(payload As %DynamicObject, Output sc As %Status) As %Dy
 {
     set sc = $$$OK, token = +payload.token
     if '$DATA(^IMPHC.MirrorCopy("rx", token)) { set sc = $$$ERROR($$$GeneralError, "Unknown transfer " _ token) quit {"ok": false} }
-    set rx = ^IMPHC.MirrorCopy("rx", token), file = $LIST(rx, 3), have = ##class(%File).GetFileSize(file)
+    set rx = ^IMPHC.MirrorCopy("rx", token), file = $LIST(rx, 3), have = $SELECT(##class(%File).Exists(file): ##class(%File).GetFileSize(file), 1: 0)
     if +payload.offset '= have {
         set sc = $$$ERROR($$$GeneralError, "Offset mismatch: expected " _ have _ ", got " _ +payload.offset)
         quit {"ok": false}
@@ -307,7 +320,7 @@ ClassMethod ReceiveFinish(payload As %DynamicObject, Output sc As %Status) As %D
 
 ClassMethod Install(dir As %String, name As %String, file As %String) As %Status [ Private ]
 {
-    set existed = ##class(SYS.Database).%ExistsId(dir), cfgCreated = 0, sc = $$$OK
+    set existed = ..Configured(dir), cfgCreated = 0, sc = $$$OK
     if existed {
         if ##class(SYS.Database).%OpenId(dir).Mounted set sc = ##class(SYS.Database).DismountDatabase(dir)
     } elseif '##class(%File).DirectoryExists(dir) {
@@ -349,10 +362,10 @@ ClassMethod ActivateDir(dir As %String) As %Status [ Private ]
     }
     if db.MirrorActivationRequired {
         set rc = ##class(SYS.Mirror).ActivateMirroredDatabase(dir)
-        quit:+$PIECE(rc, ",") '= 1 $$$ERROR($$$GeneralError, "ActivateMirroredDatabase: " _ ..Err(rc))
+        quit:(+$PIECE(rc, ",") '= 1) $$$ERROR($$$GeneralError, "ActivateMirroredDatabase: " _ ..Err(rc))
     }
     set rc = ##class(SYS.Mirror).CatchupDB($LISTBUILD(+$ZUTIL(49, dir)))
-    quit:+$PIECE(rc, ",") '= 1 $$$ERROR($$$GeneralError, "CatchupDB: " _ ..Err(rc))
+    quit:(+$PIECE(rc, ",") '= 1) $$$ERROR($$$GeneralError, "CatchupDB: " _ ..Err(rc))
     quit $$$OK
 }
 
@@ -363,7 +376,7 @@ ClassMethod Activate(payload As %DynamicObject, Output sc As %Status) As %Dynami
     set sc = $$$OK, dir = ..Dir(payload.directory), name = payload.name
     if '$SYSTEM.Mirror.IsMember() || $SYSTEM.Mirror.IsPrimary() {
         set sc = $$$ERROR($$$GeneralError, "Run this on a backup or async member")
-    } elseif '##class(SYS.Database).%ExistsId(dir) {
+    } elseif '..Configured(dir) {
         if '##class(%File).Exists(dir _ "IRIS.DAT") {
             set sc = $$$ERROR($$$GeneralError, "No IRIS.DAT in " _ dir _ ": copy the database file there first")
         } elseif '$MATCH(name, "[A-Za-z0-9_%-]+") {
@@ -389,13 +402,13 @@ ClassMethod Needs() As %DynamicObject
     set mon = ##class(IMPHC.Portal.Mirror).Monitor()
     quit:'mon.isMember {"isMember": false, "role": "", "missing": [], "local": []}
     set result = {"isMember": true, "role": (mon.role), "missing": (mon.missingDatabases), "local": []}
-    quit:mon.role = "Primary" result
+    quit:(mon.role = "Primary") result
     set iter = ##class(IMPHC.Portal.Mirror).Databases().%GetIterator()
     while iter.%GetNext(, .db) {
         continue:'db.mirrored
         set sys = ##class(SYS.Database).%OpenId(db.directory)
         set kind = $SELECT(sys.MirrorActivationRequired: "activate", 'sys.InActiveMirror: "catchup", 1: "")
-        do:kind '= "" result.local.%Push({"name": (db.name), "directory": (db.directory), "mirrorDBName": (db.mirrorDBName), "kind": (kind), "mounted": (sys.Mounted = 1)})
+        do:(kind '= "") result.local.%Push({"name": (db.name), "directory": (db.directory), "mirrorDBName": (db.mirrorDBName), "kind": (kind), "mounted": (sys.Mounted = 1)})
     }
     quit result
 }

@@ -977,10 +977,12 @@ Done and verified live on a bare 2026.3 container (`imphc-inst` behind `imphc-in
 
 ### 15.18 Initial copy of a newly mirrored database (2026-11-22)
 
-**Status: implemented, NOT verified on a lab.** The lab (`scripts/mirror-lab-up.sh`) came up and the documented procedure was proven by hand
-(below), but the host disk filled up (macOS data volume 100 %, 200 MB free), the Docker VM went read-only and no code written afterwards
-could be loaded or run. `tests/api/mirror_copy_test.py` is written but has never run; `npx tsc -p tsconfig.app.json --noEmit` and
-`npm run build` pass. Treat everything below the "Proven by hand" line as unverified until the test has run.
+**Status: implemented and verified live** (3-node lab `scripts/mirror-lab-up.sh`: primary, failover backup, DR async; the primary
+role moved to c1 after a restart, the test detects roles). `tests/api/mirror_copy_test.py` 55/55, `mirror_test.py` 39/39, `crud_test.py`
+48/48, `authz_test.py` 208/208, frontend `tsc -p tsconfig.app.json` + `npm run build` clean. Bugs found while testing: ObjectScript
+postconditionals need parentheses around `=`/`||` expressions; `%File.GetFileSize` of a missing file is -2; `SYS.Database.%ExistsId` is
+true for any IRIS.DAT in a directory even when no database is configured (use Config.Databases: `Configured`); ExternalFreeze has no
+auto-thaw on non-clustered IRIS (see below); `/sync/audit` filtered the new `mirror-copy` category out.
 
 **Proven by hand (2026.3, c2 primary, c1 backup):** AddDatabaseToMirrorSet -> `Backup.General.ExternalFreeze("", text, 1, 10, 0, 0, timeout)` ->
 `%File.CopyFile(IRIS.DAT)` -> `ExternalThaw()` (a second thaw returns an error status = how an expired freeze shows) -> on the member the file in
@@ -993,10 +995,12 @@ InActiveMirror = 0`, `SYS.Mirror.ActivateMirroredDatabase(dir)` + `SYS.Mirror.Ca
   {directory, freezeTimeout, stagingDir}` starts one for a DB that is already mirrored (retry, or after registering another node). Job state
   in `^IMPHC.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Freezing/Hashing/Sending/Done/Partial/Failed + per member
   state: Sending n/total bytes, Activating, Verifying, Done, Failed, manual-needed). Audited in `IMPHC.Data.AuditLog` (category `mirror-copy`).
-- Primary: ExternalFreeze with `ExternalFreezeTimeOut = freezeTimeout` (default 120 s, a safety auto-thaw) -> local `CopyFile` to
-  `<mgr>/imphc-copy/copy<id>.dat` -> ExternalThaw ALWAYS (also after an exception). No global is written between freeze and thaw (the write
-  daemon is suspended: a SET would hang). A thaw that fails means the freeze had expired during the copy: the job fails, the copy is
-  discarded. sha256 over the staging file after the thaw.
+- Primary: ExternalFreeze (`ExternalFreezeTimeOut = freezeTimeout`, default 600 s) -> local `CopyFile` to
+  `<mgr>/imphc-copy/copy<id>.dat` -> ExternalThaw ALWAYS (also after an exception or a failed copy; verified). On a non-clustered
+  instance ExternalFreeze only suspends the WRITE DAEMON: other processes keep updating buffers and journal and are stalled only when the
+  buffers run out or after ExternalFreezeTimeOut (the doc says so; an "auto-thaw after N s" does not exist, a first design assumed it and
+  the test showed it wrong). So the impact is less than a full write freeze but unbounded for a huge copy. No global is written
+  between freeze and thaw. A failed thaw fails the job with a message to thaw by hand. sha256 over the staging file after the thaw.
 - Members come from `Monitor().members` and are matched to the node registry by `MirrorMemberName` (set by "Test connection"). Not in the
   registry / never tested -> `manual-needed`, the job ends `Partial`. Otherwise `/mirror/copy/receive/begin|chunk|finish|abort` over
   `Nodes.Call` (1 MB raw chunks, base64 in JSON, offset checked, size and sha256 verified on `finish`), then the sender polls the member's
@@ -1012,8 +1016,8 @@ InActiveMirror = 0`, `SYS.Mirror.ActivateMirroredDatabase(dir)` + `SYS.Mirror.Ca
   table; "I copied the file..." dialog; job progress card).
 - Authz: all new POSTs need IMPHC_Mirror (explicit `W /mirror/copy*` rule), GETs IMPHC_View; added to `authz_test.py` WRITES.
 
-**Limits**: writes on the whole primary instance are frozen for the duration of ONE local copy of the DB file (seconds per GB on SSD, but
+**Limits**: the write daemon of the whole primary instance is suspended for the duration of ONE local copy of the DB file (seconds per GB on SSD, but
 unbounded for very large DBs: use manual mode with a snapshot for those); the file is held 1x on the primary and 2x on the member
 temporarily; the transfer is base64 over HTTP (about 1.4x the bytes, single stream); encrypted databases (key must exist on the member),
 an existing non-empty target DB and members with an https registry entry without a trusted certificate were not looked at; one job at a time.
-A `testDelay` option (seconds to hold the freeze) exists for the freeze-expiry test only.
+A `testDelay` option (seconds to hold the freeze) exists for the tests only. Not tested: an actual failover after the copy (data was verified by global counts on the backup and the async, including writes made during the copy), DBs larger than a few MB, encrypted DBs, https node registry entries.
