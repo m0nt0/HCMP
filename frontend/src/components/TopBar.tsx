@@ -160,7 +160,7 @@ export function TopBar() {
           <span className={`badge${expiring || !license.valid ? ' badge-danger' : ''}`} title={license.capacity}>
             {license.community ? 'Community' : license.product}
             {license.expirationDate && ` · scade ${license.expirationDate}`}
-            {!license.valid ? ' · licenza non valida' : expiring ? ` · scade tra ${days} gg` : ''}
+            {!license.valid ? ' · licenza non valida' : days !== null && days < 0 ? ' · scaduta' : expiring ? ` · scade tra ${days} gg` : ''}
           </span>
         )}
         {mirror.status === 'ready' && mirror.data.isMember && (
