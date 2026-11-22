@@ -225,6 +225,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/demote" Method="POST" Call="MirrorDemote"/>
 <Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
 <Route Url="/mirror/remove" Method="POST" Call="MirrorRemoveConfig"/>
+<!-- M5 self-install -->
+<Route Url="/install/probe" Method="POST" Call="InstallProbe"/>
+<Route Url="/install/remote" Method="POST" Call="InstallRemote"/>
 </Routes>
 }
 
@@ -238,6 +241,7 @@ ClassMethod Health() As %Status
     write {
         "status": "ok",
         "app": "IMPHC",
+        "imphcVersion": (##class(IMPHC.Install).#Version),
         "version": ($SYSTEM.Version.GetVersion()),
         "instanceName": ($PIECE($ZU(86), "*", 2)),
         "systemMode": ($S($$$ISOK(sc): props("SystemMode"), 1: ""))
@@ -1226,6 +1230,29 @@ ClassMethod ServersDelete() As %Status
 ClassMethod MirrorStatus() As %Status
 {
     write ##class(IMPHC.Portal.Mirror).Status().%ToJSON()
+    quit $$$OK
+}
+
+// ---- M5 self-install (IMPHC.Install.Remote); the password is only passed through, never echoed ----
+
+ClassMethod InstallProbe() As %Status
+{
+    set b = ..Body()
+    set sc = ##class(IMPHC.Install.Remote).Probe(b.baseUrl, b.user, b.password, .info)
+    set r = {"info": {}}
+    set k = ""
+    for { set k = $order(info(k)) quit:k=""  do r.info.%Set(k, info(k)) }
+    do ..Reply(r, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod InstallRemote() As %Status
+{
+    set b = ..Body()
+    set sc = ##class(IMPHC.Install.Remote).Install(b.baseUrl, b.user, b.password, .log)
+    set r = {"log": []}
+    for i = 1:1:+$get(log) { do r.log.%Push(log(i)) }
+    do ..Reply(r, sc, "200 OK")
     quit $$$OK
 }
 

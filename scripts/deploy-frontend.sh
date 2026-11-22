@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
-# Build the frontend and deploy it as a real IRIS web application (doc/plan.md §4) — copies
-# frontend/dist into the imphc-discovery container at IMPHC.Install's FrontendPhysicalPath and
-# (re)registers the web application. Run scripts/load.sh first if IMPHC.Install.cls itself changed.
+# Build the frontend and load it INTO IRIS as the generated class IMPHC.Web.Assets (doc/plan.md
+# section 15.4 / 15.11); IMPHC.REST.Static serves it from the /imphc web application. No files are
+# copied into the csp directory. Run scripts/load.sh first (it loads IMPHC.REST.Static/IMPHC.Install).
 set -euo pipefail
 
 CONTAINER="${IMPHC_CONTAINER:-imphc-discovery}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PHYSICAL_PATH="/usr/irissys/csp/imphc"
+OUT="$(mktemp -d)/IMPHC.Web.Assets.cls"
 
 echo "Building frontend..."
 (cd "$REPO_ROOT/frontend" && npm run build)
+python3 "$REPO_ROOT/scripts/gen-assets.py" "$REPO_ROOT/frontend/dist" "$OUT"
 
-echo "Deploying to $CONTAINER:$PHYSICAL_PATH ..."
-docker exec -u root "$CONTAINER" rm -rf "$PHYSICAL_PATH"
-docker exec -u root "$CONTAINER" mkdir -p "$PHYSICAL_PATH"
-docker cp "$REPO_ROOT/frontend/dist/." "$CONTAINER:$PHYSICAL_PATH"
-docker exec -u root "$CONTAINER" chown -R irisowner:irisowner "$PHYSICAL_PATH"
-
-echo "Registering web application..."
-docker exec -i "$CONTAINER" iris session iris -U %SYS <<'EOF'
+echo "Loading assets into $CONTAINER ..."
+docker cp "$OUT" "$CONTAINER:/tmp/IMPHC.Web.Assets.cls"
+docker exec -i "$CONTAINER" iris session iris -U %SYS <<'EOT'
+set sc = $SYSTEM.OBJ.Load("/tmp/IMPHC.Web.Assets.cls", "ck")
+if $SYSTEM.Status.IsError(sc) do $SYSTEM.OBJ.DisplayError(sc)
 set sc = ##class(IMPHC.Install).Setup()
 if $SYSTEM.Status.IsError(sc) do $SYSTEM.OBJ.DisplayError(sc)
 else  write "IMPHC.Install.Setup OK",!
 halt
-EOF
+EOT
+rm -rf "$(dirname "$OUT")"
