@@ -24,11 +24,21 @@ ClassMethod Pick(payload As %DynamicObject, fields As %String, ByRef target) [ P
     }
 }
 
+/// payload.ssl = {CAFile, CertificateFile, PrivateKeyFile, PrivateKeyPassword, TLSMinVersion, TLSMaxVersion} (server-side paths,
+/// e.g. files already in <mgr>/certs) -> SSLInfo for SYS.Mirror create/join, which creates or updates the %MirrorServer and
+/// %MirrorClient SSL configurations (SYS.Mirror.UpdateMirrorSSL) when UseSSL is on. Omitted = use the configs already present.
+ClassMethod SSLInfo(payload As %DynamicObject, ByRef ssl) [ Private ]
+{
+    quit:'$ISOBJECT(payload.ssl)
+    do ..Pick(payload.ssl, "CAFile,CertificateFile,PrivateKeyFile,PrivateKeyPassword,TLSMinVersion,TLSMaxVersion", .ssl)
+}
+
 /// Create a mirror set with this instance as first failover member (portal: Mirror.Create → SaveData).
 ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     do ..Pick(payload, "QOSTimeout,UseSSL,VirtualAddress,VirtualAddressInterface,AgentPort,ECPAddress,MirrorAddress,AgentAddress,ArbiterNode,CompressionForFailoverMembers,CompressionForAsyncMembers,CompressionTypeForFailoverMembers,CompressionTypeForAsyncMembers,AllowParallelDejournaling", .info)
-    set sc = ##class(SYS.Mirror).CreateNewMirrorSet(payload.mirrorName, payload.systemName, .info)
+    do ..SSLInfo(payload, .ssl)
+    set sc = ##class(SYS.Mirror).CreateNewMirrorSet(payload.mirrorName, payload.systemName, .info, .ssl)
     quit {"mirrorName": (payload.mirrorName), "ok": ($$$ISOK(sc))}
 }
 
@@ -36,7 +46,8 @@ ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicO
 ClassMethod JoinFailover(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     do ..Pick(payload, "VirtualAddressInterface,AgentPort,ECPAddress,MirrorAddress,AgentAddress", .local)
-    set sc = ##class(SYS.Mirror).JoinMirrorAsFailoverMember(payload.mirrorName, payload.systemName, payload.instanceName, payload.remoteAgentAddress, $select(payload.remoteAgentPort'="":payload.remoteAgentPort, 1:2188), .local)
+    do ..SSLInfo(payload, .ssl)
+    set sc = ##class(SYS.Mirror).JoinMirrorAsFailoverMember(payload.mirrorName, payload.systemName, payload.instanceName, payload.remoteAgentAddress, $select(payload.remoteAgentPort'="":payload.remoteAgentPort, 1:2188), .local, .ssl)
     quit {"mirrorName": (payload.mirrorName), "ok": ($$$ISOK(sc))}
 }
 
@@ -46,8 +57,32 @@ ClassMethod JoinFailover(payload As %DynamicObject, Output sc As %Status) As %Dy
 ClassMethod JoinAsync(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     do ..Pick(payload, "AgentPort,ECPAddress,MirrorAddress,AgentAddress", .local)
-    set sc = ##class(SYS.Mirror).JoinMirrorAsAsyncMember(payload.mirrorName, payload.systemName, payload.instanceName, payload.remoteAgentAddress, $select(payload.remoteAgentPort'="":payload.remoteAgentPort, 1:2188), +payload.asyncType, .local)
+    do ..SSLInfo(payload, .ssl)
+    set sc = ##class(SYS.Mirror).JoinMirrorAsAsyncMember(payload.mirrorName, payload.systemName, payload.instanceName, payload.remoteAgentAddress, $select(payload.remoteAgentPort'="":payload.remoteAgentPort, 1:2188), +payload.asyncType, .local, .ssl)
     quit {"mirrorName": (payload.mirrorName), "ok": ($$$ISOK(sc))}
+}
+
+/// Update the %MirrorServer/%MirrorClient SSL configs (payload.ssl, see SSLInfo) and/or switch the set between SSL and
+/// non-SSL (payload.useSSL true/false), like the portal's Edit Mirror SSL. Topology-wide, so it needs confirm.
+ClassMethod SSL(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    quit:'..Confirmed(payload, "Changing mirror SSL", .sc) {"ok": false}
+    set sc = $$$OK
+    do ..SSLInfo(payload, .ssl)
+    if $data(ssl) set sc = ##class(SYS.Mirror).UpdateMirrorSSL(.ssl)
+    if $$$ISOK(sc), payload.%IsDefined("useSSL") set sc = ##class(SYS.Mirror).UpdateMirrorUseSSL(##class(Config.Mirrors).GetMirrorName(), +payload.useSSL)
+    quit {"ok": ($$$ISOK(sc))}
+}
+
+/// Primary only: authorize new members waiting for approval (SSL mirrors; payload.dns = [subject DN, ...], taken from
+/// the pendingMembers rows of /mirror/monitor) - portal: Monitor "Authorize".
+ClassMethod Authorize(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    set dns = ""
+    set iter = payload.dns.%GetIterator()
+    while iter.%GetNext(, .dn) { set dns = dns _ $select(dns="":"", 1:";") _ dn }
+    set sc = ##class(SYS.Mirror).AuthorizePendingMembers(dns)
+    quit {"ok": ($$$ISOK(sc))}
 }
 
 /// Edit set-wide (Config.Mirrors) and this-member (Config.MirrorMember) settings, like the

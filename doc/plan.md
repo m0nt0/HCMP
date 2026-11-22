@@ -974,3 +974,41 @@ Done and verified live on a bare 2026.3 container (`imphc-inst` behind `imphc-in
   test connection authenticates, settings/audit/key hash unchanged).
 - **Not verified**: Remote.Install onto a truly bare second instance with the projection firing during the Atelier compile (only the
   fallback path was exercised, self-install); the 2026.2 or older IRIS versions; a non-`irisowner` OS user.
+
+### 15.18 TLS lab + SSL mirror (2026-11-22) - IMPLEMENTED, NOT VERIFIED LIVE
+
+**Environment failure, read first.** The host volume filled up (about 200 MB free of 460 GB) while the lab came up; the Docker VM disk
+could not grow, the VM file system went read-only (`/var/lib/docker ... read-only file system`), IRIS in `imphc-t1/t2` failed journal
+writes and hung, `docker rm/restart` fail. **No live test of this section has been run**; nothing below is a result, only what was built.
+Everything compiled/type-checked offline only (`tsc --noEmit` clean). Re-run on a healthy Docker, see "Reproduce".
+
+- **Certs** `scripts/tls/gen-certs.sh`: openssl CA + one cert/key per node (CN `imphc-tN`, SAN = IRIS host, gateway host `imphc-tN-gw`,
+  localhost, 127.0.0.1; server+client EKU) into `<repo>/.tls/` (gitignored with `*.pem *.crt *.key`). Idempotent. Never committed.
+- **Lab** `scripts/tls/lab-up.sh` (`NODES="3"` re-creates one node): `imphc-t1/t2/t3` + gateways `imphc-tN-gw`, host ports http 5280N /
+  https 5281N. Gateway config from `scripts/tls/webgateway/` (`CSP.conf` loads `mod_ssl` + `socache_shmcb`, `Listen 443`, vhost with the node
+  cert mounted at `/tls`; `CSP.ini.tmpl` per-node IRIS address). Verified live before the failure: gateways answer on 80 and 443 (HTTP 200
+  through both). Each instance gets `<mgr>/certs/{ca.pem,node.pem,node.key}`. The mirror is not created by the script (tls_test does it).
+- **Product**: `SYS.Mirror.CreateNewMirrorSet/JoinMirrorAsFailoverMember/JoinMirrorAsAsyncMember` take a by-ref `SSLInfo` (read from the class
+  docs in the container): with `MirrorInfo("UseSSL")=1` on create (join takes UseSSL from the primary) it creates/updates `%MirrorServer` +
+  `%MirrorClient` (`SYS.Mirror.UpdateMirrorSSL`), keys `CAFile, CertificateFile, PrivateKeyFile, PrivateKeyPassword, TLSMinVersion,
+  TLSMaxVersion`; omitted = existing configs are used. IMPHC: payload `ssl:{...}` (server-side paths, e.g. files in `<mgr>/certs`) on
+  `POST /mirror/create`, `/mirror/join/failover`, `/mirror/join/async` (`MirrorAdmin.SSLInfo`); `PUT /mirror/ssl` (update the two configs
+  and/or `useSSL` true/false via `UpdateMirrorUseSSL`, needs `confirm`); `POST /mirror/members/authorize {dns:[...]}`
+  (`SYS.Mirror.AuthorizePendingMembers`; on an SSL mirror a joining member waits as a pending member until the primary authorizes it; the DN
+  comes from `pendingMembers` in `/mirror/monitor`, column name `DN` is an ASSUMPTION to check). `useSSL` added to `/mirror/status` and
+  `/mirror/monitor`. Authz: all covered by the existing `W /mirror/* IMPHC_Mirror` policy line, no change needed.
+- **UI**: Mirror Setup has a "Use SSL/TLS" checkbox + cert/key/CA/password fields (create and both joins), a note about authorization;
+  Mirror Status shows "Encryption: SSL/TLS | None"; Monitor shows an SSL badge and an "Authorize pending members" button (primary);
+  Setup settings header shows SSL on/off.
+- **Tests** `tests/api/tls_test.py` (written, unrun): SSL create + joins + authorize, all Active; verifying https node registration (client
+  config with `VerifyPeer` + CA) and the negative test (no usable CA fails the test connection); uninstall IMPHC on t3 and reinstall over
+  https; health over https; auto-sync over https; SSL config + files and X.509 credential sync with content checks; failover and failback.
+  Existing suites to run in TLS mode: `m15_test.py` against t1 (`IMPHC_BASE=http://localhost:52801/api/imphc IMPHC_CONTAINER=imphc-t1
+  IMPHC_KEY_FILE=<repo>/.iriskey/iris.key`, expected 104/104 once the mirror is SSL), `autosync_test.py` with `IMPHC_BASE/BACKUP/ASYNC`
+  = :52801/2/3, `IMPHC_NODE2_HOST=imphc-t2-gw IMPHC_NODE3_HOST=imphc-t3-gw IMPHC_C1/2/3=imphc-t1/2/3`; `mirror_test.py` hardcodes
+  `imphc-discovery`/`imphc-node3` in its async join (needs parametrizing) and, on an SSL mirror, an authorize step.
+- **Reproduce**: `IMPHC_KEY_DIR=<repo>/.iriskey bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py`; teardown
+  `docker rm -f imphc-t{1,2,3} imphc-t{1,2,3}-gw`.
+- **Limits / risks**: the 8 GB Docker budget and host disk; certs are lab-only (RSA 3072, 365 days); key files readable by the container user;
+  the `ssl` payload sets BOTH mirror configs from one cert/key pair (the portal does too); typed paths are accepted here, unlike the
+  upload-only rule of Security / SSL (the mirror needs files that already exist on the server, per the task).

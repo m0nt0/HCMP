@@ -16,11 +16,13 @@ interface Monitor {
   mirrorName?: string
   role?: string
   info?: string
+  useSSL?: number
   members: Row[]
   databases: Row[]
   missingDatabases: Row[]
   asyncMembers: Row[]
   trackedMirrors: Row[]
+  pendingMembers: Row[]
 }
 interface LocalDb {
   name: string
@@ -187,6 +189,14 @@ export function MirrorMonitorPage() {
         <span className="badge badge-accent"><span className="dot" />{mon.role?.toUpperCase()}</span>
         <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{/* $SYSTEM.Mirror.GetStatus flags come as ",DEFINED,ACTIVE,PRIMARY," */}
           {String(mon.info ?? '').split(',').filter(Boolean).join(' · ')}</span>
+        <span className="badge">{mon.useSSL ? 'SSL/TLS' : 'No SSL/TLS'}</span>
+        {isPrimary && (mon.pendingMembers ?? []).length > 0 && (
+          <button {...lockMirror} className="btn btn-primary" onClick={() => setConfirm({
+            title: 'Authorize new members',
+            message: `Authorize ${(mon.pendingMembers ?? []).length} pending member(s) to join the SSL mirror: ${(mon.pendingMembers ?? []).map((r) => r.DN ?? r.Name ?? '').join('; ')}`,
+            path: '/mirror/members/authorize', body: { dns: (mon.pendingMembers ?? []).map((r) => r.DN) },
+          })}>Authorize pending members</button>
+        )}
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={load}>Refresh</button>
         {isAsync && (
@@ -388,6 +398,14 @@ const REMOTE: [string, string, string?][] = [
   ['remoteAgentPort', 'Other member agent port', '2188'],
   ['instanceName', 'Other member instance name', 'IRIS'],
 ]
+// SSL/TLS for the mirror: server-side file paths (e.g. uploaded under Security / SSL), used for both the %MirrorServer and
+// %MirrorClient SSL configurations. Leave empty to use the configurations already present.
+const SSL_FIELDS: [string, string, string?][] = [
+  ['ssl_CertificateFile', 'Certificate file', '/usr/irissys/mgr/certs/node.pem'],
+  ['ssl_PrivateKeyFile', 'Private key file', '/usr/irissys/mgr/certs/node.key'],
+  ['ssl_CAFile', 'CA file (trusted CAs)', '/usr/irissys/mgr/certs/ca.pem'],
+  ['ssl_PrivateKeyPassword', 'Private key password (optional)'],
+]
 const SETTINGS: [string, string][] = [
   ['QOSTimeout', 'QoS timeout (ms)'],
   ['ArbiterNode', 'Arbiter (address|port)'],
@@ -427,7 +445,17 @@ export function MirrorSetupPage() {
 
   // drop empty strings so the backend keeps IRIS defaults; numeric-looking values go as numbers
   const clean = (o: Form) =>
-    Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '').map(([k, v]) => [k, typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v]))
+    Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== '' && v !== false && !k.startsWith('ssl_')).map(([k, v]) => [k, typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v]))
+  // UseSSL on create; the ssl object (if any file given) is passed on create and on both joins
+  const withSSL = (o: Form) => {
+    const body: Record<string, unknown> = clean(o)
+    if (o.useSSL) {
+      if (mode === 'create') body.UseSSL = 1
+      const ssl = Object.fromEntries(Object.entries(o).filter(([k, v]) => k.startsWith('ssl_') && v !== '').map(([k, v]) => [k.slice(4), v]))
+      if (Object.keys(ssl).length) body.ssl = ssl
+    }
+    return body
+  }
 
   const header = (
     <div>
@@ -456,6 +484,11 @@ export function MirrorSetupPage() {
           {banner}
           <FormFields fields={fields} form={form} setForm={setForm} />
           {mode === 'create' && <FormFields fields={[['QOSTimeout', 'QoS timeout (ms)'], ['ArbiterNode', 'Arbiter (address|port)'], ['VirtualAddress', 'Virtual IP (CIDR)']]} form={form} setForm={setForm} />}
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+            <input type="checkbox" checked={!!form.useSSL} onChange={(e) => setForm({ ...form, useSSL: e.target.checked })} />
+            Use SSL/TLS (creates/updates the %MirrorServer and %MirrorClient SSL configurations)
+          </label>
+          {form.useSSL && <FormFields fields={SSL_FIELDS} form={form} setForm={setForm} />}
           {mode === 'async' && (
             <Field label="Async member type">
               <select style={input} value={String(form.asyncType)} onChange={(e) => setForm({ ...form, asyncType: e.target.value })}>
@@ -466,7 +499,7 @@ export function MirrorSetupPage() {
             </Field>
           )}
           <div>
-            <button className="btn btn-primary" disabled={busy || lockMirror.disabled} title={lockMirror.title} onClick={() => send('POST', path, clean(form), 'Done.')}>
+            <button className="btn btn-primary" disabled={busy || lockMirror.disabled} title={lockMirror.title} onClick={() => send('POST', path, withSSL(form), mode === 'create' ? 'Done.' : form.useSSL ? 'Done. On an SSL mirror the primary must authorize this member (Mirror / Monitor).' : 'Done.')}>
               {mode === 'create' ? 'Create mirror' : 'Join mirror'}
             </button>
           </div>
@@ -482,7 +515,7 @@ export function MirrorSetupPage() {
       {header}
       <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 560 }}>
         <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-          Settings of <span className="mono">{mon.mirrorName}</span> ({mon.role})
+          Settings of <span className="mono">{mon.mirrorName}</span> ({mon.role}) · {mon.useSSL ? 'SSL/TLS on' : 'no SSL/TLS'}
         </div>
         {banner}
         {SETTINGS.map(([k, label]) => (

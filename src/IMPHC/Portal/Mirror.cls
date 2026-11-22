@@ -24,6 +24,7 @@ ClassMethod Status() As %DynamicObject
         set role = "Async"
     }
 
+    do ##class(Config.Mirrors).Get(mirrorName, .mirror)
     set members = []
     set statement = ##class(%SQL.Statement).%New()
     set sc = statement.%PrepareClassQuery("SYS.Mirror", "MemberStatusList")
@@ -45,6 +46,7 @@ ClassMethod Status() As %DynamicObject
         "isMember": true,
         "mirrorName": (mirrorName),
         "role": (role),
+        "useSSL": (+$get(mirror("UseSSL"))),
         "members": (members)
     }
 }
