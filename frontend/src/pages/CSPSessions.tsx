@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface CSPSession {
@@ -18,6 +19,7 @@ interface CSPSession {
 /// portal's page uses (doc/plan.md M9); End Session calls the same $$DeleteSession^%SYS.cspServer
 /// entry point the real portal's button does.
 export function CSPSessionsPage() {
+  const lockOperate = useLock('IMPHC_Operate')
   const [rows, setRows] = useState<CSPSession[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -70,7 +72,7 @@ export function CSPSessionsPage() {
               className="btn"
               style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }}
               disabled={row.allowEndSession === '0'}
-              onClick={() => end(row)}
+              onClick={() => end(row)} {...lockOperate}
             >
               End Session
             </button>

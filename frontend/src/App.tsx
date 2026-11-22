@@ -2,6 +2,7 @@ import { HashRouter, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { LoginGate } from './components/LoginGate'
 import { AuthProvider } from './lib/auth'
+import { MeProvider } from './lib/authz'
 import { LicenseProvider } from './lib/license'
 import { ThemeProvider } from './lib/theme'
 import { HomePage } from './pages/Home'
@@ -37,6 +38,7 @@ import { MirrorStatusPage } from './pages/MirrorStatus'
 import { InstallRemotePage } from './pages/InstallRemote'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
+import { ShardingPage } from './pages/Sharding'
 import { SqlAdminPage } from './pages/SqlAdmin'
 import { SystemLogsPage } from './pages/SystemLogs'
 import { SecuritySettingsPage } from './pages/SecuritySettings'
@@ -54,6 +56,7 @@ function App() {
       <AuthProvider>
         <LoginGate>
           <LicenseProvider>
+          <MeProvider>
           <HashRouter>
             <AppShell>
               <Routes>
@@ -64,6 +67,7 @@ function App() {
                 <Route path="/mirror/nodes" element={<MirrorNodesPage />} />
                 <Route path="/mirror/sync" element={<MirrorSyncPage />} />
                 <Route path="/mirror/install" element={<InstallRemotePage />} />
+                <Route path="/sharding" element={<ShardingPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
@@ -144,6 +148,7 @@ function App() {
               </Routes>
             </AppShell>
           </HashRouter>
+          </MeProvider>
           </LicenseProvider>
         </LoginGate>
       </AuthProvider>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 // Mirror management (M16, doc/plan.md §15): Monitor + Setup pages over /api/imphc/mirror/*.
@@ -76,6 +77,7 @@ function ConfirmModal({
   onClose: () => void
   onDone: () => void
 }) {
+  const lockMirror = useLock('IMPHC_Mirror')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async (extraBody: object) => {
@@ -111,7 +113,7 @@ function ConfirmModal({
           <button className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn btn-primary" disabled={busy} onClick={() => run(path === '/mirror/remove' ? opts : {})}>
+          <button className="btn btn-primary" disabled={busy || lockMirror.disabled} title={lockMirror.title} onClick={() => run(path === '/mirror/remove' ? opts : {})}>
             {busy ? 'Working…' : 'Confirm'}
           </button>
         </div>
@@ -123,6 +125,7 @@ function ConfirmModal({
 type Confirm = { title: string; message: string; path: string; body: object } | null
 
 export function MirrorMonitorPage() {
+  const lockMirror = useLock('IMPHC_Mirror')
   const [mon, setMon] = useState<Monitor | null>(null)
   const [self, setSelf] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -187,20 +190,20 @@ export function MirrorMonitorPage() {
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={load}>Refresh</button>
         {isAsync && (
-          <button className="btn" onClick={() => setConfirm({
+          <button {...lockMirror} className="btn" onClick={() => setConfirm({
             title: 'Promote to failover member',
             message: 'Promote this async member to a failover member. If two failover members already exist, the current backup is demoted to a DR async member.',
             path: '/mirror/promote', body: {},
           })}>Promote to failover</button>
         )}
         {!isAsync && (
-          <button className="btn" onClick={() => setConfirm({
+          <button {...lockMirror} className="btn" onClick={() => setConfirm({
             title: 'Demote to DR async',
             message: 'Demote this failover member to a disaster-recovery async member. It stops taking part in automatic failover.',
             path: '/mirror/demote', body: {},
           })}>Demote to DR async</button>
         )}
-        <button className="btn" style={{ color: 'var(--danger)' }} onClick={() => setConfirm({
+        <button {...lockMirror} className="btn" style={{ color: 'var(--danger)' }} onClick={() => setConfirm({
           title: 'Leave mirror',
           message: `Remove the mirror configuration of "${mon.mirrorName}" from THIS instance. Mirrored databases stay unless you choose to delete them below.`,
           path: '/mirror/remove', body: {},
@@ -221,10 +224,10 @@ export function MirrorMonitorPage() {
           rows={mon.members}
           rowKey={(r) => r.MemberName}
           renderActions={(r) =>
-            r.DisplayType === 'Failover' && r.MemberName !== self && !isAsync ? (
-              <button className="btn" style={small} onClick={() => setConfirm({
+            r.MemberName !== self && !isAsync && (isPrimary || r.DisplayType !== 'Failover') ? (
+              <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
                 title: `Remove member ${r.MemberName}`,
-                message: `Remove failover member ${r.MemberName} from this member's mirror configuration. It must be taken out of the mirror on its own instance too.`,
+                message: `Remove ${r.DisplayType === 'Failover' ? 'failover' : 'async'} member ${r.MemberName} from the mirror set (as the portal's Remove Other Mirror Member). The removed instance keeps its own copy of the mirror configuration: run Remove mirror configuration on it afterwards.`,
                 path: '/mirror/members/remove', body: { name: r.MemberName },
               })}>Remove</button>
             ) : null
@@ -235,7 +238,7 @@ export function MirrorMonitorPage() {
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', paddingRight: 18 }}>
           <div style={{ flex: 1 }}>{sectionTitle('Mirrored databases')}</div>
-          {isPrimary && <button className="btn" style={{ ...small, marginTop: 14 }} onClick={() => openAdd()}>Add database to mirror</button>}
+          {isPrimary && <button {...lockMirror} className="btn" style={{ ...small, marginTop: 14 }} onClick={() => openAdd()}>Add database to mirror</button>}
         </div>
         <DataTable<Row>
           columns={[
@@ -247,7 +250,7 @@ export function MirrorMonitorPage() {
           rows={mon.databases}
           rowKey={(r) => r.Directory}
           renderActions={(r) => (
-            <button className="btn" style={small} onClick={() => setConfirm({
+            <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
               title: `Remove ${r.Name} from mirror`,
               message: `Remove database ${r.Name} (${r.Directory}) from the mirror on THIS member. Do it on every member; the primary last.`,
               path: '/mirror/databases/remove', body: { directory: r.Directory },
@@ -264,7 +267,7 @@ export function MirrorMonitorPage() {
             rows={mon.missingDatabases}
             rowKey={(r) => r.Name}
             renderActions={(r) => (
-              <button className="btn" style={small} onClick={() => openAdd(r.Name.split(':').pop())}>Create here</button>
+              <button {...lockMirror} className="btn" style={small} onClick={() => openAdd(r.Name.split(':').pop())}>Create here</button>
             )}
           />
         </div>
@@ -309,6 +312,7 @@ export function MirrorMonitorPage() {
 /// Primary: pick an existing local DB and name it in the mirror. Other members: the mirrored DB (from the
 /// "missing" list) is created locally in a directory and caught up — see MirrorAdmin.AddDatabase.
 function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: LocalDb[]; missing?: string; isPrimary: boolean; onClose: () => void; onDone: () => void }) {
+  const lockMirror = useLock('IMPHC_Mirror')
   const candidates = local.filter((d) => !d.mirrored)
   const [dir, setDir] = useState(isPrimary ? (candidates[0]?.directory ?? '') : '/usr/irissys/mgr/' + (missing ?? '').toLowerCase() + '/')
   const [mirName, setMirName] = useState(missing ?? candidates[0]?.name ?? '')
@@ -351,7 +355,7 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
         <Field label="Mirror database name"><input style={input} value={mirName} readOnly={!isPrimary} onChange={(e) => setMirName(e.target.value)} /></Field>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy || !dir || !mirName} onClick={submit}>{busy ? 'Working…' : 'Add'}</button>
+          <button className="btn btn-primary" disabled={busy || !dir || !mirName || lockMirror.disabled} title={lockMirror.title} onClick={submit}>{busy ? 'Working…' : 'Add'}</button>
         </div>
       </div>
     </Modal>
@@ -394,6 +398,7 @@ const SETTINGS: [string, string][] = [
 ]
 
 export function MirrorSetupPage() {
+  const lockMirror = useLock('IMPHC_Mirror')
   const [mon, setMon] = useState<Monitor | null>(null)
   const [mode, setMode] = useState<'create' | 'failover' | 'async'>('create')
   const [form, setForm] = useState<Form>({ asyncType: '0', QOSTimeout: '8000' })
@@ -461,7 +466,7 @@ export function MirrorSetupPage() {
             </Field>
           )}
           <div>
-            <button className="btn btn-primary" disabled={busy} onClick={() => send('POST', path, clean(form), 'Done.')}>
+            <button className="btn btn-primary" disabled={busy || lockMirror.disabled} title={lockMirror.title} onClick={() => send('POST', path, clean(form), 'Done.')}>
               {mode === 'create' ? 'Create mirror' : 'Join mirror'}
             </button>
           </div>

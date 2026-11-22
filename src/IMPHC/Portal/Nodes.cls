@@ -144,12 +144,13 @@ ClassMethod Test(id As %String, Output sc As %Status, quiet As %Boolean = 0) As 
     set health = ..Call(node, "GET", "/health", , .hsc, .code, 20)
     if $$$ISOK(hsc), health.status = "ok" {
         set node.IMPHCInstalled = 1, node.LastSeenUTC = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
-        set info = ..Call(node, "GET", "/sync/settings", , .isc)
+        set info = ..Call(node, "GET", "/sync/settings", , .isc, .icode)
         if $$$ISOK(isc) {
             set node.MirrorRole = $SELECT(info.role = "": "Unknown", 1: info.role)
             set:(info.memberName '= "") node.MirrorMemberName = info.memberName
         }
-        set node.LastSyncStatus = "Connection OK"
+        // node-to-node calls (/sync/*, /install/*) need IMPHC_Mirror on the node's account (doc/authorization.md)
+        set node.LastSyncStatus = $SELECT($GET(icode) = 403: "Connection OK, but the node's account lacks IMPHC_Mirror (needed for sync)", 1: "Connection OK")
     } else {
         set node.IMPHCInstalled = 0
         // gateway answered but no IMPHC app (404) = needs install; transport error/401 = nothing learned

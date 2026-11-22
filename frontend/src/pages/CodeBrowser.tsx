@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { Modal } from '../components/Modal'
+import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
 interface Item {
@@ -24,6 +25,7 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
   title: string
   description: string
 }) {
+  const lockOperate = useLock('IMPHC_Operate')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')
   const [filter, setFilter] = useState('')
@@ -115,7 +117,7 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
               <button className="btn" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => viewSource(row)}>
                 View Source
               </button>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)}>
+              <button className="btn" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(row)} {...lockOperate}>
                 Delete
               </button>
             </>

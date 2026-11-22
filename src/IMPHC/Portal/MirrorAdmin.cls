@@ -130,12 +130,33 @@ ClassMethod Demote(payload As %DynamicObject, Output sc As %Status) As %DynamicO
     quit {"ok": ($$$ISOK(sc))}
 }
 
-/// Drop the OTHER failover member from this member's config (portal: Dialog.FailoverRemoveOthers).
+/// Remove ANOTHER member (failover or async) from the mirror set (portal: Dialog.FailoverRemoveOthers, which is
+/// exactly Config.MapMirrors.Delete; exercised live on a throwaway 2-node mirror for both a backup and an async
+/// member, 15.16). Same rules as the portal dialog: only a failover member can do it, a backup may only remove
+/// async members (the other failover member could be the primary now). The removed instance is NOT cleaned up by
+/// this: it keeps its own copy of the mirror config (role Unknown / "Restart") until "Remove mirror configuration"
+/// (/mirror/remove) is run on it, hence removedMemberNeedsCleanup.
 ClassMethod RemoveMember(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     quit:'..Confirmed(payload, "Removing a member", .sc) {"ok": false}
-    set sc = ##class(Config.MapMirrors).Delete(##class(Config.Mirrors).GetMirrorName(), payload.name)
-    quit {"name": (payload.name), "ok": ($$$ISOK(sc))}
+    set mirror = ##class(Config.Mirrors).GetMirrorName(), name = payload.name
+    set mm = ##class(Config.MirrorMember).Open()
+    if (mirror = "") || '$ISOBJECT(mm) {
+        set sc = $$$ERROR($$$GeneralError, "This instance is not a mirror member")
+    } elseif name = "" {
+        set sc = $$$ERROR($$$GeneralError, "name (the member to remove) is required")
+    } elseif name = mm.SystemName {
+        set sc = $$$ERROR($$$GeneralError, "A member cannot remove itself; use Remove mirror configuration")
+    } elseif '##class(Config.MapMirrors).Exists(mirror, name, .map) {
+        set sc = $$$ERROR($$$GeneralError, "Mirror " _ mirror _ " has no member " _ name)
+    } elseif '$SYSTEM.Mirror.IsPrimary() && '$SYSTEM.Mirror.IsBackup() {
+        set sc = $$$ERROR($$$GeneralError, "Only a failover member can remove another member")
+    } elseif $SYSTEM.Mirror.IsBackup() && (map.MemberType = 0) {
+        set sc = $$$ERROR($$$GeneralError, "A backup member cannot remove another failover member (it could be the primary now); do it from the primary")
+    } else {
+        set sc = ##class(Config.MapMirrors).Delete(mirror, name)
+    }
+    quit {"name": (name), "ok": ($$$ISOK(sc)), "removedMemberNeedsCleanup": ($$$ISOK(sc))}
 }
 
 /// Leave the mirror: remove the mirror configuration from THIS instance (portal: Dialog.FailoverRemoveConfig /

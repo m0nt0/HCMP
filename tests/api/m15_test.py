@@ -64,10 +64,28 @@ step("namespace delete", "DELETE", "/namespaces/ZM15NS")
 fails("deleteFile refused for system DB", "DELETE", "/databases/IRISSYS", {"deleteFile": True}, "system database")
 step("db delete with file (body)", "DELETE", "/databases/ZM15DB", {"deleteFile": True})
 check("IRIS.DAT is gone", not exists(D + "IRIS.DAT"))
+check("database directory is removed too (was left with stream/)", not exists(D))
 # same through the query-string form, on a mounted DB
 step("db create 2", "POST", "/databases", {"name": "ZM15DB", "directory": D, "size": 1})
 step("db delete with file (?deleteFile=1)", "DELETE", "/databases/ZM15DB?deleteFile=1")
 check("IRIS.DAT is gone (query form)", not exists(D + "IRIS.DAT"))
+check("directory removed (query form)", not exists(D))
+# a directory that still holds something else is never removed, and the reply says why
+D2 = "/usr/irissys/mgr/zm15db2/"
+step("db create (extra file)", "POST", "/databases", {"name": "ZM15DB2", "directory": D2, "size": 1})
+sh("touch", D2 + "keepme.txt")
+c, r = req("DELETE", "/databases/ZM15DB2", {"deleteFile": True})
+check("delete ok, directory kept and reported", ok(c, r) and "keepme.txt" in str(r.get("directoryKept")), (c, r))
+check("IRIS.DAT gone but directory + foreign file kept", not exists(D2 + "IRIS.DAT") and exists(D2 + "keepme.txt"))
+sh("rm", "-rf", D2)
+# system databases: flagged in list/get (IRIS's own IsSystemDB + the product DBs) and refused even without deleteFile
+c, dbs = req("GET", "/databases")
+flag = {d["name"]: d.get("system") for d in dbs}
+check("list flags system DBs", flag.get("IRISSYS") in (1, True) and flag.get("IRISTEMP") in (1, True) and flag.get("USER") in (0, False), flag)
+check("list flags the product DBs (HSLIB/ENSLIB/... when present)", all(flag[n] in (1, True) for n in ("HSLIB", "ENSLIB", "HSSYS", "HSCUSTOM") if n in flag), flag)
+c, r = req("GET", "/databases/IRISSYS"); check("get flags system", r.get("system") in (1, True), r)
+fails("delete refused for system DB even without deleteFile", "DELETE", "/databases/IRISSYS", None, "system database")
+check("IRISSYS still registered", req("GET", "/databases/IRISSYS")[0] == 200)
 fails("deleteFile on unknown db is an error", "DELETE", "/databases/ZM15DB", {"deleteFile": True}, "no local directory")
 
 # ---- 2. Encryption ----

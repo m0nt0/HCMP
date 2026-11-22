@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useMe } from '../lib/authz'
+import { can, requiresText, type Permission } from '../lib/authzGate'
 import { useLicense } from '../lib/license'
 import { isEnabled, type FeatureName } from '../lib/licenseGate'
 import {
@@ -18,6 +20,7 @@ export interface Leaf {
   label: string
   to?: string // omitted = not built yet, rendered as inert text (matches the mockup convention)
   requires?: FeatureName // license feature (GET /license/features); unlicensed = disabled + route guarded. Add it here for new entries.
+  needs?: Permission // IMPHC resource (GET /me) needed to open the page; default IMPHC_View. Missing = disabled + "Requires <resource>" tooltip
 }
 
 /// The leaf that owns a route, for AppShell's route guard.
@@ -105,6 +108,7 @@ export const groups: Group[] = [
       { label: 'Additional Settings: MagTapes', to: '/config-list/MagTapes' },
       { label: 'Additional Settings: Devices', to: '/config-list/Devices' },
       { label: 'National Language Support', to: '/config-list/NLS.Locales' },
+      { label: 'Sharding', to: '/sharding', requires: 'sharding' }, // M17
       { label: 'Report Servers', to: '/report-servers' },
     ],
   },
@@ -124,9 +128,9 @@ export const groups: Group[] = [
       { label: 'Status', to: '/mirror', requires: 'mirror' },
       { label: 'Monitor', to: '/mirror/monitor', requires: 'mirror' },
       { label: 'Setup', to: '/mirror/setup', requires: 'mirror' },
-      { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror' }, // M4
-      { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror' },
-      { label: 'Install on node', to: '/mirror/install', requires: 'mirror' },
+      { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror', needs: 'IMPHC_Mirror' }, // M4
+      { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror', needs: 'IMPHC_Mirror' },
+      { label: 'Install on node', to: '/mirror/install', requires: 'mirror', needs: 'IMPHC_Mirror' },
     ],
   },
   // M15 unblocked parity
@@ -136,7 +140,7 @@ export const groups: Group[] = [
     icon: <ShieldIcon />,
     defaultOpen: false,
     leaves: [
-      { label: 'Encryption', to: '/encryption' },
+      { label: 'Encryption', to: '/encryption', needs: 'IMPHC_Security' },
       { label: 'Managed File Transfer', to: '/mft-connections' },
       { label: 'IntegratedML Configurations', to: '/ml-configs', requires: 'integratedML' },
       { label: 'xDBC Error Log', to: '/xdbc-errors' },
@@ -155,6 +159,7 @@ export function Sidebar() {
   const location = useLocation()
   const { credentials, logout } = useAuth()
   const license = useLicense()
+  const me = useMe()
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(groups.map((g) => [g.key, g.defaultOpen])),
   )
@@ -191,7 +196,18 @@ export function Sidebar() {
           </button>
           {open[group.key] &&
             group.leaves.map((leaf) =>
-              leaf.to && !isEnabled(license, leaf.requires) ? (
+              leaf.to && !can(me, leaf.needs ?? 'IMPHC_View') ? (
+                <span
+                  key={leaf.label}
+                  className="navleaf disabled"
+                  tabIndex={0}
+                  aria-disabled="true"
+                  title={requiresText(leaf.needs ?? 'IMPHC_View')}
+                  aria-description={requiresText(leaf.needs ?? 'IMPHC_View')}
+                >
+                  {leaf.label}
+                </span>
+              ) : leaf.to && !isEnabled(license, leaf.requires) ? (
                 // span, not Link: not clickable, but tabIndex keeps it keyboard-reachable so the reason can be read
                 <span
                   key={leaf.label}
