@@ -303,7 +303,7 @@ export function MirrorMonitorPage() {
           />
           <div style={{ padding: '0 18px 14px', fontSize: 12, color: 'var(--text-dim)' }}>
             "Create here" makes an empty copy (only right for a database that was empty when mirrored). Otherwise copy the database file from the
-            primary (after an ExternalFreeze there, thaw afterwards) into the same directory on this member, then use "I copied the file…".
+            primary (online backup there, Backup.Online.Restore + FinishRestore here, into the same directory), then use "I copied the file…".
           </div>
         </div>
       )}
@@ -442,16 +442,18 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
               <div className="callout">
                 <InfoIcon />
                 <span>
-                  Database size: {sizeMb ?? '?'} MB. Automatic copy runs <b>ExternalFreeze on this primary</b> (write daemon suspended: updates stay in memory and
-                  the journal, processes can stall if the buffers fill) for the time of one local file copy of the database, then streams the copy to every member registered under Mirror / Nodes. Members that are not registered
-                  stay "manual needed".
+                  Database size: {sizeMb ?? '?'} MB. Automatic copy takes an <b>online backup</b> of this database on the primary (brief internal write-daemon pauses,
+                  a few seconds in total and independent of the database size; IRIS cannot take a consistent copy of a live database with zero pauses; writes keep running),
+                  streams the backup to every member registered under Mirror / Nodes and restores it there. Members that are not registered
+                  stay "manual needed". Afterwards give this database a new full backup in your regular backup chain, because a full online backup can affect its incremental tracking.
                 </span>
               </div>
             ) : (
               <div className="callout">
                 <InfoIcon />
                 <span>
-                  Manual: on the primary run ExternalFreeze, copy IRIS.DAT, ExternalThaw; put the file in the same directory on each member, then on that
+                  Manual: on the primary take an online backup of just this database (Backup.Online.Run), copy the backup directory to each member and run
+                  Backup.Online.Restore for this database into the same directory plus Backup.Online.FinishRestore; then on that
                   member open Mirror / Monitor and use "Activate + Catch up" (or "I copied the file…" if the database is not configured there yet).
                 </span>
               </div>
