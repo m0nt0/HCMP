@@ -1,7 +1,7 @@
 import { InfoIcon, MirrorIcon } from '../components/icons'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 
-/// Mirror → Status (doc/plan.md §7). Read-only. This page genuinely reflects live data from
+/// Mirror → Status (doc/plan.md §7). This page genuinely reflects live data from
 /// GET /mirror/status — on the Community Edition discovery container it will correctly render
 /// the "not a member" state, since mirroring is license-blocked there (Phase 0 finding).
 export function MirrorStatusPage() {
@@ -15,7 +15,7 @@ export function MirrorStatusPage() {
         </div>
         <h1 style={{ fontSize: 24 }}>Mirror Status</h1>
         <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-dim)', maxWidth: 640 }}>
-          Read-only view of this instance's mirror membership and its other members. Nothing on
+          Quick view of this instance's mirror membership and its other members. Manage the mirror under Monitor and Setup. Nothing on
           this page is ever changed by IMPHC's config-sync feature.
         </p>
       </div>

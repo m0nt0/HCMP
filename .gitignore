@@ -5,3 +5,4 @@ dist/
 lic/
 .DS_Store
 .claude/
+__pycache__/

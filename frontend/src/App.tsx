@@ -30,6 +30,7 @@ import { ConfigListPage, ConfigSingletonPage } from './pages/GenericConfig'
 import { GlobalsPage } from './pages/Globals'
 import { LicensingPage } from './pages/Licensing'
 import { MappingsPage } from './pages/Mappings'
+import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
 import { MirrorStatusPage } from './pages/MirrorStatus'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
@@ -53,6 +54,8 @@ function App() {
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/mirror" element={<MirrorStatusPage />} />
+                <Route path="/mirror/monitor" element={<MirrorMonitorPage />} />
+                <Route path="/mirror/setup" element={<MirrorSetupPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />

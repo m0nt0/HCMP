@@ -669,3 +669,35 @@ and Community (mirror/ecp/sharding/fhir off, crud 48/48); gating logic unit-chec
 on Community — it means the HealthShare product, not "IRIS for Health". Gate the future Health/FHIR menu
 (M18) on `fhir` + presence of the `HSLIB` namespace, never on `healthShare`. UI rendering of the disabled
 entries/badge verified in Chrome on both editions (2026-11-22); search and the Home mirror card are gated too.
+
+### 15.8 M16 status — full mirror management (2026-11-22)
+
+**Built.** Backend `IMPHC.Portal.Mirror` (read: `Monitor`, `Settings`, `Databases`) + new `IMPHC.Portal.MirrorAdmin`
+(write); REST block `<!-- M16 mirror management -->` in `IMPHC.REST.Dispatch`:
+`GET /mirror/monitor`, `GET|PUT /mirror/config`, `GET|POST /mirror/databases`, `POST /mirror/databases/remove`,
+`POST /mirror/create`, `/mirror/join/failover`, `/mirror/join/async`, `/mirror/promote`, `/mirror/demote`,
+`/mirror/members/remove`, `/mirror/remove`. Promote, demote, remove DB / member / configuration return 400
+unless the body has `confirm: true`; the SPA (`pages/MirrorManage.tsx`, Mirror → Monitor / Setup) sends it only
+from a confirmation Modal. Lab: third node `imphc-node3` (:52775, `scripts/webgateway-node3`, started by `lab-up.sh`, not mirrored by the script).
+
+**Confirmed live (2026.3), by introspecting `%CSP.UI.Portal.Mirror.*` / `%CSP.UI.System.Mirror` / `%Api.Admin.Endpoints.*`:**
+- Queries `SYS.Mirror:MemberStatusList(mirror)`, `MirroredDatabaseList`, `MissingMirroredDatabases(mirror)`,
+  `AsyncMemberList` (primary), `MirrorTrackedByAsyncMember` (async), `PendingNewMembers`.
+- Create/join: `SYS.Mirror.CreateNewMirrorSet` / `JoinMirrorAsFailoverMember`; async join uses
+  `SYS.Mirror.JoinMirrorAsAsyncMember` (the portal uses `SYS.MirrorConfiguration.RetrieveMirrorConfig` + `CreateNewShadow`; the wrapper worked).
+- Add DB: primary `SYS.MirrorConfiguration.AddDatabaseToMirrorSet(dir, mirrorDBName)` (not `SYS.Mirror.AddDatabase`);
+  the backup then lists it in `MissingMirroredDatabases`; on the backup the DB is created with
+  `SYS.Database.CreateDatabase(..., mirrorDBName, mirrorSetName)` + `Config.Databases.Create` + `SYS.Mirror.CatchupDB($lb(SFN))`
+  and settles at `Dejournaling` / latency `Caught up` (the backup's steady state, not `Normal`).
+  Remove: `SYS.Mirror.RemoveMirroredDatabase` on each member (backup keeps listing it as missing until the primary removes it).
+  A removed mirror DB's directory cannot be re-added as a copy — a fresh directory is needed.
+- Edit: `Config.Mirrors.Modify` / `Config.MirrorMember.Modify`. Promote `SYS.MirrorConfiguration.PromoteToFailoverMember("",.down,"",0,vip)` with
+  both failovers healthy succeeds and demotes the old backup to DR async; demote `DemoteToAsyncMember("")`; both exercised (node3 up and back, NODE2 restored).
+- Leave mirror: `SYS.MirrorConfiguration.RemoveMirrorConfiguration(deleteDBs, 1|2, cleanSSL)` on node3, then re-join.
+- `$SYSTEM.Mirror.MirrorName()` is empty on an async member; `Config.Mirrors.GetMirrorName()` works.
+
+**Not verified / skipped:** `POST /mirror/members/remove` (`Config.MapMirrors.Delete`, as the portal's FailoverRemoveOthers) —
+code path only, not run (it would break the lab's backup); SSL/TLS mirrors, arbiter, VIP, authorize pending members / DN updates
+(`PendingNewMembers` is listed read-only), connect/disconnect (`StartMirror`/`StopMirror`), no-failover flag, primary-side removal of an async
+member (an async leaves via its own Remove), DR→reporting type change side effects. The SPA pages compile (`npm run build`) and are deployed but were
+not exercised in a browser. Tests: `python3 -I tests/api/mirror_test.py` (39 checks), `crud_test.py` still 48/48.
