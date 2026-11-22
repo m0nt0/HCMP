@@ -787,3 +787,28 @@ Done, verified live on two fresh 2026.3 containers (`imphc-m5a` source, `imphc-m
 - Not verified: the SPA panel in a browser (only `npm run build`); https targets (a default `IMPHC.Client` SSL config is created
   but never exercised); a very large install through a gateway with a short response timeout (the call is synchronous, ~2 s here);
   the UI shows only the error on failure, not the partial step log.
+
+### 15.13 M17 status - sharding (2026-11-22)
+
+Done, verified live on two fresh 2026.3 containers (`imphc-sh1` :52794, `imphc-sh2` :52795, each behind its own Web Gateway). Supersedes
+the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 portal has `Sharding.NodelevelConfig`; the namespace-level
+`AssignShard` wizard is legacy and not built). Not built: mirrored clusters (`InitializeMirrored`/`AttachAsMirroredNode`), compute nodes
+(`AttachAsComputeNode` failed in the lab with `ERROR #5002 ... %BigData.SQMMessaging cliclose` after registering the node on sh1, so it is not offered).
+- Backend `IMPHC.Portal.Sharding`, routes block `<!-- M17 sharding -->` (all `%Admin_Secure:USE` via `SyncAllowed`):
+  `GET /sharding/status`, `POST /sharding/enable|initialize|attach|detach|verify|rebalance`, `GET|PUT /sharding/settings`,
+  `GET /sharding/tables`, `GET /sharding/table-details?name=`. Every call except `status` returns `400 {"error":"...Sharding is not available with the
+  current license"}` without license bit 18 (`$$Sharding^%SYS.LICENSE()`, the portal's check); `status` answers `{licensed:false}`.
+- Calls (portal page -> API): Dialog.Enable -> `$SYSTEM.Sharding.EnableSharding(maxConn,1)`; Dialog.Configure -> `$SYSTEM.Cluster.Initialize(ns,master,"",host)` /
+  `AttachAsDataNode(url,host)`; NodelevelConfig -> `$SYSTEM.Cluster.ClusterNamespace/GetMetadata/ListNodes`, `$SYSTEM.Sharding.VerifyShards`, `%SQL.Manager.Catalog:ListShards|ShardedTables`;
+  Dialog.Rebalance -> `$SYSTEM.Sharding.Rebalance` (run in a `JOB`, like the portal's ShardRebalance task) + `CheckRebalanceProgress`; Dialog.Settings ->
+  `$SYSTEM.Sharding.Get/SetOption` (AutoVerify, DropIgnoreError, MasterIPAddress, ConnectTimeout, MirrorConnectAttempts); Dialog.TableDetails -> `%SQL.Manager.Catalog:ShardTableDataDistribution`.
+  Detach (not on the node-level portal page) = `$SYSTEM.Cluster.Detach()`.
+- Facts confirmed live: **enable needs an instance restart, and Initialize/Attach need another** (IRIS then reports `ERROR #9378 requires restart`; the API
+  turns that into `ok:true, restartRequired:true, warning`). `Detach()` acts on the *local* instance (call it on the node that leaves; node 1 is refused). With
+  sharded tables a detached node is only "pending removal" (ListNodes prints `[2**]`) until `Rebalance` on node 1 moves its buckets; then it is gone. Catalog queries and
+  `Rebalance` must run in the cluster namespace. Rebalance state is `^IMPHC.Sharding("rebalance")` (in %SYS) + `CheckRebalanceProgress`; a dead job reads as `terminated`.
+- SPA: System Administration > Configuration > Sharding (`/sharding`, `requires: 'sharding'`, greyed out + route-guarded on Community). Detach asks in a Modal and sends `confirm:true`.
+- Tests: `python3 -I tests/api/sharding_test.py` 35/35 on a fresh lab (enable, restart, initialize, attach, 2 nodes healthy, 100 rows split across both shards, rebalance, verify,
+  detach refused without confirm / with it, rebalance completes the removal, all rows on shard 1); `crud_test.py` 48/48 on sh1; `npm run build` OK. Community 2026.3:
+  `/license/features` `sharding:false`, all sharding calls return the clean license error.
+- Not verified: the SPA page in a browser (build only); mirrored clusters; compute nodes; rebalancing with a time limit that expires; clusters of 3+ nodes.
