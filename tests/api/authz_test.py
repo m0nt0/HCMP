@@ -36,6 +36,12 @@ WRITES = [
     ("PUT", "/config-singleton/Journal", {}, "HCMP_Config"),
     ("POST", "/report-servers", {"name": "zt_probe"}, "HCMP_Config"),
     ("POST", "/sql", {"query": "SELECT 1"}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/start", {}, "HCMP_Operate"),  # M18: namespace does not exist -> 404 once past the gate
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/stop", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/update", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/recover", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/items/enabled", {"item": "x", "enabled": 0}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/messages/1/resend", {}, "HCMP_Operate"),
     ("POST", "/sql/cached-queries/purge", {}, "HCMP_Operate"),
     ("POST", "/databases/ZTNONE/mount", {}, "HCMP_Operate"),
     ("POST", "/processes/1/terminate", {}, "HCMP_Operate"),
@@ -53,7 +59,7 @@ WRITES = [
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]
 GETS_VIEW = ["/processes", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
-             "/licensing/key", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs"]
+             "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs"]
 def NEEDS(p):
     return "HCMP_Security" if p.startswith("/encryption") else "HCMP_Mirror"
 

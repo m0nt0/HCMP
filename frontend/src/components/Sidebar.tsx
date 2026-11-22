@@ -14,6 +14,7 @@ import {
   HomeIcon,
   MirrorIcon,
   ShieldIcon,
+  WrenchIcon,
 } from './icons'
 
 export interface Leaf {
@@ -124,6 +125,21 @@ export const groups: Group[] = [
       { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror', needs: 'HCMP_Mirror' }, // M4
       { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror', needs: 'HCMP_Mirror' },
       { label: 'Install on node', to: '/mirror/install', requires: 'mirror', needs: 'HCMP_Mirror' },
+    ],
+  },
+  // M18 phase 1: Interoperability (license feature `interoperability`; the Health/FHIR menu will gate on `fhir` + HSLIB, never healthShare)
+  {
+    key: 'interop',
+    label: 'Interoperability',
+    icon: <WrenchIcon />,
+    leaves: [
+      { label: 'Productions', to: '/interop/productions', requires: 'interoperability' },
+      { label: 'Message Viewer', to: '/interop/messages', requires: 'interoperability' },
+      { label: 'Event Log', to: '/interop/log', requires: 'interoperability' },
+      { label: 'Queues', to: '/interop/queues', requires: 'interoperability' },
+      { label: 'Jobs', to: '/interop/jobs', requires: 'interoperability' },
+      { label: 'Business Rules', to: '/interop/rules', requires: 'interoperability' },
+      { label: 'Data Transformations', to: '/interop/dtls', requires: 'interoperability' },
     ],
   },
   // M15 unblocked parity

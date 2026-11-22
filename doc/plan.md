@@ -1177,3 +1177,30 @@ System Security Settings now use typed controls instead of text boxes.
 - Offline: no external URL added; the built `dist/` was grepped for `http(s)://` (only library error-message strings and
   placeholders). Not done: member host (not in the monitor data); the shell's `.content` lets `overflow:hidden` cards
   shrink, worked around with `flexShrink: 0` in these pages (a shared `.content > * { flex-shrink: 0 }` would be cleaner).
+
+## M18 phase 1 status - Interoperability, operational and read-mostly (2026-11-22)
+
+Inventory and phase plan: **doc/interop-inventory.md** (205 `EnsPortal.*` page classes = 93 real pages + 94 dialogs + 19 templates; 33
+HealthShare UI pages; FHIR administration is REST/SPA based). Phase 1 delivers, for any interoperability-enabled namespace
+(selector in the SPA, `GET /interop/namespaces`):
+
+- **Productions** (`HCMP.Portal.Interop.Productions`): list with Running/Stopped/Suspended/Troubled, Start/Stop/Update/Recover with
+  ConfirmDialog (consequence text; Force option for Stop/Update). The actions run in a server-side JOB and answer 202; the SPA polls
+  the list (last action kept in `^IRIS.Temp.HCMPInterop`). Read-only configuration as tabs Services / Processes / Operations /
+  Production settings: enabled, status (from live jobs), adapter, pool size, jobs, queue count and the configured item settings;
+  per-item Enable/Disable (confirmed).
+- **Message Viewer** (`...Messages`): search by time range, source, target, status, session with server-side paging; detail with
+  header, body (text / XML / property list) and the session trace as an ordered list; Resend (new message, confirmed).
+- **Event Log**: type filter (Error/Warning/Info/Alert/Trace), source, session, text, paging.
+- **Queues**, **Jobs** (`...Monitor`, auto-refresh), **Business Rules** and **Data Transformations** lists (name, last modified).
+- Routes `/interop/...` in `HCMP.REST.Dispatch`; authorization: GET = `HCMP_View`, every write (start/stop/update/recover, item enable,
+  resend) = `HCMP_Operate` (one rule `W /interop/*`; production *editing* in phase 2 will be `HCMP_Config`); license gating on feature
+  `interoperability` (bit 1): API 403 "not licensed", sidebar section disabled, route guard. Not testable on the licensed lab (see
+  `tests/api/interop_test.py` header).
+- **Fixture, not shipped**: `tests/fixtures/HCMPDemo/*` + `tests/fixtures/load-interop-demo.sh` (namespace HCMPDEMO created and enabled
+  by the script; production HCMPDemo.Production: a service that makes a message every 5 s, a router, a file operation, an operation that
+  always fails).
+- Tests: `tests/api/interop_test.py` 64/64, `authz_test.py` 238/238 (matrix extended), `crud_test.py` 55/55 on a standalone instance.
+- Limits: configuration is read-only (phase 2 edits); no visual trace (phase 2); the production list/Start need the namespace's
+  production class to be compiled there; `Enter` maps package `HCMP` + routines `HCMP.*` into the interop namespace on first use (the
+  only change this feature makes to a user namespace); Message Viewer counts use `COUNT(*)` with the same filters (slow on tens of millions of rows).

@@ -274,6 +274,20 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sharding/settings" Method="PUT" Call="ShardingSetSettings"/>
 <Route Url="/sharding/tables" Method="GET" Call="ShardingTables"/>
 <Route Url="/sharding/table-details" Method="GET" Call="ShardingTableDetails"/>
+<!-- M18 phase 1: Interoperability (executed in the namespace in the URL; GET = HCMP_View, writes = HCMP_Operate, see Authz) -->
+<Route Url="/interop/namespaces" Method="GET" Call="InteropNamespaces"/>
+<Route Url="/interop/:ns/productions" Method="GET" Call="InteropProductions"/>
+<Route Url="/interop/:ns/productions/:name" Method="GET" Call="InteropProductionItems"/>
+<Route Url="/interop/:ns/productions/:name/items/enabled" Method="POST" Call="InteropItemEnabled"/>
+<Route Url="/interop/:ns/productions/:name/:action" Method="POST" Call="InteropProductionAction"/>
+<Route Url="/interop/:ns/messages" Method="GET" Call="InteropMessages"/>
+<Route Url="/interop/:ns/messages/:id" Method="GET" Call="InteropMessage"/>
+<Route Url="/interop/:ns/messages/:id/resend" Method="POST" Call="InteropResend"/>
+<Route Url="/interop/:ns/log" Method="GET" Call="InteropLog"/>
+<Route Url="/interop/:ns/queues" Method="GET" Call="InteropQueues"/>
+<Route Url="/interop/:ns/jobs" Method="GET" Call="InteropJobs"/>
+<Route Url="/interop/:ns/rules" Method="GET" Call="InteropRules"/>
+<Route Url="/interop/:ns/dtls" Method="GET" Call="InteropDTLs"/>
 </Routes>
 }
 
@@ -1914,6 +1928,112 @@ ClassMethod ShardingTableDetails() As %Status
 {
     do ..Reply(##class(HCMP.Portal.Sharding).TableDetails(%request.Get("name"), .sc), sc, "200 OK")
     quit $$$OK
+}
+
+/// M18 phase 1: Interoperability handlers. Errors containing "not licensed" -> 403, "not found" -> 404, other -> 400.
+ClassMethod InteropReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
+{
+    if $$$ISERR(sc) {
+        set text = $SYSTEM.Status.GetErrorText(sc)
+        set %response.Status = $SELECT(text [ "not licensed": "403 Forbidden", text [ "not found": "404 Not Found", 1: "400 Bad Request")
+        write {"error": (text)}.%ToJSON()
+        quit $$$OK
+    }
+    set %response.Status = okStatus
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+/// The query string as an object (the Interop filters).
+ClassMethod Query() As %DynamicObject [ Private ]
+{
+    set f = {}, k = ""
+    for {
+        set k = $ORDER(%request.Data(k))
+        quit:(k = "")
+        do f.%Set(k, $GET(%request.Data(k, 1)))
+    }
+    quit f
+}
+
+ClassMethod InteropNamespaces() As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Util).Namespaces(.sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropProductions(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Productions).List(ns, .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropProductionItems(ns As %String, name As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Productions).Items(ns, name, .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropProductionAction(ns As %String, name As %String, action As %String) As %Status
+{
+    set b = ..Body()
+    set result = ##class(HCMP.Portal.Interop.Productions).Action(ns, name, action, b.%Get("timeout", 10), +b.%Get("force"), .sc)
+    quit ..InteropReply(result, sc, "202 Accepted")
+}
+
+ClassMethod InteropItemEnabled(ns As %String, name As %String) As %Status
+{
+    set b = ..Body()
+    set result = ##class(HCMP.Portal.Interop.Productions).SetItemEnabled(ns, name, b.%Get("item"), +b.%Get("enabled"), .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropMessages(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Messages).Search(ns, ..Query(), .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropMessage(ns As %String, id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Messages).Detail(ns, id, .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropResend(ns As %String, id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Messages).Resend(ns, id, .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropLog(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Messages).Log(ns, ..Query(), .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropQueues(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Monitor).Queues(ns, .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropJobs(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Monitor).Jobs(ns, .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropRules(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Monitor).Rules(ns, +%request.Get("system"), .sc)
+    quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropDTLs(ns As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Interop.Monitor).DTLs(ns, +%request.Get("system"), .sc)
+    quit ..InteropReply(result, sc)
 }
 
 ClassMethod Body() As %DynamicObject [ Private ]

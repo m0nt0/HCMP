@@ -12,7 +12,7 @@ IRIS accepts `%`-prefixed user names, HCMP uses `HCMP_*` to keep them apart from
 | Resource | Covers |
 |---|---|
 | `HCMP_View` | every read (GET) not listed below |
-| `HCMP_Operate` | processes (terminate), background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge |
+| `HCMP_Operate` | processes (terminate), background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge, **Interoperability: production start/stop/update/recover, item enable/disable, message resend** (`/interop/*`; production editing will need `HCMP_Config`) |
 | `HCMP_Security` | users, roles, resources, applications, SSL/TLS, services, security settings, auditing, phone providers, X.509, LDAP, OAuth2, certificate upload, **encryption (also reads)**, licence key validate/upload/activate |
 | `HCMP_Config` | namespaces, databases (create/edit/delete), mappings, `config-singleton`/`config-list` areas (ECP, journal, WQM, NLS, startup, ...), servers, report servers, MFT, IntegratedML |
 | `HCMP_Mirror` | mirror topology writes (`/mirror/*` POST/PUT), **node registry, config sync and remote install (all methods, also reads)** |
@@ -63,6 +63,7 @@ authenticated user). A GET with no rule needs `HCMP_View`. **A write with no rul
 | W | `/databases/*/mount`, `/databases/*/dismount` | `HCMP_Operate` |
 | W | `/licensing/key/*`, `/users*`, `/roles*`, `/resources*`, `/applications*`, `/certificates*`, `/ssl-configs*`, `/services*`, `/security-settings*`, `/audit/*`, `/phone-providers*`, `/x509-credentials*`, `/ldap-configs*`, `/oauth2-clients*` | `HCMP_Security` |
 | W | `/namespaces*`, `/databases*`, `/mappings*`, `/config-singleton/*`, `/config-list/*`, `/servers*`, `/report-servers*`, `/mft-connections*`, `/ml-configs*`, `/ml-default` | `HCMP_Config` |
+| W | `/interop/*` | `HCMP_Operate` |
 | W | `/processes/*`, `/background-tasks/*`, `/csp-sessions/*`, `/sql*`, `/globals/*`, `/classes/*`, `/routines/*`, `/xdbc-errors*` | `HCMP_Operate` |
 | W | `/tasks*` | `HCMP_Security` |
 
@@ -94,3 +95,11 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
 - Roles are node-local; sync them with the mirror security sync like any role.
 - Tests: `tests/api/authz_test.py` (throwaway users per role; optional peer check with `HCMP_PEER`, `HCMP_PEER_HOST`),
   `frontend/scripts/authz-gate.test.mjs`.
+
+## Interoperability (M18 phase 1)
+
+`GET /interop/*` needs only `HCMP_View`, and that includes **message bodies** (Message Viewer detail), which in a health integration
+can hold patient data. There is no narrower read permission yet:
+treat `HCMP_Viewer` as "may read interoperability messages". A dedicated
+`HCMP_Messages` resource is a candidate for phase 2. Writes (`POST /interop/...`: start, stop, update, recover, item enable/disable,
+resend) need `HCMP_Operate`; they run as the engine role like every other handler, the gate is HCMP's.

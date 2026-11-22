@@ -50,6 +50,7 @@ W    /report-servers*      HCMP_Config
 W    /mft-connections*     HCMP_Config
 W    /ml-configs*          HCMP_Config
 W    /ml-default           HCMP_Config
+W    /interop/*            HCMP_Operate
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
 W    /csp-sessions/*       HCMP_Operate
