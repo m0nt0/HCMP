@@ -7,3 +7,6 @@ lic/
 .claude/
 __pycache__/
 *.key
+.tls/
+*.pem
+*.crt
