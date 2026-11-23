@@ -26,6 +26,52 @@ export const getTarget = () => target
 
 const prefix = (local?: boolean) => (target && !local ? `/remote/${target}` : '')
 
+// Per-instance login (an account that exists only on / differs on that instance): sent as X-HCMP-Remote-Authorization,
+// which the /remote proxy forwards instead of the local login. Kept in sessionStorage like the main login (lib/auth.tsx).
+const REMOTE_AUTH_KEY = 'hcmp-remote-auth'
+let remoteAuth: Record<string, string> = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem(REMOTE_AUTH_KEY) || '{}')
+  } catch {
+    return {}
+  }
+})()
+
+export function setRemoteAuth(id: string, header: string | null) {
+  remoteAuth = { ...remoteAuth }
+  if (header) remoteAuth[id] = header
+  else delete remoteAuth[id]
+  try {
+    sessionStorage.setItem(REMOTE_AUTH_KEY, JSON.stringify(remoteAuth))
+  } catch {
+    /* private mode: the instance login lasts until reload */
+  }
+}
+export const clearRemoteAuth = () => {
+  remoteAuth = {}
+  try {
+    sessionStorage.removeItem(REMOTE_AUTH_KEY)
+  } catch {
+    /* nothing stored */
+  }
+}
+export const hasRemoteAuth = (id: string) => id in remoteAuth
+/// The username of the per-instance login, if one is set (for the "Managing ... as <user>" banner).
+export function remoteUser(id: string): string | undefined {
+  try {
+    return remoteAuth[id] ? atob(remoteAuth[id].slice(6)).split(':')[0] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/// Headers for a call to instance id (null = this one): the local login, plus that instance's own login if one is set.
+function headersFor(id: string | null): Record<string, string> {
+  const h: Record<string, string> = authHeader ? { Authorization: authHeader } : {}
+  if (id && remoteAuth[id]) h['X-HCMP-Remote-Authorization'] = remoteAuth[id]
+  return h
+}
+
 /// Remote 401 = this account does not exist (or has another password) there; only a local 401 ends the session.
 async function unauthorized(local?: boolean) {
   if (!target || local) return onUnauthorized?.()
@@ -37,7 +83,7 @@ async function unauthorized(local?: boolean) {
 export async function probeInstance(id: string | null): Promise<{ state: 'ok' | 'auth' | 'missing' | 'down'; instanceName?: string }> {
   try {
     const res = await fetch(`/api/hcmp${id ? `/remote/${id}` : ''}/health`, {
-      headers: authHeader ? { Authorization: authHeader } : {},
+      headers: headersFor(id),
       signal: AbortSignal.timeout(8000),
     })
     if (res.ok) return { state: 'ok', instanceName: (await res.json()).instanceName }
@@ -106,7 +152,7 @@ export function apiFetch<T>(path: string, init?: RequestInit, local?: boolean): 
       ...init,
       headers: {
         'Content-Type': 'application/json',
-        ...(authHeader ? { Authorization: authHeader } : {}),
+        ...headersFor(local ? null : target),
         ...init?.headers,
       },
     })

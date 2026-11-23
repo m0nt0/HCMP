@@ -7,7 +7,9 @@ import { isEnabled } from '../lib/licenseGate'
 import { useAuth } from '../lib/auth'
 import { instanceLabel, useTarget } from '../lib/target'
 import { InfoIcon } from './icons'
+import { InstanceActions } from './InstanceAccess'
 import { InstanceRail } from './InstanceRail'
+import { remoteUser } from '../lib/apiClient'
 import { NoticeHost } from './Notice'
 import { leafForPath, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -45,9 +47,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <InfoIcon />
             <span>
               Managing <strong>{instanceLabel(selected)}</strong> ({selected.hostname}:{selected.webServerPort}). Everything you do here runs on that instance as{' '}
-              <strong>{credentials?.username}</strong>.
+              <strong>{remoteUser(selected.id) ?? credentials?.username}</strong>.
               {!selected.useHttps && ' Plain http: your password is sent unencrypted on every call.'}
             </span>
+            <InstanceActions instance={selected} canRemove={can(me, 'HCMP_Mirror')} />
           </div>
         )}
         <TopBar menuRef={menuBtn} drawerOpen={drawer} onMenu={() => setDrawerAt(pathname)} />

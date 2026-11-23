@@ -82,6 +82,15 @@ try:
     check("user missing on the remote: 401 passed through", c == 401, (c, r))
     c, r = call("GET", "/me", user=ONLY1)
     check("...while locally fine", c == 200, (c, r))
+    # per-instance login: the account of THAT instance travels in X-HCMP-Remote-Authorization, the local login stays
+    import base64
+    remote_login = lambda u, p: {"X-HCMP-Remote-Authorization": "Basic " + base64.b64encode(("%s:%s" % (u, p)).encode()).decode()}
+    c, r = call("GET", R + "/me", user=ONLY1, headers=remote_login("_SYSTEM", "sys"))
+    check("per-instance login: a local-only user reaches the remote as the remote account", c == 200 and r.get("username") == "_SYSTEM", (c, r))
+    c, r = call("GET", R + "/me", user=ONLY1, headers=remote_login("_SYSTEM", "wrong"))
+    check("per-instance login with a wrong password: 401 from the remote", c == 401, (c, r))
+    c, r = call("GET", R + "/me", user=("nouser", "x"), headers=remote_login("_SYSTEM", "sys"))
+    check("a valid remote login never replaces the LOCAL login (local auth still required)", c == 401, (c, r))
     c, r = call("GET", R + "/health", user=("nouser", "x"))
     check("unknown local user: 401", c == 401, (c, r))
 

@@ -40,7 +40,10 @@ ClassMethod Proxy(id As %String, path As %String) As %Status
     if '$ISOBJECT(node) quit ..Fail("404 Not Found", "Unknown instance " _ id)
     set clean = ..CleanPath(path)
     if (clean = "") && (path '= "") quit ..Fail("400 Bad Request", "Path not allowed")
-    set auth = %request.GetCgiEnv("HTTP_AUTHORIZATION")
+    // a per-instance login (the user's account on THAT instance) travels in its own header, because Authorization is
+    // the local login this request was authenticated with; without it the local login itself is forwarded
+    set auth = %request.GetCgiEnv("HTTP_X_HCMP_REMOTE_AUTHORIZATION")
+    set:(auth = "") auth = %request.GetCgiEnv("HTTP_AUTHORIZATION")
     if auth = "" quit ..Fail("401 Unauthorized", "No credentials to forward")
     set query = %request.GetCgiEnv("QUERY_STRING")
     if (query [ $C(13)) || (query [ $C(10)) quit ..Fail("400 Bad Request", "Query not allowed")

@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { can } from '../lib/authzGate'
 import { instanceLabel, tileText, useTarget, type Health } from '../lib/target'
 import { AddInstance } from './AddInstance'
+import { InstanceLogin } from './InstanceAccess'
 import { HomeIcon } from './icons'
 
 const healthText: Record<Health, string> = {
@@ -24,6 +25,7 @@ const healthColor: Record<Health, string> = {
 export function InstanceRail({ variant }: { variant: 'rail' | 'list' }) {
   const { instances, health, localName, localMe, selected, select } = useTarget()
   const [adding, setAdding] = useState(false)
+  const [loginTo, setLoginTo] = useState<string | null>(null) // instance whose account check failed: ask for its login
   const root = useRef<HTMLDivElement>(null)
   const canAdd = can(localMe, 'HCMP_Mirror')
 
@@ -65,7 +67,10 @@ export function InstanceRail({ variant }: { variant: 'rail' | 'list' }) {
               aria-label={`${en.label}${en.id ? `, ${healthText[en.state]}` : ''}${active ? ', selected' : ''}`}
               title={title}
               tabIndex={active ? 0 : -1}
-              onClick={() => select(en.id)}
+              onClick={() => {
+                select(en.id)
+                if (en.id && en.state === 'auth') setLoginTo(en.id)
+              }}
             >
               <span className="instance-tile" aria-hidden="true">
                 {en.id ? en.short : <HomeIcon width={18} height={18} />}
@@ -94,6 +99,9 @@ export function InstanceRail({ variant }: { variant: 'rail' | 'list' }) {
         </button>
       </div>
       {adding && <AddInstance onClose={() => setAdding(false)} />}
+      {loginTo && instances.some((i) => i.id === loginTo) && (
+        <InstanceLogin instance={instances.find((i) => i.id === loginTo)!} onClose={() => setLoginTo(null)} rejected />
+      )}
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { setAuthHeader, setUnauthorizedHandler } from './apiClient'
+import { clearRemoteAuth, setAuthHeader, setUnauthorizedHandler } from './apiClient'
 
 // The API (doc/plan.md §4, AutheEnabled=Password) returns a clean 401 for missing/bad
 // credentials, but confirmed live this environment never sends a WWW-Authenticate header on it
@@ -57,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     sessionStorage.removeItem(STORAGE_KEY)
+    clearRemoteAuth() // the per-instance logins end with the session
     setCredentials(null)
   }
 
