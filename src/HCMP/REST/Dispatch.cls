@@ -293,6 +293,41 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/jobs" Method="GET" Call="InteropJobs"/>
 <Route Url="/interop/:ns/rules" Method="GET" Call="InteropRules"/>
 <Route Url="/interop/:ns/dtls" Method="GET" Call="InteropDTLs"/>
+<!-- M18 phase 2: production editing (HCMP_Config), credentials (HCMP_Security), default settings + lookup tables (HCMP_Config), trace, suspended, purge, test (HCMP_Operate) -->
+<Route Url="/interop/:ns/config/:name/classes/:type" Method="GET" Call="IxClasses"/>
+<Route Url="/interop/:ns/config/:name/settings" Method="GET" Call="IxProdSettings"/>
+<Route Url="/interop/:ns/config/:name/settings" Method="PUT" Call="IxProdSettingsSave"/>
+<Route Url="/interop/:ns/config/:name/items" Method="POST" Call="IxItemAdd"/>
+<Route Url="/interop/:ns/config/:name/items/:item" Method="GET" Call="IxItem"/>
+<Route Url="/interop/:ns/config/:name/items/:item" Method="PUT" Call="IxItemSave"/>
+<Route Url="/interop/:ns/config/:name/items/:item" Method="DELETE" Call="IxItemRemove"/>
+<Route Url="/interop/:ns/config/:name/items/:item/clone" Method="POST" Call="IxItemClone"/>
+<Route Url="/interop/:ns/credentials" Method="GET" Call="IxCreds"/>
+<Route Url="/interop/:ns/credentials" Method="POST" Call="IxCredAdd"/>
+<Route Url="/interop/:ns/credentials/:id" Method="PUT" Call="IxCredSave"/>
+<Route Url="/interop/:ns/credentials/:id" Method="DELETE" Call="IxCredDelete"/>
+<Route Url="/interop/:ns/default-settings" Method="GET" Call="IxDefs"/>
+<Route Url="/interop/:ns/default-settings" Method="POST" Call="IxDefAdd"/>
+<Route Url="/interop/:ns/default-settings/:id" Method="PUT" Call="IxDefSave"/>
+<Route Url="/interop/:ns/default-settings/:id" Method="DELETE" Call="IxDefDelete"/>
+<Route Url="/interop/:ns/lookup" Method="GET" Call="IxLookups"/>
+<Route Url="/interop/:ns/lookup" Method="DELETE" Call="IxLookupDeleteTable"/>
+<Route Url="/interop/:ns/lookup/entries" Method="GET" Call="IxLookupEntries"/>
+<Route Url="/interop/:ns/lookup/entries" Method="PUT" Call="IxLookupSet"/>
+<Route Url="/interop/:ns/lookup/entries" Method="DELETE" Call="IxLookupDelete"/>
+<Route Url="/interop/:ns/lookup/export" Method="GET" Call="IxLookupExport"/>
+<Route Url="/interop/:ns/lookup/import" Method="POST" Call="IxLookupImport"/>
+<Route Url="/interop/:ns/trace/:session" Method="GET" Call="IxTrace"/>
+<Route Url="/interop/:ns/suspended" Method="GET" Call="IxSuspended"/>
+<Route Url="/interop/:ns/suspended/:id/body" Method="GET" Call="IxSuspendedBody"/>
+<Route Url="/interop/:ns/suspended/:id/resubmit" Method="POST" Call="IxResubmit"/>
+<Route Url="/interop/:ns/suspended/:id/edit-resubmit" Method="POST" Call="IxEditResubmit"/>
+<Route Url="/interop/:ns/suspended/:id/discard" Method="POST" Call="IxDiscard"/>
+<Route Url="/interop/:ns/purge" Method="POST" Call="IxPurge"/>
+<Route Url="/interop/:ns/test/targets" Method="GET" Call="IxTestTargets"/>
+<Route Url="/interop/:ns/test/classes" Method="GET" Call="IxTestClasses"/>
+<Route Url="/interop/:ns/test/class" Method="GET" Call="IxTestClass"/>
+<Route Url="/interop/:ns/test" Method="POST" Call="IxTest"/>
 </Routes>
 }
 
@@ -2044,6 +2079,185 @@ ClassMethod InteropRules(ns As %String) As %Status
 {
     set result = ##class(HCMP.Portal.Interop.Monitor).Rules(ns, +%request.Get("system"), .sc)
     quit ..InteropReply(result, sc)
+}
+
+// ---- M18 phase 2 handlers (HCMP.Portal.Interop.Config / Admin / Ops); the gate is HCMP.REST.Authz
+
+ClassMethod IxClasses(ns As %String, name As %String, type As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).Classes(ns, type, 1, .sc), sc)
+}
+
+ClassMethod IxProdSettings(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).ProductionSettings(ns, name, .sc), sc)
+}
+
+ClassMethod IxProdSettingsSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).UpdateProductionSettings(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxItemAdd(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).AddItem(ns, name, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxItem(ns As %String, name As %String, item As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).Item(ns, name, item, .sc), sc)
+}
+
+ClassMethod IxItemSave(ns As %String, name As %String, item As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).UpdateItem(ns, name, item, ..Body(), .sc), sc)
+}
+
+ClassMethod IxItemRemove(ns As %String, name As %String, item As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).Remove(ns, name, item, .sc), sc)
+}
+
+ClassMethod IxItemClone(ns As %String, name As %String, item As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Config).Clone(ns, name, item, ..Body().%Get("name"), .sc), sc, "201 Created")
+}
+
+ClassMethod IxCreds(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).Credentials(ns, .sc), sc)
+}
+
+ClassMethod IxCredAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).CredentialSave(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxCredSave(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).CredentialSave(ns, id, ..Body(), .sc), sc)
+}
+
+ClassMethod IxCredDelete(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).CredentialDelete(ns, id, .sc), sc)
+}
+
+ClassMethod IxDefs(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).DefaultSettings(ns, .sc), sc)
+}
+
+ClassMethod IxDefAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).DefaultSettingSave(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxDefSave(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).DefaultSettingSave(ns, id, ..Body(), .sc), sc)
+}
+
+ClassMethod IxDefDelete(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).DefaultSettingDelete(ns, id, .sc), sc)
+}
+
+ClassMethod IxLookups(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupTables(ns, .sc), sc)
+}
+
+ClassMethod IxLookupEntries(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupEntries(ns, %request.Get("table"), .sc), sc)
+}
+
+ClassMethod IxLookupSet(ns As %String) As %Status
+{
+    set b = ..Body()
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupSet(ns, b.%Get("table"), b.%Get("key"), b.%Get("value"), .sc), sc)
+}
+
+ClassMethod IxLookupDelete(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupDelete(ns, %request.Get("table"), %request.Get("key"), .sc), sc)
+}
+
+ClassMethod IxLookupDeleteTable(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupDeleteTable(ns, %request.Get("table"), .sc), sc)
+}
+
+ClassMethod IxLookupExport(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupExport(ns, %request.Get("table"), .sc), sc)
+}
+
+ClassMethod IxLookupImport(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Admin).LookupImport(ns, ..Body().%Get("xml"), .sc), sc)
+}
+
+ClassMethod IxTrace(ns As %String, session As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Trace(ns, session, .sc), sc)
+}
+
+ClassMethod IxSuspended(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Suspended(ns, ..Query(), .sc), sc)
+}
+
+ClassMethod IxSuspendedBody(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).EditBody(ns, id, .sc), sc)
+}
+
+ClassMethod IxResubmit(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Resubmit(ns, id, .sc), sc)
+}
+
+/// Edit-and-resubmit changes message content: needs HCMP_Messages (Authz) AND HCMP_Operate (checked here, one resource per rule).
+ClassMethod IxEditResubmit(ns As %String, id As %String) As %Status
+{
+    if '##class(HCMP.REST.Authz).HasResource("HCMP_Operate") {
+        set %response.Status = "403 Forbidden"
+        write {"error": "Requires HCMP_Operate:USE"}.%ToJSON()
+        quit $$$OK
+    }
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).EditResubmit(ns, id, ..Body().%Get("text"), .sc), sc)
+}
+
+ClassMethod IxDiscard(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Discard(ns, id, .sc), sc)
+}
+
+ClassMethod IxPurge(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Purge(ns, ..Body(), .sc), sc)
+}
+
+ClassMethod IxTestTargets(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).TestTargets(ns, .sc), sc)
+}
+
+ClassMethod IxTestClasses(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).RequestClassList(ns, +%request.Get("system"), .sc), sc)
+}
+
+ClassMethod IxTestClass(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).RequestClassInfo(ns, %request.Get("name"), .sc), sc)
+}
+
+ClassMethod IxTest(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Test(ns, ..Body(), .sc), sc)
 }
 
 ClassMethod InteropDTLs(ns As %String) As %Status

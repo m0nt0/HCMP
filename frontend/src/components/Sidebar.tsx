@@ -140,6 +140,13 @@ export const groups: Group[] = [
       { label: 'Jobs', to: '/interop/jobs', requires: 'interoperability' },
       { label: 'Business Rules', to: '/interop/rules', requires: 'interoperability' },
       { label: 'Data Transformations', to: '/interop/dtls', requires: 'interoperability' },
+      { label: 'Visual Trace', to: '/interop/trace', requires: 'interoperability' },
+      { label: 'Suspended Messages', to: '/interop/suspended', requires: 'interoperability' },
+      { label: 'Testing Service', to: '/interop/testing', requires: 'interoperability' },
+      { label: 'Credentials', to: '/interop/credentials', requires: 'interoperability', needs: 'HCMP_Security' },
+      { label: 'Default Settings', to: '/interop/default-settings', requires: 'interoperability' },
+      { label: 'Lookup Tables', to: '/interop/lookup', requires: 'interoperability' },
+      { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability' },
     ],
   },
   // M15 unblocked parity

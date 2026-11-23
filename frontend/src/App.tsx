@@ -48,6 +48,9 @@ import { TasksPage } from './pages/Tasks'
 import { InteropLogPage, InteropMessagesPage } from './pages/InteropMessages'
 import { InteropDTLsPage, InteropJobsPage, InteropQueuesPage, InteropRulesPage } from './pages/InteropMonitor'
 import { InteropProductionsPage } from './pages/InteropProductions'
+import { InteropCredentialsPage, InteropDefaultSettingsPage, InteropLookupPage } from './pages/InteropAdmin'
+import { InteropPurgePage, InteropSuspendedPage, InteropTestingPage } from './pages/InteropOps'
+import { InteropTracePage } from './pages/InteropTrace'
 // M15 unblocked parity
 import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
 
@@ -153,6 +156,14 @@ function App() {
                 <Route path="/interop/jobs" element={<InteropJobsPage />} />
                 <Route path="/interop/rules" element={<InteropRulesPage />} />
                 <Route path="/interop/dtls" element={<InteropDTLsPage />} />
+                {/* M18 phase 2 */}
+                <Route path="/interop/trace" element={<InteropTracePage />} />
+                <Route path="/interop/suspended" element={<InteropSuspendedPage />} />
+                <Route path="/interop/purge" element={<InteropPurgePage />} />
+                <Route path="/interop/testing" element={<InteropTestingPage />} />
+                <Route path="/interop/credentials" element={<InteropCredentialsPage />} />
+                <Route path="/interop/default-settings" element={<InteropDefaultSettingsPage />} />
+                <Route path="/interop/lookup" element={<InteropLookupPage />} />
                 {/* M15 unblocked parity */}
                 <Route path="/encryption" element={<EncryptionPage />} />
                 <Route path="/mft-connections" element={<MFTPage />} />

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { notify } from '../components/Notice'
 import { DataTable } from '../components/DataTable'
 import { PageHeader, RelTime, RowMenu, StatusPill } from '../components/ui'
 import { useLock } from '../lib/authz'
@@ -7,6 +8,7 @@ import { apiFetch } from '../lib/apiClient'
 import { ErrorBox, H2, Loading, Tabs } from './pageBits'
 import { errText } from './pageUtil'
 import { itemTone, prodTone, useApi, WithNs } from './interopBits'
+import { AddItemDialog, CloneDialog, ItemEditor, ProductionSettingsEditor } from './InteropEdit'
 
 interface Action {
   action?: string
@@ -74,7 +76,7 @@ export function InteropProductionsPage() {
       <PageHeader
         breadcrumb="Interoperability / Productions"
         title="Productions"
-        description="Production status and control for an interoperability namespace. Configuration is read-only in this version."
+        description="Production status and control for an interoperability namespace, and the production configuration: add, clone and remove items, edit item and production settings. Changes are saved first and applied to a running production with Update production."
       />
       <WithNs>{(ns, picker) => <Productions ns={ns} picker={picker} />}</WithNs>
     </>
@@ -131,6 +133,7 @@ function Productions({ ns, picker }: { ns: string; picker: ReactNode }) {
       <ErrorBox text={list.error} />
       {!rows && !list.error && <Loading />}
       {rows && (
+        <div>
         <DataTable
           columns={[
             {
@@ -200,8 +203,9 @@ function Productions({ ns, picker }: { ns: string; picker: ReactNode }) {
             </RowMenu>
           )}
         />
+        </div>
       )}
-      {shown && <ProductionConfig ns={ns} name={shown} reloadList={list.reload} />}
+      {shown && <ProductionConfig ns={ns} name={shown} reloadList={list.reload} prod={rows?.find((p) => p.name === shown)} onUpdate={(p) => open(p, 'update')} />}
       {ask && (
         <ConfirmDialog
           title={`${ask.verb[0].toUpperCase()}${ask.verb.slice(1)} ${ask.p.name}?`}
@@ -233,8 +237,13 @@ const TABS: [Tab, string][] = [
   ['settings', 'Production settings'],
 ]
 
-function ProductionConfig({ ns, name, reloadList }: { ns: string; name: string; reloadList: () => void }) {
+function ProductionConfig({ ns, name, reloadList, prod, onUpdate }: { ns: string; name: string; reloadList: () => void; prod?: Production; onUpdate: (p: Production) => void }) {
   const lock = useLock('HCMP_Operate')
+  const edit = useLock('HCMP_Config')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [cloning, setCloning] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Item | null>(null)
   const cfg = useApi<Config>(`/interop/${encodeURIComponent(ns)}/productions/${encodeURIComponent(name)}`, 5000)
   const [tab, setTab] = useState<Tab>('service')
   const [toggle, setToggle] = useState<Item | null>(null)
@@ -274,17 +283,25 @@ function ProductionConfig({ ns, name, reloadList }: { ns: string; name: string; 
       {c && (
         <>
           <Tabs value={tab} onChange={setTab} items={TABS.map(([k, l]) => [k, k === 'settings' ? l : `${l} (${count(k)})`] as [Tab, string])} />
+          {c.running && prod?.needsUpdate ? (
+            <div className="callout" role="status" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ flex: '1 1 260px' }}>The saved configuration differs from what is running. Apply it with Update production.</span>
+              <button className="btn btn-primary" onClick={() => onUpdate(prod)} {...lock}>
+                Update production…
+              </button>
+            </div>
+          ) : null}
           {tab === 'settings' ? (
-            <DataTable
-              columns={[
-                { key: 'target', label: 'Target' },
-                { key: 'name', label: 'Setting', mono: true },
-                { key: 'value', label: 'Value', mono: true },
-              ]}
-              rows={[{ target: 'Production', name: 'ActorPoolSize', value: String(c.actorPoolSize) }, ...c.settings]}
-              rowKey={(s) => `${s.target}/${s.name}`}
-            />
+            <ProductionSettingsEditor ns={ns} prod={name} onDone={() => { cfg.reload(); reloadList() }} />
+          ) : editing ? (
+            <ItemEditor ns={ns} prod={name} item={editing} onDone={(saved) => { setEditing(null); if (saved) { cfg.reload(); reloadList() } }} />
           ) : (
+            <div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+              <button className="btn btn-primary" onClick={() => setAdding(true)} {...edit}>
+                Add {tab === 'service' ? 'business service' : tab === 'process' ? 'business process' : 'business operation'}…
+              </button>
+            </div>
             <DataTable
               columns={[
                 { key: 'name', label: 'Name', mono: true },
@@ -318,14 +335,59 @@ function ProductionConfig({ ns, name, reloadList }: { ns: string; name: string; 
               rowKey={(i) => i.name}
               renderActions={(i) => (
                 <RowMenu label={`Actions for ${i.name}`}>
+                  <button role="menuitem" onClick={() => setEditing(i.name)} disabled={!!edit.disabled} title={edit.title}>
+                    Edit…
+                  </button>
+                  <button role="menuitem" onClick={() => setCloning(i.name)} disabled={!!edit.disabled} title={edit.title}>
+                    Clone…
+                  </button>
                   <button role="menuitem" onClick={() => { setError(null); setToggle(i) }} disabled={!!lock.disabled} title={lock.title}>
                     {i.enabled ? 'Disable…' : 'Enable…'}
+                  </button>
+                  <button role="menuitem" className="menu-danger" onClick={() => { setError(null); setRemoving(i) }} disabled={!!edit.disabled} title={edit.title}>
+                    Remove…
                   </button>
                 </RowMenu>
               )}
             />
+            </div>
           )}
         </>
+      )}
+      {adding && (
+        <AddItemDialog ns={ns} prod={name} type={tab === 'settings' ? 'service' : tab} onClose={() => setAdding(false)} onAdded={(n) => { setAdding(false); notify(`${n} was added to ${name}. Edit it to set its settings; a running production applies it with Update production.`, 'Item added'); cfg.reload(); reloadList() }} />
+      )}
+      {cloning && (
+        <CloneDialog ns={ns} prod={name} item={cloning} onClose={() => setCloning(null)} onCloned={(n) => { setCloning(null); notify(`${n} was created as a disabled copy of ${cloning}.`, 'Item cloned'); cfg.reload(); reloadList() }} />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          consequence={
+            <>
+              <span className="mono">{removing.name}</span> ({removing.className}) and all its settings are deleted from the production definition
+              {c?.running ? '; its jobs stop when you apply the change with Update production' : ''}. Messages still queued for it stay in the queue. This cannot be undone here.
+            </>
+          }
+          confirmLabel="Remove item"
+          busy={busy}
+          error={error}
+          onConfirm={async () => {
+            setBusy(true)
+            setError(null)
+            try {
+              await apiFetch(`/interop/${encodeURIComponent(ns)}/config/${encodeURIComponent(name)}/items/${encodeURIComponent(removing.name)}`, { method: 'DELETE' })
+              setRemoving(null)
+              cfg.reload()
+              reloadList()
+            } catch (e) {
+              setError(errText(e))
+            } finally {
+              setBusy(false)
+            }
+          }}
+          onClose={() => setRemoving(null)}
+        />
       )}
       {toggle && (
         <ConfirmDialog

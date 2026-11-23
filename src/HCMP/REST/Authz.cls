@@ -52,6 +52,12 @@ W    /mft-connections*     HCMP_Config
 W    /ml-configs*          HCMP_Config
 W    /ml-default           HCMP_Config
 GET  /interop/*/messages/* HCMP_Messages
+GET  /interop/*/suspended/*/body HCMP_Messages
+*    /interop/*/credentials* HCMP_Security
+W    /interop/*/config/*   HCMP_Config
+W    /interop/*/default-settings* HCMP_Config
+W    /interop/*/lookup*    HCMP_Config
+W    /interop/*/suspended/*/edit-resubmit HCMP_Messages
 W    /interop/*            HCMP_Operate
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
