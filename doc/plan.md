@@ -1204,6 +1204,42 @@ HealthShare UI pages; FHIR administration is REST/SPA based). Phase 1 delivers, 
 - Limits: configuration is read-only (phase 2 edits); no visual trace (phase 2); the production list/Start need the namespace's
   production class to be compiled there; `Enter` maps package `HCMP` + routines `HCMP.*` into the interop namespace on first use (the
   only change this feature makes to a user namespace); Message Viewer counts use `COUNT(*)` with the same filters (slow on tens of millions of rows).
+## M18 phase 2 status - Interoperability editing and operational tools (2026-11-23)
+
+Classes: `HCMP.Portal.Interop.Config` (production editing), `...Admin` (credentials, default settings, lookup tables), `...Ops` (trace,
+suspended, purge, testing); routes `/interop/:ns/...` in `HCMP.REST.Dispatch` (`Ix*` handlers); rules in `HCMP.REST.Authz` and
+doc/authorization.md "Interoperability". Nothing new is created at install time (the package/routine mapping of phase 1 is all it needs),
+so Uninstall has nothing more to clean.
+
+- **Production editing** (`Productions` page, tabs Services/Processes/Operations/Production settings): add (class picker of the
+  namespace's business service/process/operation classes, name, category, comment, pool size, enabled), clone (copy starts disabled),
+  remove (ConfirmDialog), edit item (enabled, pool size, comment, category, schedule, trace; host and adapter settings as typed controls
+  from the `EnumerateSettings` metadata of the host/adapter class: switch, number with min/max, select from VALUELIST, text, description
+  as help; empty value / "use default" drops the override), edit production settings (description, actor pool, testing, general trace,
+  ShutdownTimeout etc.). Saved with the portal's own sequence (`%Save` of `Ens.Config.Production`/`Item`, then `SaveToClass`, which
+  rewrites the `ProductionDefinition` XData; the test reads the class source back). Server-side validation before anything is touched.
+  A banner offers "Update production" when the list says `needsUpdate`.
+- **Credentials** (`HCMP_Security`): list (user name, password set yes/no), create, edit (password only when typed), delete.
+- **System default settings** and **lookup tables** (`HCMP_Config`): CRUD; lookup tables also export/import as XML text (the portal's
+  `<lookupTable><entry table key>` format through `Ens.Util.LookupTable:%Export/%Import` on a temp file; paste or file chooser read in the
+  browser, download as a blob). Import merges, it does not clear tables first.
+- **Visual trace** (`/interop/trace?session=`): SVG sequence diagram (hosts = columns by first appearance, arrow per message, response
+  dashed, error red, click for details and "Open message"), the session's Error log entries and a list as text alternative; scrolls
+  sideways inside its box on phones. Headers only; the body needs HCMP_Messages through the message dialog.
+- **Suspended messages**: list (Status = Suspended), resubmit (`Ens.MessageHeader:ResubmitMessage`, the original message), discard
+  (status Discarded), edit-and-resubmit for XML (`%XML.Adaptor`) and JSON (`%JSON.Adaptor`) bodies, resubmit only for other classes.
+- **Purge**: messages, event log, business process data, managed alerts; keep N days (0..36500), keep integrity, bodies too; dry run
+  counts by age first, ConfirmDialog with the counts. Counts are by age (the real purge with keep integrity can delete fewer).
+- **Testing service**: target (processes and operations of the running production with Testing Enabled), request class (the host's own
+  message map first), properties form or pasted XML, `EnsLib.Testing.Service:SendTestRequest` (synchronous), response XML or error text,
+  link to the trace of the session.
+- Tests: `tests/api/interop2_test.py` 206/206, `interop_test.py` 66/66, `authz_test.py` 336/336 (matrix extended), `crud_test.py` 55/55,
+  `remote_test.py` 32/32. Fixture additions: `HCMPDemo.Util` (makes Suspended messages) and `HCMPDemo.Msg.Plain` (non-XML body).
+- Limits: no audit line for configuration edits (the portal writes an Ens audit event, HCMP does not yet); no source-control hooks;
+  alert groups / schedule editors, auto-start, shutdown group, queue/job actions, production monitor are still open (inventory); lookup
+  import merges; a body whose class is neither XML nor JSON enabled (e.g. HL7 messages) is resubmit-only; item category/adapter
+  `selector` hints (class/dtl/schedule pickers) are not used, those fields are text.
+
 ## Instance rail and remote proxy
 
 Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`HCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable } from '../components/DataTable'
 import { Modal } from '../components/Modal'
@@ -48,6 +49,7 @@ export function InteropMessagesPage() {
 }
 
 function Messages({ ns, picker }: { ns: string; picker: ReactNode }) {
+  const nav = useNavigate()
   const empty = { from: '', to: '', source: '', target: '', status: '', session: '' }
   const [f, setF] = useState(empty) // the form
   const [applied, setApplied] = useState(empty) // what the list shows
@@ -134,6 +136,9 @@ function Messages({ ns, picker }: { ns: string; picker: ReactNode }) {
                 <button role="menuitem" onClick={() => setOpen(m.id)}>
                   Details and trace
                 </button>
+                <button role="menuitem" onClick={() => nav(`/interop/trace?session=${m.sessionId}`)}>
+                  Visual trace
+                </button>
               </RowMenu>
             )}
           />
@@ -144,7 +149,7 @@ function Messages({ ns, picker }: { ns: string; picker: ReactNode }) {
   )
 }
 
-function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string; id: string; onOpen: (id: string) => void; onClose: () => void; onResent: () => void }) {
+export function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string; id: string; onOpen: (id: string) => void; onClose: () => void; onResent: () => void }) {
   const lock = useLock('HCMP_Operate')
   // message contents can hold patient data: only HCMP_Messages may open them (doc/authorization.md)
   const mayRead = useCan('HCMP_Messages')
@@ -226,7 +231,12 @@ function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string; id: s
               </>
             )}
             {!!b.truncated && <p className="dim">Truncated to the first 64 KB.</p>}
-            <H2>Session trace ({d.data!.trace.length})</H2>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <H2>Session trace ({d.data!.trace.length})</H2>
+              <Link className="btn" to={`/interop/trace?session=${h.sessionId}`}>
+                Visual trace
+              </Link>
+            </div>
             <ol style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 6 }}>
               {d.data!.trace.map((m) => (
                 <li key={m.id} style={{ fontWeight: m.id === id ? 600 : 400 }}>

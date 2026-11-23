@@ -12,9 +12,9 @@ IRIS accepts `%`-prefixed user names, HCMP uses `HCMP_*` to keep them apart from
 | Resource | Covers |
 |---|---|
 | `HCMP_View` | every read (GET) not listed below |
-| `HCMP_Operate` | processes (terminate), background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge, **Interoperability: production start/stop/update/recover, item enable/disable, message resend** (`/interop/*`; production editing will need `HCMP_Config`) |
-| `HCMP_Security` | users, roles, resources, applications, SSL/TLS, services, security settings, auditing, phone providers, X.509, LDAP, OAuth2, certificate upload, **encryption (also reads)**, licence key validate/upload/activate |
-| `HCMP_Config` | namespaces, databases (create/edit/delete), mappings, `config-singleton`/`config-list` areas (ECP, journal, WQM, NLS, startup, ...), servers, report servers, MFT, IntegratedML |
+| `HCMP_Operate` | processes (terminate), background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge, **Interoperability: production start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge, test requests** |
+| `HCMP_Security` | **Interoperability credentials (also reads)**, users, roles, resources, applications, SSL/TLS, services, security settings, auditing, phone providers, X.509, LDAP, OAuth2, certificate upload, **encryption (also reads)**, licence key validate/upload/activate |
+| `HCMP_Config` | namespaces, databases (create/edit/delete), mappings, `config-singleton`/`config-list` areas (ECP, journal, WQM, NLS, startup, ...), servers, report servers, MFT, IntegratedML, **Interoperability production editing, system default settings, lookup tables** |
 | `HCMP_Mirror` | mirror topology writes (`/mirror/*` POST/PUT), **node registry, config sync and remote install (all methods, also reads)** |
 
 | Role | Holds |
@@ -97,13 +97,24 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
 - Tests: `tests/api/authz_test.py` (throwaway users per role; optional peer check with `HCMP_PEER`, `HCMP_PEER_HOST`),
   `frontend/scripts/authz-gate.test.mjs`.
 
-## Interoperability (M18 phase 1)
+## Interoperability (M18 phases 1 and 2)
 
-`GET /interop/*` needs only `HCMP_View`, and that includes **message bodies** (Message Viewer detail), which in a health integration
-can hold patient data. There is no narrower read permission yet:
-treat `HCMP_Viewer` as "may read interoperability messages". A dedicated
-`HCMP_Messages` resource is a candidate for phase 2. Writes (`POST /interop/...`: start, stop, update, recover, item enable/disable,
-resend) need `HCMP_Operate`; they run as the engine role like every other handler, the gate is HCMP's.
+Resource `HCMP_Messages` (in HCMP_Operator and HCMP_Administrator) guards message **bodies**, which in a health integration can hold
+patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/...`, executed in that namespace):
+
+| Request | Needs |
+|---|---|
+| `GET` everything else (productions, items, settings metadata, message headers, trace, event log, queues, jobs, suspended list, default settings, lookup tables, test targets) | `HCMP_View` |
+| `GET .../messages/:id` (header + body + session trace), `GET .../suspended/:id/body` | `HCMP_Messages` |
+| any method `.../credentials*` (**reads too**: user names are security data; passwords are never returned by any call) | `HCMP_Security` |
+| `POST/PUT/DELETE .../config/*` (add, clone, remove item; edit item; edit production settings; `.../config/:prod/classes/:type` and the GETs under it are reads) | `HCMP_Config` |
+| `POST/PUT/DELETE .../default-settings*` and `.../lookup*` (entries, table delete, XML import) | `HCMP_Config` |
+| `POST .../suspended/:id/edit-resubmit` | `HCMP_Messages` **and** `HCMP_Operate` (the second checked in the handler: one resource per rule) |
+| every other write: start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge (also the dry run), test request | `HCMP_Operate` |
+
+Handlers run as the engine role like every other handler; the gate is HCMP's. "Update production" (applying saved editing to a running
+production) is `.../productions/:name/update` = `HCMP_Operate`, so an operator can apply, but only HCMP_Config can change.
+
 ## Remote instances (the instance rail)
 
 HCMP installed on one instance can manage others: register them (Mirror > Nodes, or "+" in the instance rail) and select one in the

@@ -95,7 +95,7 @@ HealthShare product, false on the IRIS for Health Enterprise key). `HS.UI.*` Hub
 | Phase | Content | State |
 |---|---|---|
 | **1** | Operational, read-mostly: namespace selector, productions list + Start/Stop/Update/Recover, read-only production configuration (+ per-item enable/disable), Message Viewer (search, detail, trace list, resend), Event Log, Queues, Jobs, rules/DTL lists | done, doc/plan.md 15.x (M18 phase 1) |
-| 2 | Production configuration editing (add/remove items, item and production settings, categories, alert groups, schedules, credentials, default settings, lookup tables, auto-start, shutdown group), visual trace, suspended messages + edit-and-resend + batch resend, purge, queue/job actions, production monitor/activity, testing service, production document | next |
+| 2 | Production configuration editing (add/clone/remove items, item and production settings, credentials, default settings, lookup tables), visual trace, suspended messages + edit-and-resubmit, purge, testing service | **done** (doc/plan.md M18 phase 2). Still open from the original phase 2 list: alert groups/schedule editors, auto-start, shutdown group, batch resend, queue/job actions, production monitor/activity, production document |
 | 3 | Rule editor and DTL editor (graphical/form), test transform and rule test | |
 | 4 | BPL graphical editor, record mappers, deployment/archive, enterprise agents | |
 | 5 | EDI schemas (HL7/X12/ASTM/XML/SEF read, then custom schema editing), DICOM, PubSub, workflow, service registry, PEX | |
