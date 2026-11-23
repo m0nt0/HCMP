@@ -159,7 +159,14 @@ rail. The whole UI then sends every call to `/api/hcmp/remote/:id/<path>` on the
 
 **Identity is propagated, not replaced.** The proxy forwards the caller's own `Authorization` header (the SPA sends Basic with
 the login it holds in sessionStorage) and nothing else of the browser request except the query string, body and content type.
-The node's stored service credentials are never used by the proxy. So on the remote instance:
+The node's stored service credentials are never used by the proxy.
+
+**Per-instance login.** When the account differs there (or exists only there), the SPA asks for that instance's login and sends
+it as `X-HCMP-Remote-Authorization`; the proxy forwards THAT as `Authorization` to the instance, instead of the local login. The
+request itself is still authenticated locally with the local `Authorization` (a valid remote login never replaces the local one:
+tested in remote_test). The per-instance login lives in sessionStorage like the main login and is cleared on sign out.
+
+So on the remote instance:
 
 - the same username must exist there with the same password (otherwise the remote answers **401**, passed through; the SPA shows it
   as an error and does not log you out of the first instance);
