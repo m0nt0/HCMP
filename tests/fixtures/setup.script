@@ -11,6 +11,8 @@ if '##class(Config.Namespaces).Exists(ns) {
 set sc = ##class(%Library.EnsembleMgr).EnableNamespace(ns, 1) write "enable: ", $SYSTEM.Status.GetErrorText(sc), !
 zn ns
 set sc = $SYSTEM.OBJ.LoadDir("/tmp/hcmpdemo-src", "ck", .err, 1) write "load: ", $SYSTEM.Status.GetErrorText(sc), !
+// record map fixture: generate the object class HCMPDemo.RM.Person and the map's GetObject/PutObject (phase 4)
+set sc = ##class(EnsLib.RecordMap.Generator).GenerateObject("HCMPDemo.RM.PersonMap", .tgt, 1, 1, 2, 0, "ck-d", 0) write "recmap: ", $SYSTEM.Status.GetErrorText(sc), !
 do ##class(%File).CreateDirectoryChain("/tmp/hcmpdemo")
 write "ready", !
 halt

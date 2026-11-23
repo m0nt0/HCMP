@@ -53,6 +53,9 @@ import { InteropProductionsPage } from './pages/InteropProductions'
 import { InteropCredentialsPage, InteropDefaultSettingsPage, InteropLookupPage } from './pages/InteropAdmin'
 import { InteropPurgePage, InteropSuspendedPage, InteropTestingPage } from './pages/InteropOps'
 import { InteropTracePage } from './pages/InteropTrace'
+import { InteropBplEditorPage, InteropBplsPage } from './pages/InteropBpl'
+import { InteropRecMapEditorPage, InteropRecMapsPage } from './pages/InteropRecMap'
+import { InteropDeployPage } from './pages/InteropDeploy'
 // M15 unblocked parity
 import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
 
@@ -160,6 +163,11 @@ function App() {
                 <Route path="/interop/dtls" element={<InteropDTLsPage />} />
                 <Route path="/interop/rules/edit" element={<InteropRuleEditorPage />} />
                 <Route path="/interop/dtls/edit" element={<InteropDtlEditorPage />} />
+                <Route path="/interop/bpls" element={<InteropBplsPage />} />
+                <Route path="/interop/bpls/edit" element={<InteropBplEditorPage />} />
+                <Route path="/interop/recmaps" element={<InteropRecMapsPage />} />
+                <Route path="/interop/recmaps/edit" element={<InteropRecMapEditorPage />} />
+                <Route path="/interop/deployment" element={<InteropDeployPage />} />
                 {/* M18 phase 2 */}
                 <Route path="/interop/trace" element={<InteropTracePage />} />
                 <Route path="/interop/suspended" element={<InteropSuspendedPage />} />

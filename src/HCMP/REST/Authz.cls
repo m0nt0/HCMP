@@ -56,6 +56,10 @@ GET  /interop/*/suspended/*/body HCMP_Messages
 *    /interop/*/credentials* HCMP_Security
 W    /interop/*/rules/*/test HCMP_Operate
 W    /interop/*/dtls/*/test HCMP_Operate
+W    /interop/*/recmaps/*/test HCMP_Operate
+W    /interop/*/bpls*      HCMP_Config
+W    /interop/*/recmaps*   HCMP_Config
+W    /interop/*/deploy/*   HCMP_Config
 W    /interop/*/rules*     HCMP_Config
 W    /interop/*/dtls*      HCMP_Config
 W    /interop/*/config/*   HCMP_Config
