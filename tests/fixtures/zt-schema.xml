@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Category name="ZT25" base="2.5" description="HCMP test schema: ADT_A01 plus a custom ZZZ segment">
+<MessageType name="ZTX_A01" structure="ZTADT"/>
+<MessageStructure name="ZTADT" definition="MSH~EVN~PID~[~ZZZ~]~PV1"/>
+<SegmentStructure name="ZZZ" description="Custom note segment">
+    <SegmentSubStructure piece="1" description="Note Text" datatype="ST" max_length="50" required="O" ifrepeating="0"/>
+    <SegmentSubStructure piece="2" description="Note Author" datatype="ST" max_length="30" required="O" ifrepeating="0"/>
+</SegmentStructure>
+</Category>

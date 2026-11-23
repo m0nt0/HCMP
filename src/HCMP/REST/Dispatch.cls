@@ -356,6 +356,50 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/test/classes" Method="GET" Call="IxTestClasses"/>
 <Route Url="/interop/:ns/test/class" Method="GET" Call="IxTestClass"/>
 <Route Url="/interop/:ns/test" Method="POST" Call="IxTest"/>
+<!-- M18 phase 5: EDI schemas, DICOM, PubSub, workflow, service registry (Authz: reads HCMP_View, config writes HCMP_Config, worklist HCMP_Operate) -->
+<Route Url="/interop/:ns/schemas" Method="GET" Call="IxSchemas"/>
+<Route Url="/interop/:ns/schemas/render" Method="POST" Call="IxSchemaRender"/>
+<Route Url="/interop/:ns/schemas/:std/import" Method="POST" Call="IxSchemaImport"/>
+<Route Url="/interop/:ns/schemas/:std/:cat" Method="GET" Call="IxSchemaCat"/>
+<Route Url="/interop/:ns/schemas/:std/:cat" Method="DELETE" Call="IxSchemaDelete"/>
+<Route Url="/interop/:ns/schemas/:std/:cat/structures/:name" Method="GET" Call="IxSchemaStruct"/>
+<Route Url="/interop/:ns/schemas/:std/:cat/segments/:name" Method="GET" Call="IxSchemaSeg"/>
+<Route Url="/interop/:ns/schemas/:std/:cat/datastructures/:name" Method="GET" Call="IxSchemaDs"/>
+<Route Url="/interop/:ns/dicom/associations" Method="GET" Call="IxDicomList"/>
+<Route Url="/interop/:ns/dicom/associations" Method="POST" Call="IxDicomAdd"/>
+<Route Url="/interop/:ns/dicom/associations/:id" Method="PUT" Call="IxDicomSave"/>
+<Route Url="/interop/:ns/dicom/associations/:id" Method="DELETE" Call="IxDicomDelete"/>
+<Route Url="/interop/:ns/pubsub/domains" Method="GET" Call="IxPsDomains"/>
+<Route Url="/interop/:ns/pubsub/domains" Method="POST" Call="IxPsDomainAdd"/>
+<Route Url="/interop/:ns/pubsub/domains/:name" Method="GET" Call="IxPsDomain"/>
+<Route Url="/interop/:ns/pubsub/domains/:name" Method="PUT" Call="IxPsDomainSave"/>
+<Route Url="/interop/:ns/pubsub/domains/:name" Method="DELETE" Call="IxPsDomainDelete"/>
+<Route Url="/interop/:ns/pubsub/domains/:name/subscribers" Method="POST" Call="IxPsSubAdd"/>
+<Route Url="/interop/:ns/pubsub/domains/:name/subscribers/:sub" Method="PUT" Call="IxPsSubSave"/>
+<Route Url="/interop/:ns/pubsub/domains/:name/subscribers/:sub" Method="DELETE" Call="IxPsSubDelete"/>
+<Route Url="/interop/:ns/pubsub/domains/:name/subscribers/:sub/subscriptions" Method="POST" Call="IxPsSubscrAdd"/>
+<Route Url="/interop/:ns/pubsub/domains/:name/subscribers/:sub/subscriptions" Method="DELETE" Call="IxPsSubscrDelete"/>
+<Route Url="/interop/:ns/workflow/roles" Method="GET" Call="IxWfRoles"/>
+<Route Url="/interop/:ns/workflow/roles" Method="POST" Call="IxWfRoleAdd"/>
+<Route Url="/interop/:ns/workflow/roles/:name" Method="PUT" Call="IxWfRoleSave"/>
+<Route Url="/interop/:ns/workflow/roles/:name" Method="DELETE" Call="IxWfRoleDelete"/>
+<Route Url="/interop/:ns/workflow/roles/:name/members" Method="POST" Call="IxWfMemberAdd"/>
+<Route Url="/interop/:ns/workflow/roles/:name/members/:user" Method="DELETE" Call="IxWfMemberDelete"/>
+<Route Url="/interop/:ns/workflow/users" Method="GET" Call="IxWfUsers"/>
+<Route Url="/interop/:ns/workflow/users" Method="POST" Call="IxWfUserAdd"/>
+<Route Url="/interop/:ns/workflow/users/:name" Method="PUT" Call="IxWfUserSave"/>
+<Route Url="/interop/:ns/workflow/users/:name" Method="DELETE" Call="IxWfUserDelete"/>
+<Route Url="/interop/:ns/workflow/tasks" Method="GET" Call="IxWfTasks"/>
+<Route Url="/interop/:ns/workflow/tasks" Method="POST" Call="IxWfTaskAdd"/>
+<Route Url="/interop/:ns/workflow/tasks/:id" Method="DELETE" Call="IxWfTaskDelete"/>
+<Route Url="/interop/:ns/workflow/worklist" Method="GET" Call="IxWfWorklist"/>
+<Route Url="/interop/:ns/workflow/worklist/:id/:op" Method="POST" Call="IxWfAct"/>
+<Route Url="/interop/:ns/registry/services" Method="GET" Call="IxRegList"/>
+<Route Url="/interop/:ns/registry/services" Method="POST" Call="IxRegAdd"/>
+<Route Url="/interop/:ns/registry/services/:id" Method="GET" Call="IxRegGet"/>
+<Route Url="/interop/:ns/registry/services/:id" Method="PUT" Call="IxRegSave"/>
+<Route Url="/interop/:ns/registry/services/:id" Method="DELETE" Call="IxRegDelete"/>
+<Route Url="/audit-log" Method="GET" Call="HcmpAuditLog"/>
 </Routes>
 }
 
@@ -2029,7 +2073,7 @@ ClassMethod InteropReply(result, sc As %Status, okStatus As %String = "200 OK") 
 /// of the class editors). The request BODY is never logged (credential passwords, message bodies, package XML stay out).
 ClassMethod InteropAudit(result) [ Private ]
 {
-    quit:(%request.Method = "GET")
+    quit:((%request.Method = "GET") || (%request.URL [ "/schemas/render"))
     set url = $PIECE(%request.URL, "?")
     set tail = $PIECE(url, "/interop/", 2, *)
     set ns = $PIECE(tail, "/", 1), tail = $PIECE(tail, "/", 2, *)
@@ -2481,6 +2525,225 @@ ClassMethod Reply(result, sc As %Status, okStatus As %String) [ Private ]
     set:'$ISOBJECT(result) result = {}
     set:$$$ISERR(sc) result.error = $SYSTEM.Status.GetErrorText(sc)
     write result.%ToJSON()
+}
+
+// ---- M18 phase 5 handlers (HCMP.Portal.Interop.Schemas / Dicom / PubSub / Workflow / Registry); the gate is HCMP.REST.Authz
+
+ClassMethod IxSchemas(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Categories(ns, .sc), sc)
+}
+
+ClassMethod IxSchemaRender(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).RenderText(ns, ..Body().%Get("text"), ..Body().%Get("docType"), .sc), sc)
+}
+
+ClassMethod IxSchemaImport(ns As %String, std As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Import(ns, std, ..Body().%Get("xml"), .sc), sc, "201 Created")
+}
+
+ClassMethod IxSchemaCat(ns As %String, std As %String, cat As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Category(ns, std, cat, .sc), sc)
+}
+
+ClassMethod IxSchemaDelete(ns As %String, std As %String, cat As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Delete(ns, std, cat, .sc), sc)
+}
+
+ClassMethod IxSchemaStruct(ns As %String, std As %String, cat As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Structure(ns, std, cat, name, .sc), sc)
+}
+
+ClassMethod IxSchemaSeg(ns As %String, std As %String, cat As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Element(ns, std, cat, "segments", name, .sc), sc)
+}
+
+ClassMethod IxSchemaDs(ns As %String, std As %String, cat As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Schemas).Element(ns, std, cat, "datastructures", name, .sc), sc)
+}
+
+ClassMethod IxDicomList(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dicom).List(ns, .sc), sc)
+}
+
+ClassMethod IxDicomAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dicom).Save(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxDicomSave(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dicom).Save(ns, id, ..Body(), .sc), sc)
+}
+
+ClassMethod IxDicomDelete(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dicom).Delete(ns, id, .sc), sc)
+}
+
+ClassMethod IxPsDomains(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).Domains(ns, .sc), sc)
+}
+
+ClassMethod IxPsDomainAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).DomainSave(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxPsDomain(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).Domain(ns, name, .sc), sc)
+}
+
+ClassMethod IxPsDomainSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).DomainSave(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxPsDomainDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).DomainDelete(ns, name, .sc), sc)
+}
+
+ClassMethod IxPsSubAdd(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).SubscriberSave(ns, name, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxPsSubSave(ns As %String, name As %String, sub As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).SubscriberSave(ns, name, sub, ..Body(), .sc), sc)
+}
+
+ClassMethod IxPsSubDelete(ns As %String, name As %String, sub As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).SubscriberDelete(ns, name, sub, .sc), sc)
+}
+
+ClassMethod IxPsSubscrAdd(ns As %String, name As %String, sub As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).SubscriptionAdd(ns, name, sub, ..Body().%Get("topic"), .sc), sc, "201 Created")
+}
+
+ClassMethod IxPsSubscrDelete(ns As %String, name As %String, sub As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.PubSub).SubscriptionDelete(ns, name, sub, %request.Get("topic"), .sc), sc)
+}
+
+ClassMethod IxWfRoles(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).Roles(ns, .sc), sc)
+}
+
+ClassMethod IxWfRoleAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).RoleSave(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxWfRoleSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).RoleSave(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxWfRoleDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).RoleDelete(ns, name, .sc), sc)
+}
+
+ClassMethod IxWfMemberAdd(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).MemberAdd(ns, name, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxWfMemberDelete(ns As %String, name As %String, user As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).MemberRemove(ns, name, user, .sc), sc)
+}
+
+ClassMethod IxWfUsers(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).Users(ns, .sc), sc)
+}
+
+ClassMethod IxWfUserAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).UserSave(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxWfUserSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).UserSave(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxWfUserDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).UserDelete(ns, name, .sc), sc)
+}
+
+ClassMethod IxWfTasks(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).Tasks(ns, ..Query(), .sc), sc)
+}
+
+ClassMethod IxWfTaskAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).TaskCreate(ns, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxWfTaskDelete(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).TaskDelete(ns, id, .sc), sc)
+}
+
+ClassMethod IxWfWorklist(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).Worklist(ns, $SELECT(%request.Get("user") = "": $USERNAME, 1: %request.Get("user")), .sc), sc)
+}
+
+ClassMethod IxWfAct(ns As %String, id As %String, op As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Workflow).Act(ns, id, op, ..Body().%Get("user"), ..Body().%Get("action"), .sc), sc)
+}
+
+ClassMethod IxRegList(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Registry).List(ns, .sc), sc)
+}
+
+ClassMethod IxRegAdd(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Registry).Save(ns, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxRegGet(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Registry).Get(ns, id, .sc), sc)
+}
+
+ClassMethod IxRegSave(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Registry).Save(ns, id, ..Body(), .sc), sc)
+}
+
+ClassMethod IxRegDelete(ns As %String, id As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Registry).Delete(ns, id, .sc), sc)
+}
+
+/// HCMP audit log (HCMP_Security): filterable, paged list of HCMP.Data.AuditLog.
+ClassMethod HcmpAuditLog() As %Status
+{
+    write ##class(HCMP.Portal.AuditView).Search(..Query()).%ToJSON()
+    quit $$$OK
 }
 
 ClassMethod StatusCode(sc As %Status, okStatus As %String, errStatus As %String = "400 Bad Request") As %String

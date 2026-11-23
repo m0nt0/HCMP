@@ -85,6 +85,34 @@ WRITES = [
     ("POST", "/interop/ZTNONE/purge", {"types": ["log"], "keepDays": 1, "dryRun": True}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/test", {"target": "x", "requestClass": "y"}, "HCMP_Operate"),
     ("GET", "/interop/ZTNONE/messages/1", None, "HCMP_Messages"),  # message bodies may hold patient data
+    # --- M18 phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log)
+    ("POST", "/interop/ZTNONE/schemas/HL7/import", {"xml": "<Category name=\"ZT\"/>"}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/schemas/HL7/ZT", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/dicom/associations", {"callingAET": "A", "calledAET": "B"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/dicom/associations/A%7C%7CB", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/dicom/associations/A%7C%7CB", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/pubsub/domains", {"name": "zt"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/pubsub/domains/zt", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/pubsub/domains/zt", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/pubsub/domains/zt/subscribers", {"name": "s"}, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/pubsub/domains/zt/subscribers/s/subscriptions", {"topic": "t"}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/pubsub/domains/zt/subscribers/s/subscriptions?topic=t", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/workflow/roles", {"name": "r"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/workflow/roles/r", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/workflow/roles/r", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/workflow/roles/r/members", {"user": "u"}, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/workflow/users", {"name": "u"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/workflow/users/u", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/workflow/users/u", None, "HCMP_Config"),
+    ("GET", "/interop/ZTNONE/workflow/tasks", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/workflow/tasks", {"role": "r", "subject": "s"}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/workflow/tasks/1", None, "HCMP_Config"),
+    ("GET", "/interop/ZTNONE/workflow/worklist?user=u", None, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/workflow/worklist/1/take", {"user": "u"}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/registry/services", {"name": "s", "domain": "d", "version": "1"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/registry/services/s%7C%7Cd%7C%7C1", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/registry/services/s%7C%7Cd%7C%7C1", None, "HCMP_Config"),
+    ("GET", "/audit-log", None, "HCMP_Security"),  # the HCMP audit log (users, targets, message text)
     ("POST", "/sql/cached-queries/purge", {}, "HCMP_Operate"),
     ("POST", "/databases/ZTNONE/mount", {}, "HCMP_Operate"),
     ("POST", "/processes/1/terminate", {}, "HCMP_Operate"),
@@ -188,6 +216,13 @@ try:
     check("unmapped write route denied by default (even admin)", denied(c, r, "denied by default"), (c, r))
     c, r = call("OPTIONS", "/users", user=as_("zt_viewer"))
     check("OPTIONS not gated", c != 403, (c, r))
+    # M18 phase 5: reading schemas/DICOM/PubSub/workflow config/registry needs only HCMP_View; the read-only render POST too
+    for p in ("/interop/ZTNONE/schemas", "/interop/ZTNONE/schemas/HL7/2.5", "/interop/ZTNONE/dicom/associations", "/interop/ZTNONE/pubsub/domains",
+              "/interop/ZTNONE/workflow/roles", "/interop/ZTNONE/workflow/users", "/interop/ZTNONE/registry/services"):
+        c, r = call("GET", p, user=as_("zt_viewer"))
+        check("viewer GET %s passes the gate (unknown namespace -> 404)" % p, c == 404, (c, r))
+    c, r = call("POST", "/interop/ZTNONE/schemas/render", {"text": "MSH|^~\\&|"}, user=as_("zt_viewer"))
+    check("viewer POST schemas/render passes the gate (read-only, HCMP_View)", c == 404, (c, r))
 
     # --- operator: runtime ops pass the gate; security/config/mirror stay 403
     for m, p, b, res in WRITES:

@@ -1304,6 +1304,29 @@ Classes: `HCMP.Portal.Interop.Xml` (XML <-> generic node tree {t,a,x,c}, KeepWhi
 - Limits: BPL xpos/ypos are not maintained; code/sql activities not editable; no BPL test run; record map delete leaves the object class unless `?target=1` (API only);
   sample data parsed as UTF-8; no deployment history list or "rollback last" button (the rollback package is returned); no complex record map editing.
 
+## M18 phase 5 status - EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log (2026-11-23)
+
+Classes in `HCMP.Portal.Interop`: `Schemas`, `Dicom`, `PubSub`, `Workflow`, `Registry`; `HCMP.Portal.AuditView` (+ `GET /audit-log`). Routes are in
+`Dispatch` in one block after `/interop/:ns/test`, rules in `Authz` (doc/authorization.md "phase 5"). Nothing is created at install time, so Uninstall has
+nothing more to clean (temp files are deleted right after use).
+- **EDI schemas** (`EnsLib.HL7.Schema`, `EnsLib.EDI.X12.Schema`, `EnsLib.EDI.ASTM.Schema`): categories per standard, per category the message types / structures /
+  segments / data structures, structure tree (`GetContentArray`), fields of a segment or components of a data structure. Import of a custom category from XML text
+  (`SchemaXML.Import`), delete of a custom one (`SchemaDocument.Delete`); standard categories are read-only. EDIFACT has no store of its own: listed under X12.
+  `POST /schemas/render` (HCMP_View, not audited) and the Message Viewer render an HL7 message segment by segment with name / description / type / usage per field and a
+  flag for segments outside the DocType structure; DocType is guessed from MSH-9 and MSH-12 when missing.
+- **DICOM**: association contexts (AE title pair + presentation contexts) list/create/edit/delete (the AE titles are the key and immutable). The Message Viewer shows the
+  command set and dataset of an `EnsLib.DICOM.Document` as an element tree (the product writes XML to a device: it goes to a temp file). Not covered: dictionary page, live associations.
+- **PubSub**: domains, subscribers, subscriptions CRUD; a topic is only the text of a subscription (listed from them, stored upper-case by the product).
+- **Workflow**: roles, members, users, tasks (list, create for a role, delete) under HCMP_Config; worklist of a workflow user with take / release / complete under HCMP_Operate.
+  A task made here (Source HCMP) is completed locally; a task of a business process is completed through `Engine.CompleteTask`, which needs the production running.
+  A role with open tasks cannot be deleted. Note: `Role`, `User`, `Domain` are SQL reserved words (columns RoleName/UserName are used; `ORDER BY ID` for the registry).
+- **Service registry** (`Ens.ServiceRegistry.External.*`): list, view, create, edit (core fields, topics, attributes), delete. Contacts/actions/files read-only; no public registry.
+- **Audit Log**: `GET /audit-log` (HCMP_Security), filters category / user / target / text / from / to, paging; sidebar group "HCMP". Interop writes are already audited centrally.
+- **Sidebar**: Worklist (Monitor), EDI Schemas (Build), DICOM Settings, Publish and Subscribe, Workflow, Service Registry (Configure), HCMP > Audit Log.
+- Tests: `interop5_test.py` 278/278, `interop` 66/66, `interop2` 206/206, `interop3` 134/134, `interop4` 141/141, `authz_test` 528/528 on a standalone instance.
+- Left: SEF / XML schema import, EDI validation structure page, EDIFACT schema store, schema export; DICOM dictionary and live association monitor; PubSub export/import;
+  workflow forms and action definitions, task reassignment, BAM statistics; public service registry, registry contacts/actions/files editing, schema documents; PEX components.
+
 ## Instance rail and remote proxy
 
 Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`HCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of
