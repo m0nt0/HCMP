@@ -177,7 +177,7 @@ export function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string
   }
 
   return (
-    <Modal title={`Message ${id}`} onClose={onClose}>
+    <Modal title={`Message ${id}`} onClose={onClose} wide>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!mayRead && (
           <p role="note" style={{ margin: 0, fontSize: 14 }}>
