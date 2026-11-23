@@ -282,6 +282,16 @@ a.pill:hover {
   gap: 20px;
 }
 
+/* links inside tables and cards must look like links (global `a` inherits the text colour): WCAG 1.4.1 */
+.table-scroll td a:not(.btn),
+.rowcards a:not(.btn) {
+  color: var(--accent-text);
+}
+.table-scroll td a:not(.btn):hover,
+.rowcards a:not(.btn):hover {
+  text-decoration: underline;
+}
+
 /* the column scrolls; its children must keep their height instead of shrinking (overflow:hidden cards collapsed) */
 .content > * {
   flex-shrink: 0;
