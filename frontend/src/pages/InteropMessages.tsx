@@ -4,7 +4,7 @@ import { DataTable } from '../components/DataTable'
 import { Modal } from '../components/Modal'
 import { notify } from '../components/Notice'
 import { PageHeader, RowMenu, StatusPill } from '../components/ui'
-import { useLock } from '../lib/authz'
+import { useCan, useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 import { ErrorBox, Field, H2, Loading } from './pageBits'
 import { errText } from './pageUtil'
@@ -146,7 +146,9 @@ function Messages({ ns, picker }: { ns: string; picker: ReactNode }) {
 
 function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string; id: string; onOpen: (id: string) => void; onClose: () => void; onResent: () => void }) {
   const lock = useLock('HCMP_Operate')
-  const d = useApi<Detail>(`/interop/${encodeURIComponent(ns)}/messages/${encodeURIComponent(id)}`)
+  // message contents can hold patient data: only HCMP_Messages may open them (doc/authorization.md)
+  const mayRead = useCan('HCMP_Messages')
+  const d = useApi<Detail>(mayRead ? `/interop/${encodeURIComponent(ns)}/messages/${encodeURIComponent(id)}` : null)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -171,8 +173,14 @@ function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string; id: s
   return (
     <Modal title={`Message ${id}`} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {!mayRead && (
+          <p role="note" style={{ margin: 0, fontSize: 14 }}>
+            Message contents can hold patient data. Opening them needs the <b className="mono">HCMP_Messages</b> permission
+            (part of the HCMP_Operator and HCMP_Administrator roles).
+          </p>
+        )}
         <ErrorBox text={d.error} />
-        {!d.data && !d.error && <Loading />}
+        {mayRead && !d.data && !d.error && <Loading />}
         {h && b && (
           <>
             <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 16px', fontSize: 14, margin: 0 }}>

@@ -4,6 +4,7 @@ import { LoginGate } from './components/LoginGate'
 import { AuthProvider } from './lib/auth'
 import { MeProvider } from './lib/authz'
 import { LicenseProvider } from './lib/license'
+import { TargetProvider } from './lib/target'
 import { ThemeProvider } from './lib/theme'
 import { HomePage } from './pages/Home'
 import {
@@ -58,6 +59,7 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <LoginGate>
+          <TargetProvider>
           <LicenseProvider>
           <MeProvider>
           <HashRouter>
@@ -161,6 +163,7 @@ function App() {
           </HashRouter>
           </MeProvider>
           </LicenseProvider>
+          </TargetProvider>
         </LoginGate>
       </AuthProvider>
     </ThemeProvider>

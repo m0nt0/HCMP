@@ -42,6 +42,7 @@ WRITES = [
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/recover", {}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/items/enabled", {"item": "x", "enabled": 0}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/messages/1/resend", {}, "HCMP_Operate"),
+    ("GET", "/interop/ZTNONE/messages/1", None, "HCMP_Messages"),  # message bodies may hold patient data
     ("POST", "/sql/cached-queries/purge", {}, "HCMP_Operate"),
     ("POST", "/databases/ZTNONE/mount", {}, "HCMP_Operate"),
     ("POST", "/processes/1/terminate", {}, "HCMP_Operate"),
@@ -89,9 +90,9 @@ call("DELETE", "/users/zt_probe")
 
 try:
     # --- /me
-    for u, perms in (("zt_viewer", ["HCMP_View"]), ("zt_operator", ["HCMP_View", "HCMP_Operate"]),
-                     ("zt_admin", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror"]),
-                     ("_SYSTEM", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror"])):
+    for u, perms in (("zt_viewer", ["HCMP_View"]), ("zt_operator", ["HCMP_View", "HCMP_Operate", "HCMP_Messages"]),
+                     ("zt_admin", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror", "HCMP_Messages"]),
+                     ("_SYSTEM", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror", "HCMP_Messages"])):
         c, r = call("GET", "/me", user=as_(u))
         check("/me %s: permissions %s" % (u, perms), c == 200 and r["permissions"] == perms and r["username"].lower() == u.lower(), r)
     c, r = call("GET", "/me", user=as_("zt_nobody"))
@@ -103,6 +104,15 @@ try:
         check("nobody GET %s open" % p, c == 200, (c, r))
     c, r = call("GET", "/users", user=as_("zt_nobody"))
     check("nobody GET /users -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
+
+    # --- /remote/* proxy: locally only HCMP_View is needed (any method); the REMOTE decides the action with the user's identity
+    c, r = call("GET", "/remote/999999/health", user=as_("zt_nobody"))
+    check("nobody GET /remote/* -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
+    c, r = call("POST", "/remote/999999/users", {}, user=as_("zt_nobody"))
+    check("nobody POST /remote/* -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
+    for m in ("GET", "POST", "PUT", "DELETE"):
+        c, r = call(m, "/remote/999999/users", {} if m in ("POST", "PUT") else None, user=as_("zt_viewer"))
+        check("viewer %s /remote/* passes the local gate (unknown node -> 404)" % m, c == 404, (c, r))
 
     # --- content: HCMP runs with the application role, so a viewer sees the SAME data as %All (not empty lists)
     for p in ("/users", "/roles", "/resources", "/applications", "/ssl-configs", "/namespaces", "/databases", "/services", "/audit/events"):
@@ -140,7 +150,7 @@ try:
     # --- operator: runtime ops pass the gate; security/config/mirror stay 403
     for m, p, b, res in WRITES:
         c, r = call(m, p, b, user=as_("zt_operator"))
-        if res == "HCMP_Operate":
+        if res in ("HCMP_Operate", "HCMP_Messages"):  # HCMP_Operator holds both
             check("operator %s %s passes the gate" % (m, p), c != 403, (c, r))
         else:
             check("operator %s %s -> 403 %s" % (m, p, res), denied(c, r, res), (c, r))

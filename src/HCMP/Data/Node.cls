@@ -6,6 +6,9 @@ Class HCMP.Data.Node Extends %Persistent
 
 Property Hostname As %String(MAXLEN = 255) [ Required ];
 
+/// Short label for the instance rail (optional).
+Property DisplayName As %String(MAXLEN = 64);
+
 Property SuperServerPort As %Integer [ InitialExpression = 1972 ];
 
 Property WebServerPort As %Integer [ InitialExpression = 52773 ];
@@ -37,7 +40,8 @@ Property LastSeenUTC As %TimeStamp;
 
 Property LastSyncStatus As %String(MAXLEN = 255);
 
-Index HostnameIdx On Hostname [ Unique ];
+/// An instance is host + web port: several IRIS instances can sit on one server or behind one gateway host.
+Index HostPortIdx On (Hostname, WebServerPort) [ Unique ];
 
 Storage Default
 {
@@ -83,6 +87,9 @@ Storage Default
 </Value>
 <Value name="14">
 <Value>LastSyncStatus</Value>
+</Value>
+<Value name="15">
+<Value>DisplayName</Value>
 </Value>
 </Data>
 <DataLocation>^HCMP.Data.NodeD</DataLocation>

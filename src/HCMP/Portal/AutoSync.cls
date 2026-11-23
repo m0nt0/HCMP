@@ -272,7 +272,7 @@ ClassMethod ReceiveConfig(body As %DynamicObject, Output sc As %Status) As %Dyna
     while it.%GetNext(, .r) {
         continue:((r.mirrorMemberName '= "") && (r.mirrorMemberName = local)) // never register this node on itself
         continue:(r.hostname = "")
-        set node = ##class(HCMP.Data.Node).HostnameIdxOpen(r.hostname)
+        set node = ##class(HCMP.Data.Node).HostPortIdxOpen(r.hostname, r.webServerPort)
         set:'$ISOBJECT(node) node = ##class(HCMP.Data.Node).%New()
         set node.Hostname = r.hostname, node.WebServerPort = r.webServerPort, node.UseHTTPS = (r.useHttps = 1), node.SSLConfig = r.sslConfig
         set node.IRISUsername = r.username

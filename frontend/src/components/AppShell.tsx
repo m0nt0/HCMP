@@ -4,7 +4,10 @@ import { useMe } from '../lib/authz'
 import { can, requiresText } from '../lib/authzGate'
 import { useLicense } from '../lib/license'
 import { isEnabled } from '../lib/licenseGate'
+import { useAuth } from '../lib/auth'
+import { instanceLabel, useTarget } from '../lib/target'
 import { InfoIcon } from './icons'
+import { InstanceRail } from './InstanceRail'
 import { NoticeHost } from './Notice'
 import { leafForPath, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -12,6 +15,8 @@ import './layout.css'
 
 export function AppShell({ children }: { children: ReactNode }) {
   const license = useLicense()
+  const { selected } = useTarget()
+  const { credentials } = useAuth()
   const me = useMe()
   const { pathname } = useLocation()
   const leaf = leafForPath(pathname) // route guard driven by the same nav map as the sidebar
@@ -25,11 +30,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   const required = leaf?.requires
   const needs = leaf?.needs ?? (leaf ? 'HCMP_View' : undefined)
   return (
-    <div className="app-shell">
+    <div className={`app-shell${selected ? ' remote' : ''}`}>
       <NoticeHost />
-      <Sidebar drawerOpen={drawer} onClose={closeDrawer} />
+      <nav className="instance-column" aria-label="Instances">
+        <InstanceRail variant="rail" />
+      </nav>
+      <Sidebar drawerOpen={drawer} onClose={closeDrawer}>
+        <InstanceRail variant="list" />
+      </Sidebar>
       {drawer && <button className="drawer-backdrop" aria-label="Close menu" tabIndex={-1} onClick={closeDrawer} />}
       <div className="main-column">
+        {selected && (
+          <div className="target-banner" role="status">
+            <InfoIcon />
+            <span>
+              Managing <strong>{instanceLabel(selected)}</strong> ({selected.hostname}:{selected.webServerPort}). Everything you do here runs on that instance as{' '}
+              <strong>{credentials?.username}</strong>.
+              {!selected.useHttps && ' Plain http: your password is sent unencrypted on every call.'}
+            </span>
+          </div>
+        )}
         <TopBar menuRef={menuBtn} drawerOpen={drawer} onMenu={() => setDrawerAt(pathname)} />
         <div className="content">
           {!can(me, needs) ? (

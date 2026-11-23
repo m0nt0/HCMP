@@ -191,6 +191,13 @@ try:
     check("viewer can read messages", c == 200 and r["total"] > 0, (c, r))
     c, r = call("GET", B + "/productions", user=V)
     check("viewer can read productions", c == 200, (c, r))
+    c, r = call("GET", "%s/messages/%s" % (B, one["id"]), user=V)
+    check("viewer cannot open a message body -> 403 HCMP_Messages", c == 403 and "HCMP_Messages" in r["error"], (c, r))
+    call("DELETE", "/users/zt_ixop")
+    call("POST", "/users", {"Name": "zt_ixop", "Password": PW, "Roles": "HCMP_Operator", "PasswordNeverExpires": 1, "ChangePasswordOnNextLogin": 0})
+    c, r = call("GET", "%s/messages/%s" % (B, one["id"]), user=("zt_ixop", PW))
+    check("operator opens the message body (HCMP_Messages)", c == 200 and "body" in r, (c, str(r)[:200]))
+    call("DELETE", "/users/zt_ixop")
     for verb in ("start", "stop", "update", "recover"):
         c, r = call("POST", "%s/productions/%s/%s" % (B, PROD, verb), {}, user=V)
         check("viewer %s -> 403 HCMP_Operate" % verb, c == 403 and "HCMP_Operate" in r["error"], (c, r))

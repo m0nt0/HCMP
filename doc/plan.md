@@ -1204,3 +1204,18 @@ HealthShare UI pages; FHIR administration is REST/SPA based). Phase 1 delivers, 
 - Limits: configuration is read-only (phase 2 edits); no visual trace (phase 2); the production list/Start need the namespace's
   production class to be compiled there; `Enter` maps package `HCMP` + routines `HCMP.*` into the interop namespace on first use (the
   only change this feature makes to a user namespace); Message Viewer counts use `COUNT(*)` with the same filters (slow on tens of millions of rows).
+## Instance rail and remote proxy
+
+Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`HCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of
+registered instances, selection switches the whole portal. Design, checks, authorization and limits: doc/authorization.md "Remote
+instances". Install HCMP on the others from the first one via the "+" dialog (existing Atelier install, admin login used once).
+
+- **Backend**: `Remote.cls`; routes `/remote/:id/(.*)` and `GET /instances` (Dispatch); policy `* /remote/* HCMP_View`; `HCMP.Data.Node`
+  gets `DisplayName` (optional); username/password on a node are optional (Save no longer requires a username); `Nodes.Call`
+  without stored credentials carries the caller's header (Test); Install refuses a node with no credentials.
+- **Frontend**: `lib/target.tsx` (TargetProvider: instances, health probes every 30 s, selection in sessionStorage `hcmp-target`, children
+  keyed by target so licence, /me, mirror chip and every page refetch), `apiClient` (`setTarget`, `/remote/:id` prefix, `apiFetch(path, init, local)`
+  for the registry itself, remote 401 does not log out, `probeInstance`), `components/InstanceRail.tsx` (rail on desktop, list inside the
+  drawer on phones, roving arrow keys, `aria-current`), `AddInstance.tsx`, banner "Managing <name>" + amber top border + "Managing <name>" chip
+  in the top bar. Sidebar.tsx only got a `children` slot.
+- **Tests**: `tests/api/remote_test.py`; `/remote/*` rows in `authz_test.py`.
