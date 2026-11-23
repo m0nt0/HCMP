@@ -122,6 +122,20 @@ patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/.
 Handlers run as the engine role like every other handler; the gate is HCMP's. "Update production" (applying saved editing to a running
 production) is `.../productions/:name/update` = `HCMP_Operate`, so an operator can apply, but only HCMP_Config can change.
 
+## Health / FHIR (M18 phase 6, `/fhir/*`)
+
+FHIR administration of the foundation namespaces (`HCMP.Portal.Health`, detail in doc/health-fhir.md). The gate on the menu is license feature
+`fhir` **and** the `HSLIB` namespace (`GET /license/features` -> `features.fhir` + `hslib`), never `healthShare`. Rules (first match wins):
+
+| Request | Needs |
+|---|---|
+| `GET .../endpoints/:id/search` (the search tester: a GET through the server's own API, returns **patient data**) | `HCMP_Messages` (reused as "clinical data"; same resource as Interoperability message bodies) |
+| `POST/DELETE .../endpoints/:id/reindex` (start / stop a reindex job) | `HCMP_Operate` |
+| every other write: `POST /fhir/namespaces` (new foundation namespace), `POST/PUT/DELETE .../endpoints*` (create, edit/enable/disable, add packages, delete/reset/decommission), `POST .../packages/import`, `POST .../packages/upload`, `DELETE .../packages/:id` | `HCMP_Config` |
+| every GET else (info, namespaces, setup, endpoints, detail with counts, counts, jobs, packages) | `HCMP_View` |
+| **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `HCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
+
+`GET /me` is unchanged (no new resource).
 ## Interoperability phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry) and the HCMP audit log
 
 | Request | Needs |

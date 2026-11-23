@@ -85,6 +85,17 @@ WRITES = [
     ("POST", "/interop/ZTNONE/purge", {"types": ["log"], "keepDays": 1, "dryRun": True}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/test", {"target": "x", "requestClass": "y"}, "HCMP_Operate"),
     ("GET", "/interop/ZTNONE/messages/1", None, "HCMP_Messages"),  # message bodies may hold patient data
+    # --- M18 phase 6: Health / FHIR (nothing here really runs: unknown namespace -> 404, bad name -> 400)
+    ("POST", "/fhir/namespaces", {"name": "1bad"}, "HCMP_Config"),
+    ("POST", "/fhir/ZTNONE/endpoints", {}, "HCMP_Config"),
+    ("PUT", "/fhir/ZTNONE/endpoints/1", {}, "HCMP_Config"),
+    ("DELETE", "/fhir/ZTNONE/endpoints/1", None, "HCMP_Config"),
+    ("POST", "/fhir/ZTNONE/endpoints/1/packages", {"add": []}, "HCMP_Config"),
+    ("POST", "/fhir/ZTNONE/packages/import", {"path": "/nonexistent"}, "HCMP_Config"),
+    ("DELETE", "/fhir/ZTNONE/packages/zt.none@1.0.0", None, "HCMP_Config"),
+    ("POST", "/fhir/ZTNONE/endpoints/1/reindex", {}, "HCMP_Operate"),
+    ("DELETE", "/fhir/ZTNONE/endpoints/1/reindex", None, "HCMP_Operate"),
+    ("GET", "/fhir/ZTNONE/endpoints/1/search?type=Patient&query=", None, "HCMP_Messages"),  # the tester returns patient data
     # --- M18 phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log)
     ("POST", "/interop/ZTNONE/schemas/HL7/import", {"xml": "<Category name=\"ZT\"/>"}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/schemas/HL7/ZT", None, "HCMP_Config"),
@@ -130,7 +141,8 @@ WRITES = [
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]
 GETS_VIEW = ["/processes", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
-             "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs"]
+             "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs",
+             "/fhir/info", "/fhir/namespaces"]  # M18 phase 6 (Health/FHIR reads need HCMP_View)
 def NEEDS(p):
     return "HCMP_Security" if p.startswith("/encryption") else "HCMP_Mirror"
 

@@ -356,6 +356,29 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/test/classes" Method="GET" Call="IxTestClasses"/>
 <Route Url="/interop/:ns/test/class" Method="GET" Call="IxTestClass"/>
 <Route Url="/interop/:ns/test" Method="POST" Call="IxTest"/>
+
+<!-- M18 phase 6: Health / FHIR server administration (HCMP.Portal.Health; reads HCMP_View, writes HCMP_Config, search tester HCMP_Messages, reindex HCMP_Operate, see Authz) -->
+<Route Url="/fhir/info" Method="GET" Call="HlInfo"/>
+<Route Url="/fhir/namespaces" Method="GET" Call="HlNamespaces"/>
+<Route Url="/fhir/namespaces" Method="POST" Call="HlNamespaceCreate"/>
+<Route Url="/fhir/:ns/setup" Method="GET" Call="HlSetup"/>
+<Route Url="/fhir/:ns/endpoints" Method="GET" Call="HlEndpoints"/>
+<Route Url="/fhir/:ns/endpoints" Method="POST" Call="HlEndpointCreate"/>
+<Route Url="/fhir/:ns/endpoints/:id" Method="GET" Call="HlEndpoint"/>
+<Route Url="/fhir/:ns/endpoints/:id" Method="PUT" Call="HlEndpointUpdate"/>
+<Route Url="/fhir/:ns/endpoints/:id" Method="DELETE" Call="HlEndpointDelete"/>
+<Route Url="/fhir/:ns/endpoints/:id/packages" Method="POST" Call="HlEndpointPackages"/>
+<Route Url="/fhir/:ns/endpoints/:id/counts" Method="GET" Call="HlCounts"/>
+<Route Url="/fhir/:ns/endpoints/:id/search" Method="GET" Call="HlSearch"/>
+<Route Url="/fhir/:ns/endpoints/:id/reindex" Method="POST" Call="HlReindex"/>
+<Route Url="/fhir/:ns/endpoints/:id/reindex" Method="DELETE" Call="HlReindexStop"/>
+<Route Url="/fhir/:ns/jobs" Method="GET" Call="HlJobs"/>
+<Route Url="/fhir/:ns/jobs/:key" Method="GET" Call="HlJob"/>
+<Route Url="/fhir/:ns/packages" Method="GET" Call="HlPackages"/>
+<Route Url="/fhir/:ns/packages/import" Method="POST" Call="HlPackageImport"/>
+<Route Url="/fhir/:ns/packages/upload" Method="POST" Call="HlPackageUpload"/>
+<Route Url="/fhir/:ns/packages/:id" Method="GET" Call="HlPackage"/>
+<Route Url="/fhir/:ns/packages/:id" Method="DELETE" Call="HlPackageDelete"/>
 <!-- M18 phase 5: EDI schemas, DICOM, PubSub, workflow, service registry (Authz: reads HCMP_View, config writes HCMP_Config, worklist HCMP_Operate) -->
 <Route Url="/interop/:ns/schemas" Method="GET" Call="IxSchemas"/>
 <Route Url="/interop/:ns/schemas/render" Method="POST" Call="IxSchemaRender"/>
@@ -2507,6 +2530,147 @@ ClassMethod InteropDTLs(ns As %String) As %Status
 {
     set result = ##class(HCMP.Portal.Interop.Monitor).DTLs(ns, +%request.Get("system"), .sc)
     quit ..InteropReply(result, sc)
+}
+
+// ---- M18 phase 6: Health / FHIR (HCMP.Portal.Health). Errors "not licensed" -> 403, "not found" -> 404, other -> 400.
+
+ClassMethod HealthReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
+{
+    if $$$ISERR(sc) {
+        set text = $SYSTEM.Status.GetErrorText(sc)
+        set %response.Status = $SELECT(text [ "not licensed": "403 Forbidden", text [ "not found": "404 Not Found", 1: "400 Bad Request")
+        write {"error": (text)}.%ToJSON()
+        quit $$$OK
+    }
+    set %response.Status = okStatus
+    do ..HealthAudit(result)
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+/// ONE audit line for every successful Health write (any method but GET), from the request line: actor = user, target = namespace, message =
+/// "METHOD <path after /fhir/>" (+ the endpoint url / namespace name the handler reports). The request body is never logged.
+ClassMethod HealthAudit(result) [ Private ]
+{
+    quit:(%request.Method = "GET")
+    set tail = $PIECE($PIECE(%request.URL, "?"), "/fhir/", 2, *)
+    set ns = $PIECE(tail, "/", 1), msg = %request.Method _ " " _ tail
+    if ns = "namespaces" set ns = $SELECT($ISOBJECT(result): result.%Get("name"), 1: "")
+    if $ISOBJECT(result) && (result.%Get("url") '= "") set msg = msg _ " url=" _ result.%Get("url")
+    if %request.Get("action") '= "" set msg = msg _ " action=" _ %request.Get("action")
+    do ##class(HCMP.Data.AuditLog).Record($USERNAME, "health", $EXTRACT(msg, 1, 1000), ns)
+}
+
+ClassMethod HlInfo() As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Info(), $$$OK)
+}
+
+ClassMethod HlNamespaces() As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Namespaces(.sc), sc)
+}
+
+ClassMethod HlNamespaceCreate() As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).CreateNamespace(..Body().%Get("name"), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlSetup(ns As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Setup(ns, .sc), sc)
+}
+
+ClassMethod HlEndpoints(ns As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Endpoints(ns, .sc), sc)
+}
+
+ClassMethod HlEndpointCreate(ns As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).CreateEndpoint(ns, ..Body(), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlEndpoint(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Endpoint(ns, id, .sc), sc)
+}
+
+ClassMethod HlEndpointUpdate(ns As %String, id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Health).UpdateEndpoint(ns, id, ..Body(), .sc)
+    quit ..HealthReply(result, sc, $SELECT($ISOBJECT(result) && result.%Get("accepted"): "202 Accepted", 1: "200 OK"))
+}
+
+ClassMethod HlEndpointDelete(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).DeleteEndpoint(ns, id, $SELECT(%request.Get("action") = "": "delete", 1: %request.Get("action")), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlEndpointPackages(ns As %String, id As %String) As %Status
+{
+    set result = ##class(HCMP.Portal.Health).AddPackages(ns, id, ..Body().%Get("add"), .sc)
+    quit ..HealthReply(result, sc, $SELECT($ISOBJECT(result) && result.%Get("accepted"): "202 Accepted", 1: "200 OK"))
+}
+
+ClassMethod HlCounts(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Counts(ns, id, .sc), sc)
+}
+
+ClassMethod HlSearch(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Search(ns, id, %request.Get("type"), %request.Get("query"), .sc), sc)
+}
+
+ClassMethod HlReindex(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Reindex(ns, id, ..Body().%Get("types"), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlReindexStop(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).StopReindex(ns, id, .sc), sc)
+}
+
+ClassMethod HlJobs(ns As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Jobs(ns, .sc), sc)
+}
+
+ClassMethod HlJob(ns As %String, key As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Job(ns, key, .sc), sc)
+}
+
+ClassMethod HlPackages(ns As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Packages(ns, .sc), sc)
+}
+
+ClassMethod HlPackage(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Package(ns, id, .sc), sc)
+}
+
+ClassMethod HlPackageImport(ns As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).Import(ns, ..Body().%Get("path"), .sc), sc, "201 Created")
+}
+
+/// The .tgz arrives as the same multipart upload as certificates (lands in <mgr>/certs), is imported, then removed again.
+ClassMethod HlPackageUpload(ns As %String) As %Status
+{
+    set up = ##class(HCMP.Portal.Certificates).Upload(.sc)
+    if $$$ISERR(sc) quit ..HealthReply({}, sc)
+    set result = ##class(HCMP.Portal.Health).Import(ns, up.path, .sc)
+    do ##class(%File).Delete(up.path)
+    quit ..HealthReply(result, sc, "201 Created")
+}
+
+ClassMethod HlPackageDelete(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(HCMP.Portal.Health).DeletePackage(ns, id, .sc), sc)
 }
 
 ClassMethod Body() As %DynamicObject [ Private ]

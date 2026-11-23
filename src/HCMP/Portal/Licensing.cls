@@ -111,6 +111,8 @@ ClassMethod Features() As %DynamicObject
         "features": (f)
     }
     do r.%Set("community", $SYSTEM.License.KeyLicenseCapacity() [ "Community", "boolean")
+    // the Health/FHIR menu = feature `fhir` + this (never healthShare), HCMP.Portal.Health:Licensed
+    do r.%Set("hslib", ##class(%SYS.Namespace).Exists("HSLIB"), "boolean")
     do r.%Set("valid", status '= "Invalid", "boolean")
     quit r
 }

@@ -56,6 +56,8 @@ import { InteropTracePage } from './pages/InteropTrace'
 import { InteropBplEditorPage, InteropBplsPage } from './pages/InteropBpl'
 import { InteropRecMapEditorPage, InteropRecMapsPage } from './pages/InteropRecMap'
 import { InteropDeployPage } from './pages/InteropDeploy'
+import { HealthEndpointDetailPage, HealthEndpointsPage } from './pages/HealthEndpoints'
+import { HealthDataPage, HealthMaintenancePage, HealthPackagesPage } from './pages/HealthData'
 // M18 phase 5 + HCMP audit log
 import { InteropDicomPage, InteropSchemasPage } from './pages/InteropEdi'
 import { InteropPubSubPage, InteropRegistryPage, InteropWorkflowPage, InteropWorklistPage } from './pages/InteropServices'
@@ -180,6 +182,12 @@ function App() {
                 <Route path="/interop/credentials" element={<InteropCredentialsPage />} />
                 <Route path="/interop/default-settings" element={<InteropDefaultSettingsPage />} />
                 <Route path="/interop/lookup" element={<InteropLookupPage />} />
+                {/* M18 phase 6: Health / FHIR */}
+                <Route path="/health/endpoints" element={<HealthEndpointsPage />} />
+                <Route path="/health/endpoints/detail" element={<HealthEndpointDetailPage />} />
+                <Route path="/health/packages" element={<HealthPackagesPage />} />
+                <Route path="/health/data" element={<HealthDataPage />} />
+                <Route path="/health/maintenance" element={<HealthMaintenancePage />} />
                 {/* M18 phase 5 */}
                 <Route path="/interop/schemas" element={<InteropSchemasPage />} />
                 <Route path="/interop/dicom" element={<InteropDicomPage />} />
