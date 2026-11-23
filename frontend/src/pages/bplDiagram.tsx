@@ -176,7 +176,7 @@ function cols(n: BNode, path: number[], ctx: Ctx): Box {
   const bar = n.t === 'flow' || n.t === 'faulthandlers' || n.t === 'compensationhandlers'
   const w = Math.max(W, lanes.reduce((s, l) => s + l.w, 0) + CG * Math.max(0, lanes.length - 1))
   const laneH = Math.max(0, ...lanes.map((l) => l.h))
-  const head = leaf(n, path, ctx, bar ? { w: 120, h: 30, label: n.t === 'flow' ? 'flow (parallel)' : n.t } : {})
+  const head = leaf(n, path, ctx, bar ? { w: 150, h: H, label: n.t === 'flow' ? 'flow (parallel)' : n.t } : {})
   const h = head.h + GAP + laneH + GAP
   return {
     w,

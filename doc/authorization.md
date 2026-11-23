@@ -112,6 +112,10 @@ patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/.
 | `POST .../suspended/:id/edit-resubmit` | `HCMP_Messages` **and** `HCMP_Operate` (the second checked in the handler: one resource per rule) |
 | `POST/PUT/DELETE .../rules*` and `.../dtls*` (new class, save + compile, delete; M18 phase 3) | `HCMP_Config` |
 | `POST .../rules/:name/test` and `POST .../dtls/:name/test` (evaluate / transform; nothing is sent or stored) | `HCMP_Operate`; **plus `HCMP_Messages` when the input is an existing message (`messageId`), checked in the handler** because it reads a message body. Pasted text needs only Operate |
+| `POST/PUT/DELETE .../bpls*`, `.../recmaps*` (new, save + compile, regenerate, delete; M18 phase 4) and `POST .../deploy/export`, `.../deploy/preview`, `.../deploy/apply` | `HCMP_Config` |
+| `POST .../recmaps/:name/test` (parse pasted sample data; nothing stored) | `HCMP_Operate` |
+| `GET .../bpls*`, `.../recmaps*` | `HCMP_View` |
+| **Audit of Interoperability writes** | every successful non-GET `/interop/*` call writes one `HCMP.Data.AuditLog` row (category `interop`, actor = user, target = namespace, message `METHOD <path after the namespace>`), centrally in `Dispatch:InteropReply`. The request body is never logged. Shown in the audit list of Mirror > Config Sync (`GET /sync/audit`, HCMP_Mirror) |
 | `GET .../rules/:name`, `.../dtls/:name`, `.../props`, `.../classes` (definitions, property trees, class search) | `HCMP_View` (class metadata only, no message data) |
 | every other write: start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge (also the dry run), test request | `HCMP_Operate` |
 
