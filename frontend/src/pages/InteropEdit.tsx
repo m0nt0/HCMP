@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Field as TypedField, humanize, type FieldMeta } from '../components/ConfigForm'
+import { Field as TypedField, humanize, type FieldMeta, type RefSpec } from '../components/ConfigForm'
 import { Modal } from '../components/Modal'
 import { notify } from '../components/Notice'
 import { useLock } from '../lib/authz'
@@ -51,6 +51,13 @@ interface ProdSettings {
   settings: SettingMeta[]
 }
 
+/// Item settings that name another object of the same namespace/production: a search over that kind only.
+const SETTING_REFS: Record<string, Omit<RefSpec, 'scope'>> = {
+  Credentials: { kind: 'credential' },
+  TargetConfigNames: { kind: 'item', multi: true },
+  TargetConfigName: { kind: 'item' },
+}
+
 const key = (s: SettingMeta) => `${s.target}.${s.name}`
 const num = (v: string | number) => (v === '' || v == null ? undefined : Number(v))
 
@@ -70,7 +77,7 @@ function fieldMeta(s: SettingMeta): { kind: 'boolean' | 'integer' | 'enum' | 'st
 }
 
 /// The settings of one host/adapter/production grouped by category. draft/setDraft are keyed by "Target.Name".
-function SettingsForm({ settings, draft, setDraft, idPrefix, disabled }: { settings: SettingMeta[]; draft: Record<string, unknown>; setDraft: (d: Record<string, unknown>) => void; idPrefix: string; disabled?: boolean }) {
+function SettingsForm({ settings, draft, setDraft, idPrefix, disabled, scope }: { settings: SettingMeta[]; draft: Record<string, unknown>; setDraft: (d: Record<string, unknown>) => void; idPrefix: string; disabled?: boolean; scope?: string[] }) {
   const groups = useMemo(() => {
     const g = new Map<string, SettingMeta[]>()
     for (const s of settings) g.set(`${s.target === 'Adapter' ? 'Adapter: ' : ''}${s.category}`, [...(g.get(`${s.target === 'Adapter' ? 'Adapter: ' : ''}${s.category}`) ?? []), s])
@@ -97,7 +104,7 @@ function SettingsForm({ settings, draft, setDraft, idPrefix, disabled }: { setti
                   const v = draft[key(s)]
                   return (
                     <div key={key(s)} style={{ minWidth: 0 }}>
-                      <TypedField id={`${idPrefix}-${key(s)}`} name={s.name} meta={meta} kind={kind} label={s.label || humanize(s.name)} value={v} changed={String(v ?? '') !== String(s.value ?? '')} disabled={disabled} onChange={(nv) => setDraft({ ...draft, [key(s)]: nv })} />
+                      <TypedField id={`${idPrefix}-${key(s)}`} name={s.name} meta={meta} kind={kind} label={s.label || humanize(s.name)} value={v} changed={String(v ?? '') !== String(s.value ?? '')} disabled={disabled} onChange={(nv) => setDraft({ ...draft, [key(s)]: nv })} refSpec={scope && s.target !== 'Adapter' && SETTING_REFS[s.name] ? { ...SETTING_REFS[s.name], scope } : undefined} />
                       {!!s.overridden && String(v ?? '') !== String(s.default ?? '') && (
                         <button type="button" className="btn btn-ghost" disabled={disabled} style={{ minHeight: 28, height: 28, padding: '0 6px', fontSize: 13 }} onClick={() => setDraft({ ...draft, [key(s)]: s.default })}>
                           Use default ({String(s.default) || 'empty'})
@@ -137,10 +144,10 @@ export function ItemEditor({ ns, prod, item, onDone }: { ns: string; prod: strin
   const d = useApi<ItemDetail>(base)
   if (d.error) return <ErrorBox text={d.error} />
   if (!d.data) return <Loading />
-  return <ItemForm key={d.data.name} d={d.data} base={base} lock={lock} onDone={onDone} />
+  return <ItemForm key={d.data.name} d={d.data} base={base} scope={[ns, prod]} lock={lock} onDone={onDone} />
 }
 
-function ItemForm({ d, base, lock, onDone }: { d: ItemDetail; base: string; lock: { disabled?: true; title?: string }; onDone: (saved: boolean) => void }) {
+function ItemForm({ d, base, scope, lock, onDone }: { d: ItemDetail; base: string; scope: string[]; lock: { disabled?: true; title?: string }; onDone: (saved: boolean) => void }) {
   const [core, setCore] = useState({ enabled: d.enabled ? 1 : 0, poolSize: String(d.poolSize), comment: d.comment, category: d.category, schedule: d.schedule, logTraceEvents: d.logTraceEvents ? 1 : 0 })
   const [draft, setDraft] = useState<Record<string, unknown>>(() => initial(d.settings))
   const [error, setError] = useState<string | null>(null)
@@ -190,7 +197,7 @@ function ItemForm({ d, base, lock, onDone }: { d: ItemDetail; base: string; lock
         <TypedField id="ie-sched" name="Schedule" kind="string" label="Schedule" value={core.schedule} changed={core.schedule !== d.schedule} disabled={!!lock.disabled} onChange={set('schedule')} meta={{ type: 'string', help: 'Times to stop and restart the item, or @name of a schedule specification.' }} />
         <TypedField id="ie-comment" name="Comment" kind="string" label="Comment" value={core.comment} changed={core.comment !== d.comment} disabled={!!lock.disabled} onChange={set('comment')} meta={{ type: 'string', help: 'Free text shown next to the item.' }} />
       </div>
-      <SettingsForm settings={d.settings} draft={draft} setDraft={setDraft} idPrefix="is" disabled={!!lock.disabled} />
+      <SettingsForm settings={d.settings} draft={draft} setDraft={setDraft} idPrefix="is" disabled={!!lock.disabled} scope={scope} />
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <button type="button" className="btn" onClick={() => onDone(false)}>
           {dirty ? 'Discard' : 'Close'}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { DataTable } from '../components/DataTable'
+import { RefInput } from '../components/RefInput'
 import { PageHeader, RowMenu } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
@@ -43,7 +44,7 @@ export function MappingsPage() {
         style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}
       >
         <Field label="Namespace" id="mapns">
-          <input id="mapns" value={namespace} onChange={(e) => setNamespace(e.target.value)} className="input mono" style={MONO} />
+          <RefInput id="mapns" kind="namespace" value={namespace} onChange={setNamespace} className="input mono" />
         </Field>
         <button type="submit" className="btn btn-primary">
           Load
@@ -142,7 +143,7 @@ function MappingSection({
           <input id={`${id}-name`} placeholder={section.placeholder} value={name} onChange={(e) => setName(e.target.value)} required className="input mono" style={MONO} />
         </Field>
         <Field label="Database" id={`${id}-db`}>
-          <input id={`${id}-db`} value={database} onChange={(e) => setDatabase(e.target.value)} required className="input mono" style={MONO} />
+          <RefInput id={`${id}-db`} kind="database" value={database} onChange={setDatabase} required className="input mono" />
         </Field>
         <button type="submit" className="btn btn-primary" disabled={busy} {...lockConfig}>
           Add mapping

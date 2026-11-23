@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { RefInput } from '../components/RefInput'
 import { DataTable } from '../components/DataTable'
 import { Modal } from '../components/Modal'
 import { notify } from '../components/Notice'
@@ -502,7 +503,7 @@ function EntryDialog({ ns, e, onClose, onSaved }: { ns: string; e: { table: stri
       }}
     >
       <Field label="Table (a new name creates the table)" id="lk-table">
-        <input id="lk-table" className="input mono" value={f.table} onChange={(ev) => setF({ ...f, table: ev.target.value })} disabled={!e.isNew} />
+        <RefInput id="lk-table" kind="lookupTable" scope={[ns]} create="lookup table" className="input mono" value={f.table} onChange={(v) => setF({ ...f, table: v })} disabled={!e.isNew} />
       </Field>
       <Field label="Key" id="lk-key">
         <input id="lk-key" className="input mono" value={f.key} onChange={(ev) => setF({ ...f, key: ev.target.value })} disabled={!e.isNew} />

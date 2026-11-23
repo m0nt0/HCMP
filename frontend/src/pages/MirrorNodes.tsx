@@ -143,7 +143,7 @@ export function MirrorNodesPage() {
           { key: 'hostname', label: 'Host (Web Gateway)', placeholder: 'e.g. node2.example.com' },
           { key: 'webServerPort', label: 'Web Gateway port', type: 'number' },
           { key: 'useHttps', label: 'Use HTTPS', type: 'checkbox' },
-          { key: 'sslConfig', label: 'Client SSL/TLS configuration (for HTTPS)' },
+          { key: 'sslConfig', label: 'Client SSL/TLS configuration (for HTTPS)', refKind: 'sslConfig', refLocal: true },
           { key: 'username', label: 'IRIS username' },
           { key: 'password', label: 'IRIS password (leave blank on edit to keep the stored one)', type: 'password' },
         ]}

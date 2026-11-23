@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { apiFetch } from '../lib/apiClient'
 import { useNarrow } from '../lib/useNarrow'
+import type { RefKind } from '../lib/refKinds'
+import { RefInput } from './RefInput'
 
 /// Typed config forms (redesign wave B1). Field kinds come from the IRIS classes via GET /config-meta/:area
 /// (HCMP.Portal.ConfigMeta); a page only supplies optional groups/labels/units. Used by GenericConfig + SecuritySettings.
@@ -31,6 +33,15 @@ export interface FormMap {
   hide?: string[]
   /// false = fields outside `groups` are not shown at all (default: collapsed "Advanced")
   advanced?: boolean
+  /// string keys whose value is the name of an existing object (see RefSpec)
+  refs?: Record<string, RefSpec>
+}
+
+/// A string setting that names an existing object of `kind` (search dropdown); `scope` for namespace/production-scoped kinds.
+export interface RefSpec {
+  kind: RefKind
+  multi?: boolean
+  scope?: string[]
 }
 
 export const HIDDEN = /^(Name|CPFFile|CPFName|Comments|Flags|SectionHeader|Version\w*|\w+Present)$/
@@ -79,6 +90,7 @@ export function Field({
   changed,
   disabled,
   onChange,
+  refSpec,
 }: {
   id: string
   name: string
@@ -90,6 +102,7 @@ export function Field({
   changed: boolean
   disabled?: boolean
   onChange: (v: unknown) => void
+  refSpec?: RefSpec
 }) {
   const bad = invalid(kind, meta, value)
   const border = bad ? 'var(--danger)' : changed ? 'var(--accent)' : 'var(--border-strong)'
@@ -149,6 +162,8 @@ export function Field({
             </option>
           ))}
         </select>
+      ) : refSpec && kind === 'string' ? (
+        <RefInput id={id} kind={refSpec.kind} multi={refSpec.multi} scope={refSpec.scope} disabled={disabled} value={str} onChange={onChange} />
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', borderRadius: 'var(--radius-sm)', border: `1px solid ${border}`, minHeight: 40 }}>
           <input
@@ -211,6 +226,7 @@ export function FieldList({
           value={draft[k]}
           changed={String(draft[k] ?? '') !== String(base[k] ?? '')}
           disabled={disabledKeys.includes(k)}
+          refSpec={map.refs?.[k]}
           onChange={(v) => setDraft((d) => ({ ...d, [k]: v }))}
         />
       ))}

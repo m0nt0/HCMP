@@ -96,9 +96,9 @@ export function UsersPage() {
         { key: 'FullName', label: 'Full name' },
         { key: 'EmailAddress', label: 'Email address' },
         { key: 'PhoneNumber', label: 'Phone number' },
-        { key: 'PhoneProvider', label: 'Phone provider (SMS gateway)' },
-        { key: 'Roles', label: 'Roles', placeholder: 'comma-separated, e.g. %All' },
-        { key: 'NameSpace', label: 'Startup namespace' },
+        { key: 'PhoneProvider', label: 'Phone provider (SMS gateway)', refKind: 'phoneProvider' },
+        { key: 'Roles', label: 'Roles', placeholder: 'search roles, e.g. %All', refKind: 'role', refMulti: true },
+        { key: 'NameSpace', label: 'Startup namespace', refKind: 'namespace' },
         { key: 'Routine', label: 'Startup routine' },
         { key: 'Comment', label: 'Comment' },
         { key: 'ExpirationDate', label: 'Expiration date', type: 'date' },
@@ -140,8 +140,8 @@ export function RolesPage() {
       fields={[
         { key: 'Name', label: 'Name', onlyOnCreate: true },
         { key: 'Description', label: 'Description' },
-        { key: 'Resources', label: 'Resources', placeholder: 'e.g. %DB_USER:RW' },
-        { key: 'GrantedRoles', label: 'Granted Roles', placeholder: 'comma-separated' },
+        { key: 'Resources', label: 'Resources', placeholder: 'search resources, e.g. %DB_USER:RW', refKind: 'resource', refMulti: true, refPerm: 'R' },
+        { key: 'GrantedRoles', label: 'Granted Roles', placeholder: 'search roles', refKind: 'role', refMulti: true },
       ]}
     />
   )
@@ -213,11 +213,11 @@ export function ApplicationsPage() {
       ]}
       fields={[
         { key: 'Name', label: 'Path', placeholder: '/csp/myapp', onlyOnCreate: true },
-        { key: 'NameSpace', label: 'Namespace', placeholder: 'USER' },
+        { key: 'NameSpace', label: 'Namespace', placeholder: 'USER', refKind: 'namespace' },
         { key: 'Description', label: 'Description' },
         { key: 'DispatchClass', label: 'Dispatch Class' },
-        { key: 'Resource', label: 'Resource', placeholder: 'gating resource, e.g. %DB_USER' },
-        { key: 'MatchRoles', label: 'Match Roles', placeholder: 'comma-separated' },
+        { key: 'Resource', label: 'Resource', placeholder: 'gating resource, e.g. %DB_USER', refKind: 'resource' },
+        { key: 'MatchRoles', label: 'Match Roles', placeholder: 'search roles', refKind: 'role', refMulti: true },
         { key: 'LoginPage', label: 'Login Page' },
         { key: 'ChangePasswordPage', label: 'Change Password Page' },
         { key: 'ErrorPage', label: 'Error Page' },
@@ -388,8 +388,8 @@ export function NamespacesPage() {
       fields={[
         { key: 'name', label: 'Name', onlyOnCreate: true },
         { key: 'createDatabase', label: 'Create a new local database (named as below, or like the namespace if empty; in <mgr>/<name>/)', type: 'checkbox', onlyOnCreate: true },
-        { key: 'globalsDatabase', label: 'Globals Database', placeholder: 'existing database, or the new one’s name' },
-        { key: 'routinesDatabase', label: 'Routines Database', placeholder: 'defaults to Globals DB' },
+        { key: 'globalsDatabase', label: 'Globals Database', placeholder: 'existing database, or the new one’s name', refKind: 'database', refCreate: (v) => (v.createDatabase ? 'local database' : undefined) },
+        { key: 'routinesDatabase', label: 'Routines Database', placeholder: 'defaults to Globals DB', refKind: 'database' },
       ]}
     />
   )
@@ -485,7 +485,7 @@ export function X509CredentialsPage() {
         { key: 'PrivateKeyPath', label: 'Private Key (optional)', type: 'certFile', onlyOnCreate: true },
         { key: 'PrivateKeyPassword', label: 'Private Key Password', type: 'password', onlyOnCreate: true },
         { key: 'CAFile', label: 'CA Certificate', type: 'certFile' },
-        { key: 'OwnerList', label: 'Owners', placeholder: 'comma-separated usernames' },
+        { key: 'OwnerList', label: 'Owners', placeholder: 'search users', refKind: 'user', refMulti: true },
         { key: 'PeerNames', label: 'Allowed Peer Names', placeholder: 'comma-separated' },
       ]}
     />
@@ -556,7 +556,7 @@ export function OAuth2ClientsPage() {
         { key: 'Enabled', label: 'Enabled', type: 'checkbox' },
         { key: 'DefaultScope', label: 'Default Scope' },
         { key: 'IssuerEndpoint', label: 'Issuer Endpoint' },
-        { key: 'SSLConfiguration', label: 'SSL/TLS Configuration' },
+        { key: 'SSLConfiguration', label: 'SSL/TLS Configuration', refKind: 'sslConfig' },
         { key: 'SigningAlgorithm', label: 'Signing Algorithm' },
       ]}
     />
@@ -627,7 +627,7 @@ export function ServersPage() {
         { key: 'EnableMirror', label: 'Allow Mirror', type: 'checkbox' },
         { key: 'EnableCSP', label: 'Allow CSP/Web Gateway', type: 'checkbox' },
         { key: 'EnableSharding', label: 'Allow Sharding', type: 'checkbox' },
-        { key: 'SSLConfig', label: 'SSL/TLS Configuration' },
+        { key: 'SSLConfig', label: 'SSL/TLS Configuration', refKind: 'sslConfig' },
       ]}
     />
   )

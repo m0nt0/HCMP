@@ -22,6 +22,8 @@ export function setTarget(id: string | null) {
   target = id
 }
 
+export const getTarget = () => target
+
 const prefix = (local?: boolean) => (target && !local ? `/remote/${target}` : '')
 
 /// Remote 401 = this account does not exist (or has another password) there; only a local 401 ends the session.
