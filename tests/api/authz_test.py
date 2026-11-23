@@ -262,6 +262,7 @@ finally:
     for u in USERS:
         call("DELETE", "/users/" + u)
     call("DELETE", "/resources/zt_proberes")
+    call("DELETE", "/users/zt_probe")  # created when the admin/_SYSTEM gate probes really run POST /users
     call("DELETE", "/report-servers/zt_probe")
     call("POST", "/sql", {"namespace": "USER", "query": "DROP TABLE ZtAuthz.T"})
     call("DELETE", "/roles/ZtAuthzData")
