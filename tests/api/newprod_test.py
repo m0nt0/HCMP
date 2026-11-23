@@ -54,9 +54,16 @@ check("audited", "interoperability enabled in namespace " + NS in msgs and "POST
 
 c, r = call("DELETE", "/namespaces/" + NS); check("cleanup namespace", c == 200, r)
 c, r = call("DELETE", "/databases/%s?deleteFile=1" % NS); check("cleanup database", c == 200, r)
-# with mirror config sync on, the namespace reached the members too; sync never deletes there, so the test does
-import api
-for base in ("http://localhost:52774/api/hcmp", "http://localhost:52775/api/hcmp"):
+# enabling created the namespace's web apps (/csp/healthshare/<ns>...), which deleting the namespace does not remove; with
+# mirror config sync on, namespace and apps reached the members too, and sync never deletes there: clean all three nodes
+import api, urllib.parse
+for base in (api.BASE, "http://localhost:52774/api/hcmp", "http://localhost:52775/api/hcmp"):
     api.BASE = base
+    for w in call("GET", "/applications")[1] or []:
+        if str(w.get("name", "")).lower().startswith("/csp/healthshare/" + NS.lower()):
+            call("DELETE", "/applications/detail?name=" + urllib.parse.quote(w["name"], safe=""))
+    for r in call("GET", "/roles")[1] or []:  # %EnsRole_*_<NS>, also created by the enable
+        if r["name"].startswith("%EnsRole_") and r["name"].endswith("_" + NS):
+            call("DELETE", "/roles/" + urllib.parse.quote(r["name"], safe=""))
     call("DELETE", "/namespaces/" + NS); call("DELETE", "/databases/%s?deleteFile=1" % NS)
 print("%d/%d passed" % (passed, passed + failed))
