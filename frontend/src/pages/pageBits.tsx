@@ -28,7 +28,7 @@ export function YesNo({ value, yes = 'Yes', no = 'No' }: { value: unknown; yes?:
 }
 
 /// Label tied to its control via `id` (pass the same id to the input/select/textarea child).
-export function Field({ label, id, children, grow }: { label: string; id: string; children: ReactNode; grow?: boolean }) {
+export function Field({ label, id, children, grow }: { label: ReactNode; id: string; children: ReactNode; grow?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: grow ? '1 1 200px' : undefined, minWidth: 0 }}>
       <label htmlFor={id} style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-dim)' }}>

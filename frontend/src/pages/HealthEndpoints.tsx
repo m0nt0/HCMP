@@ -562,6 +562,13 @@ function ConfigForm({ ns, e, setup, locked, onSaved }: { ns: string; e: Endpoint
       setBusy(false)
     }
   }
+  // design system: readable label + the product's raw key in mono (the keys are what the FHIR docs use)
+  const human = (k: string) => k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ')
+  const labelFor = (k: string) => (
+    <>
+      {human(k)} <span className="mono" style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-faint)' }}>{k}</span>
+    </>
+  )
   const input = (prefix: 's.' | 't.', k: string, current: unknown, values?: string[]) => {
     const id = `fe-${prefix}${k}`
     const v = d[prefix + k]
@@ -570,12 +577,12 @@ function ConfigForm({ ns, e, setup, locked, onSaved }: { ns: string; e: Endpoint
       return (
         <label key={k} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, alignSelf: 'end', minHeight: 36 }}>
           <input type="checkbox" checked={v === true} onChange={(ev) => set(ev.target.checked)} disabled={!!locked.disabled} />
-          <span className="mono">{k}</span>
+          <span>{labelFor(k)}</span>
         </label>
       )
     }
     return (
-      <Field key={k} label={k} id={id}>
+      <Field key={k} label={labelFor(k)} id={id}>
         {values ? (
           <select id={id} className="input mono" value={String(v)} onChange={(ev) => set(ev.target.value)} disabled={!!locked.disabled}>
             {!values.includes(String(v)) && <option value={String(v)}>{String(v)}</option>}
