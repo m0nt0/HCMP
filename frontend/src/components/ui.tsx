@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { relativeTime } from '../lib/relativeTime'
 
 /// Small shared presentational pieces (redesign wave A). Every page should use these instead of
@@ -70,8 +70,17 @@ export function RelTime({ value }: { value: unknown }) {
 
 /// ⋯ button + menu. Children are plain <button>s (styled by .rowmenu button; add className="menu-danger" for
 /// Delete); clicking any of them closes the menu. Keyboard: Enter/Space opens, arrows/Home/End move, Esc closes.
-export function RowMenu({ label, children }: { label: string; children: ReactNode }) {
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null)
+/// trigger: render your own opener (rail tile, top-bar chip) instead of the ⋯ button; side 'right' opens beside it.
+/// Right-click / the Menu key (contextmenu) also opens it.
+export type MenuTrigger = (p: {
+  ref: RefObject<HTMLButtonElement | null>
+  toggle: () => void
+  onContextMenu: (e: ReactMouseEvent) => void
+  'aria-haspopup': 'menu'
+  'aria-expanded': boolean
+}) => ReactNode
+export function RowMenu({ label, children, trigger: renderTrigger, side }: { label: string; children: ReactNode; trigger?: MenuTrigger; side?: 'right' }) {
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right?: number; left?: number } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const close = (refocus = false) => {
@@ -98,6 +107,7 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
 
   const open = () => {
     const r = trigger.current!.getBoundingClientRect()
+    if (side === 'right') return setPos({ top: Math.min(r.top, window.innerHeight - 280), left: r.right + 6 })
     const below = window.innerHeight - r.bottom > 200
     setPos({ ...(below ? { top: r.bottom + 4 } : { bottom: window.innerHeight - r.top + 4 }), right: window.innerWidth - r.right })
   }
@@ -119,8 +129,14 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
     } else if (e.key === 'Tab') close()
   }
 
+  const toggle = () => (pos ? close() : open())
+  const onContextMenu = (e: ReactMouseEvent) => {
+    e.preventDefault()
+    open()
+  }
   return (
     <>
+      {renderTrigger ? renderTrigger({ ref: trigger, toggle, onContextMenu, 'aria-haspopup': 'menu', 'aria-expanded': pos !== null }) : (
       <button
         ref={trigger}
         type="button"
@@ -136,6 +152,7 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
           <circle cx="19" cy="12" r="1.8" />
         </svg>
       </button>
+      )}
       {pos && (
         <div
           ref={menu}

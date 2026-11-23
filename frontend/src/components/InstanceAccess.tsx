@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { can } from '../lib/authzGate'
 import { apiFetch, hasRemoteAuth, probeInstance, setRemoteAuth } from '../lib/apiClient'
 import { instanceLabel, useTarget, type Instance } from '../lib/target'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -56,59 +58,82 @@ export function InstanceLogin({ instance, onClose, rejected }: { instance: Insta
   )
 }
 
-/// Actions of the "Managing <instance>" banner: sign in as another account there, go back to the own login, remove it.
-export function InstanceActions({ instance, canRemove }: { instance: Instance; canRemove: boolean }) {
-  const { select, reload } = useTarget()
-  const [login, setLogin] = useState(false)
-  const [removing, setRemoving] = useState(false)
+/// The actions on one other instance, shared by the rail tile menu, the top-bar chip and the Instances page:
+/// items(instance) = the menuitem buttons (inside a RowMenu), dialogs = the sign-in / remove dialogs to render once.
+export function useInstanceActions() {
+  const { select, reload, localMe, selected } = useTarget()
+  const navigate = useNavigate()
+  const [login, setLogin] = useState<Instance | null>(null)
+  const [removing, setRemoving] = useState<Instance | null>(null)
   const [error, setError] = useState('')
+  const canRemove = can(localMe, 'HCMP_Mirror')
   const remove = async () => {
+    if (!removing) return
     try {
-      await apiFetch(`/nodes/${instance.id}`, { method: 'DELETE' }, true) // the registry lives on THIS instance
-      setRemoteAuth(instance.id, null)
-      select(null)
+      await apiFetch(`/nodes/${removing.id}`, { method: 'DELETE' }, true) // the registry lives on THIS instance
+      setRemoteAuth(removing.id, null)
+      if (selected?.id === removing.id) select(null)
+      setRemoving(null)
       reload()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
   }
-  return (
-    <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
-      <button className="btn btn-ghost" onClick={() => setLogin(true)}>
+  const items = (i: Instance) => (
+    <>
+      <button role="menuitem" disabled={selected?.id === i.id} onClick={() => select(i.id)}>
+        {selected?.id === i.id ? 'Open (current)' : 'Open'}
+      </button>
+      <button role="menuitem" onClick={() => setLogin(i)}>
         Sign in as another user…
       </button>
-      {hasRemoteAuth(instance.id) && (
+      {hasRemoteAuth(i.id) && (
         <button
-          className="btn btn-ghost"
+          role="menuitem"
           onClick={() => {
-            setRemoteAuth(instance.id, null)
+            setRemoteAuth(i.id, null)
             window.location.reload()
           }}
         >
           Use my own login
         </button>
       )}
+      <button role="menuitem" onClick={() => navigate('/instances')}>
+        Manage instances…
+      </button>
       {canRemove && (
-        <button className="btn btn-ghost" onClick={() => setRemoving(true)}>
+        <button
+          role="menuitem"
+          className="menu-danger"
+          onClick={() => {
+            setError('')
+            setRemoving(i)
+          }}
+        >
           Remove from list…
         </button>
       )}
-      {login && <InstanceLogin instance={instance} onClose={() => setLogin(false)} />}
+    </>
+  )
+  const dialogs = (
+    <>
+      {login && <InstanceLogin instance={login} onClose={() => setLogin(null)} />}
       {removing && (
         <ConfirmDialog
-          title={`Remove ${instanceLabel(instance)}`}
+          title={`Remove ${instanceLabel(removing)}`}
           consequence={
             <>
-              Removes <b className="mono">{instance.hostname}:{instance.webServerPort}</b> from the instances HCMP manages from here. Nothing
+              Removes <b className="mono">{removing.hostname}:{removing.webServerPort}</b> from the instances HCMP manages from here. Nothing
               changes on that instance: HCMP stays installed there and can be added again.
             </>
           }
           confirmLabel="Remove"
           error={error || undefined}
           onConfirm={remove}
-          onClose={() => setRemoving(false)}
+          onClose={() => setRemoving(null)}
         />
       )}
-    </span>
+    </>
   )
+  return { items, dialogs, openLogin: setLogin }
 }

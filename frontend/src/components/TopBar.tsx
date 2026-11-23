@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { apiFetch } from '../lib/apiClient'
+import { apiFetch, hasRemoteAuth, remoteUser, setRemoteAuth } from '../lib/apiClient'
+import { useAuth } from '../lib/auth'
 import { useLicense } from '../lib/license'
 import { isEnabled, type FeatureName } from '../lib/licenseGate'
 import { useMirrorStatus } from '../lib/useMirrorStatus'
 import { useTheme } from '../lib/theme'
 import { instanceLabel, useTarget } from '../lib/target'
+import { useInstanceActions } from './InstanceAccess'
 import { LicenseBadge } from './LicenseBadge'
+import { RowMenu } from './ui'
 import { MenuIcon, MoonIcon, SearchIcon, SunIcon } from './icons'
 import { groups } from './Sidebar'
 
@@ -179,11 +182,7 @@ export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTM
       </label>
       <div className="topbar-spacer" />
       <div className="topbar-right">
-        {selected && (
-          <span className="pill target-pill" title={`All calls go to ${selected.hostname}:${selected.webServerPort}`}>
-            Managing {instanceLabel(selected)}
-          </span>
-        )}
+        {selected && <TargetChip />}
         {health && (
           <span className="pill" title={mirror.status === 'ready' && mirror.data.isMember ? `Mirror ${mirror.data.mirrorName}` : 'Not a mirror member'}>
             <span
@@ -211,5 +210,66 @@ export function TopBar({ menuRef, drawerOpen, onMenu }: { menuRef: RefObject<HTM
         </button>
       </div>
     </header>
+  )
+}
+
+/// The instance being managed: one compact chip (name · account · lock when plain http) whose menu has the details and
+/// the account actions. Replaces the old full-width banner (design board "Instances: proposal").
+function TargetChip() {
+  const { selected, select, localMe } = useTarget()
+  const { credentials } = useAuth()
+  const { openLogin, dialogs } = useInstanceActions()
+  if (!selected) return null
+  const who = remoteUser(selected.id) ?? credentials?.username ?? localMe?.username
+  return (
+    <>
+      <RowMenu
+        label={`Managing ${instanceLabel(selected)}`}
+        trigger={({ ref, toggle, onContextMenu, ...aria }) => (
+          <button ref={ref} type="button" className="pill target-pill" onClick={toggle} onContextMenu={onContextMenu} {...aria}
+            aria-label={`Managing ${instanceLabel(selected)} as ${who}${selected.useHttps ? '' : ', plain http'}`}>
+            <span className="dot" aria-hidden="true" style={{ background: 'var(--warning)' }} />
+            {instanceLabel(selected)}
+            <span style={{ fontWeight: 400 }}>· {who}</span>
+            {!selected.useHttps && (
+              <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
+            )}
+          </button>
+        )}
+      >
+        <div className="rowmenu-head" role="presentation">
+          <strong>Managing {instanceLabel(selected)}</strong>
+          <span className="mono">
+            {selected.hostname}:{selected.webServerPort}
+          </span>
+          <span>
+            as {who}
+            {remoteUser(selected.id) ? ' (instance login)' : ' (your login)'}
+          </span>
+          {!selected.useHttps && <span style={{ color: 'var(--warning)' }}>Plain http: the password crosses the network unencrypted.</span>}
+        </div>
+        <button role="menuitem" onClick={() => openLogin(selected)}>
+          Sign in as another user…
+        </button>
+        {hasRemoteAuth(selected.id) && (
+          <button
+            role="menuitem"
+            onClick={() => {
+              setRemoteAuth(selected.id, null)
+              window.location.reload()
+            }}
+          >
+            Use my own login
+          </button>
+        )}
+        <button role="menuitem" onClick={() => select(null)}>
+          Back to this instance
+        </button>
+      </RowMenu>
+      {dialogs}
+    </>
   )
 }

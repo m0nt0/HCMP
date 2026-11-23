@@ -178,7 +178,7 @@ export const groups: Group[] = [
     key: 'hcmp',
     label: 'HCMP',
     icon: <ShieldIcon />,
-    leaves: [{ label: 'Audit Log', to: '/audit-log', needs: 'HCMP_Security' }],
+    leaves: [{ label: 'Instances', to: '/instances' }, { label: 'Audit Log', to: '/audit-log', needs: 'HCMP_Security' }],
   },
   // M15 unblocked parity
   {

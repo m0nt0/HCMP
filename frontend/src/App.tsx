@@ -62,6 +62,7 @@ import { HealthDataPage, HealthMaintenancePage, HealthPackagesPage } from './pag
 import { InteropDicomPage, InteropSchemasPage } from './pages/InteropEdi'
 import { InteropPubSubPage, InteropRegistryPage, InteropWorkflowPage, InteropWorklistPage } from './pages/InteropServices'
 import { AuditLogPage } from './pages/AuditLog'
+import { InstancesPage } from './pages/Instances'
 // M15 unblocked parity
 import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
 
@@ -196,6 +197,7 @@ function App() {
                 <Route path="/interop/worklist" element={<InteropWorklistPage />} />
                 <Route path="/interop/registry" element={<InteropRegistryPage />} />
                 <Route path="/audit-log" element={<AuditLogPage />} />
+                <Route path="/instances" element={<InstancesPage />} />
                 {/* M15 unblocked parity */}
                 <Route path="/encryption" element={<EncryptionPage />} />
                 <Route path="/mft-connections" element={<MFTPage />} />

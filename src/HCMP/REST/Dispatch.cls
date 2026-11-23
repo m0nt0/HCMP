@@ -1520,6 +1520,7 @@ ClassMethod EncryptionKeyFile(file As %String) As %Status
 
 ClassMethod MirrorMonitor() As %Status
 {
+    do ##class(HCMP.Portal.Nodes).KickAutoRegister()
     write ##class(HCMP.Portal.Mirror).Monitor().%ToJSON()
     quit $$$OK
 }
@@ -1857,6 +1858,7 @@ ClassMethod RemoteProxy(id As %String, path As %String) As %Status
 
 ClassMethod InstancesList() As %Status
 {
+    do ##class(HCMP.Portal.Nodes).KickAutoRegister() // mirror members join the instance rail by themselves
     write ##class(HCMP.Portal.Nodes).Instances().%ToJSON()
     quit $$$OK
 }

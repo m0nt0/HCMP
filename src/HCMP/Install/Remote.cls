@@ -190,7 +190,7 @@ ClassMethod CheckAtelier(code As %Integer, resp As %DynamicObject, what As %Stri
 }
 
 /// Default (unverified-server) client SSL configuration for https targets.
-ClassMethod ClientSSL() As %String [ Private ]
+ClassMethod ClientSSL() As %String
 {
     new $namespace
     set $namespace = "%SYS"

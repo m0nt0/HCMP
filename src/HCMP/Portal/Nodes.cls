@@ -224,4 +224,53 @@ ClassMethod Suggestions() As %DynamicArray
     quit result
 }
 
+/// Mirror members are added to the instance registry automatically, but ONLY at an address where HCMP answers (the
+/// registry is about HCMP instances): for each member not registered yet, try its mirror address on 443/https, 80 and
+/// 52773; the first where /api/hcmp/health answers (200, or 401 = HCMP is there and wants a login) is registered,
+/// named after the member. Nothing is added when no candidate answers. Primary only; once per member per 10 minutes.
+ClassMethod AutoRegister() As %Integer
+{
+    set added = 0
+    quit:'$SYSTEM.Mirror.IsPrimary() added
+    set now = $ZDATETIME($HOROLOG, -2), it = ..Suggestions().%GetIterator()
+    while it.%GetNext(, .s) {
+        continue:(s.registered || (s.address = ""))
+        continue:((now - $GET(^HCMP.AutoReg(s.memberName))) < 600)
+        set ^HCMP.AutoReg(s.memberName) = now
+        for cand = $LISTBUILD(443, 1), $LISTBUILD(80, 0), $LISTBUILD(52773, 0) {
+            set port = $LIST(cand, 1), https = $LIST(cand, 2)
+            continue:'..Answers(s.address, port, https)
+            set r = ..Create({"hostname": (s.address), "webServerPort": (port), "useHttps": (https), "sslConfig": ($SELECT(https: ##class(HCMP.Install.Remote).ClientSSL(), 1: "")),
+                "displayName": (s.memberName), "mirrorMemberName": (s.memberName)}, .sc)
+            if $$$ISOK(sc) {
+                set added = added + 1
+                do ##class(HCMP.Data.AuditLog).Record("system", "nodes", "mirror member " _ s.memberName _ " added automatically at " _ s.address _ ":" _ port, s.address)
+            }
+            quit
+        }
+    }
+    quit added
+}
+
+/// 1 when HCMP answers at host:port (its health endpoint exists: 200, or 401 = it needs a login).
+ClassMethod Answers(host As %String, port As %Integer, https As %Boolean) As %Boolean
+{
+    set ok = 0
+    try {
+        set req = ##class(%Net.HttpRequest).%New(), req.Server = host, req.Port = port, req.OpenTimeout = 3, req.Timeout = 5
+        if https set req.Https = 1, req.SSLConfiguration = ##class(HCMP.Install.Remote).ClientSSL()
+        set:$$$ISOK(req.Get("/api/hcmp/health")) ok = ($LISTFIND($LISTBUILD(200, 401), req.HttpResponse.StatusCode) > 0)
+    } catch {}
+    quit ok
+}
+
+/// Fire-and-forget AutoRegister in the background (probing can take seconds); never fails the caller.
+ClassMethod KickAutoRegister()
+{
+    try {
+        quit:'$SYSTEM.Mirror.IsPrimary()
+        job ##class(HCMP.Portal.Nodes).AutoRegister()
+    } catch {}
+}
+
 }
