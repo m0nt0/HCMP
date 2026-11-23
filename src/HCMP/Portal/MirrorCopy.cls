@@ -120,12 +120,20 @@ ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicOb
     set ^HCMP.MirrorCopy(id, "f", "mirrorDBName") = ##class(SYS.Database).%OpenId(dir).MirrorDBName
     set ^HCMP.MirrorCopy(id, "f", "actor") = $USERNAME, ^HCMP.MirrorCopy(id, "f", "startedUTC") = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
     set ^HCMP.MirrorCopy(id, "o", "stagingDir") = payload.stagingDir
+    set ^HCMP.MirrorCopy(id, "o", "replace") = ''payload.replaceExisting
+    // members without a stored service account are called with the starter's own login: hand it to the job encrypted,
+    // the job deletes it as soon as it has read it
+    if $ISOBJECT($GET(%request)) set ^HCMP.MirrorCopy(id, "o", "auth") = ##class(HCMP.Util.Secrets).Encrypt(%request.GetCgiEnv("HTTP_AUTHORIZATION"))
     job ##class(HCMP.Portal.MirrorCopy).Run(id)
     quit {"ok": true, "copyId": (id)}
 }
 
 ClassMethod Run(id As %String)
 {
+    new %HCMPCallerAuth
+    set enc = $GET(^HCMP.MirrorCopy(id, "o", "auth"))
+    kill ^HCMP.MirrorCopy(id, "o", "auth")
+    set:(enc '= "") %HCMPCallerAuth = ##class(HCMP.Util.Secrets).Decrypt(enc)
     try { do ..Execute(id) } catch ex { do ..Finish(id, "Failed", ex.DisplayString()) }
 }
 
@@ -231,7 +239,7 @@ ClassMethod SendTo(id As %String, node As HCMP.Data.Node, member As %String, bdi
     for {
         set rel = $ORDER(files(rel)) quit:rel=""
         set size = $LIST(files(rel), 1)
-        set r = ##class(HCMP.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/begin", {"directory": (dir), "name": (^HCMP.MirrorCopy(id, "f", "name")), "size": (size), "sha256": ($LIST(files(rel), 2)), "group": ("j" _ id), "file": (rel), "total": (total)}, .sc, , 60)
+        set r = ##class(HCMP.Portal.Nodes).Call(node, "POST", "/mirror/copy/receive/begin", {"directory": (dir), "name": (^HCMP.MirrorCopy(id, "f", "name")), "size": (size), "sha256": ($LIST(files(rel), 2)), "group": ("j" _ id), "file": (rel), "total": (total), "replace": (+$GET(^HCMP.MirrorCopy(id, "o", "replace")))}, .sc, , 60)
         if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) quit }
         if r.alreadyActive { set msg = "Already an active mirrored database on this member" quit }
         set token = r.token, off = 0, stream = ##class(%Stream.FileBinary).%New()
@@ -292,8 +300,8 @@ ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %Dy
         set sc = $$$ERROR($$$GeneralError, dir _ "IRIS.DAT exists but is not a configured database; remove it or use Activate + Catch up")
     } elseif ..Configured(dir) {
         set db = ##class(SYS.Database).%OpenId(dir)
-        if 'db.Mirrored {
-            set sc = $$$ERROR($$$GeneralError, "A non-mirrored database already exists at " _ dir _ "; delete it first")
+        if 'db.Mirrored && 'payload.replace {
+            set sc = $$$ERROR($$$GeneralError, "A non-mirrored database already exists at " _ dir _ " on this member: start the copy again with 'replace the members' database' (its file is kept as IRIS.DAT.pre-mirror-<time>)")
         } elseif db.InActiveMirror && 'db.MirrorActivationRequired {
             quit {"ok": true, "alreadyActive": true}
         }
@@ -308,7 +316,7 @@ ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %Dy
     set file = ..RxDir(group) _ rel
     do ##class(%File).CreateDirectoryChain(##class(%File).GetDirectory(file))
     do ##class(%File).Delete(file)
-    set ^HCMP.MirrorCopy("rx", token) = $LISTBUILD(dir, name, file, size, payload.sha256, group)
+    set ^HCMP.MirrorCopy("rx", token) = $LISTBUILD(dir, name, file, size, payload.sha256, group, +payload.replace)
     quit {"ok": true, "token": (token)}
 }
 
@@ -367,7 +375,7 @@ ClassMethod ReceiveFinish(payload As %DynamicObject, Output sc As %Status) As %D
     if (##class(%File).GetFileSize(file) '= $LIST(rx, 4)) || (..HashFile(file) '= $LIST(rx, 5)) {
         set sc = $$$ERROR($$$GeneralError, "Received file is incomplete or its sha256 does not match")
     } elseif install {
-        set sc = ..Install(dir, name, ..RxDir(group))
+        set sc = ..Install(dir, name, ..RxDir(group), +$LISTGET(rx, 7))
     } else {
         quit {"ok": true}
     }
@@ -377,14 +385,21 @@ ClassMethod ReceiveFinish(payload As %DynamicObject, Output sc As %Status) As %D
 }
 
 /// bdir = the received backup directory (manifest.json + one dir per database).
-ClassMethod Install(dir As %String, name As %String, bdir As %String) As %Status [ Private ]
+ClassMethod Install(dir As %String, name As %String, bdir As %String, replace As %Boolean = 0) As %Status [ Private ]
 {
-    set existed = ..Configured(dir), cfgCreated = 0, sc = $$$OK
+    set existed = ..Configured(dir), cfgCreated = 0, sc = $$$OK, kept = ""
     if '##class(%File).Exists(bdir _ "manifest.json") {
         quit $$$ERROR($$$GeneralError, "The received files are not an online backup (no manifest.json)")
     }
     if existed {
-        if ##class(SYS.Database).%OpenId(dir).Mounted set sc = ##class(SYS.Database).DismountDatabase(dir)
+        set db = ##class(SYS.Database).%OpenId(dir), wasMirrored = db.Mirrored
+        if 'wasMirrored && 'replace quit $$$ERROR($$$GeneralError, "A non-mirrored database already exists at " _ dir)
+        if db.Mounted set sc = ##class(SYS.Database).DismountDatabase(dir)
+        // replacing a non-mirrored database: never delete it, keep its file next to the new one
+        if $$$ISOK(sc) && 'wasMirrored {
+            set kept = dir _ "IRIS.DAT.pre-mirror-" _ $TRANSLATE($ZDATETIME($HOROLOG, 8), " :", "-")
+            set:'##class(%File).Rename(dir _ "IRIS.DAT", kept) sc = $$$ERROR($$$GeneralError, "Could not keep the existing " _ dir _ "IRIS.DAT aside")
+        }
     } else {
         set:'##class(%File).DirectoryExists(dir) sc = ##class(%File).CreateDirectoryChain(dir)
         set props("Directory") = dir
@@ -404,6 +419,12 @@ ClassMethod Install(dir As %String, name As %String, bdir As %String) As %Status
         if ##class(SYS.Database).%ExistsId(dir), ##class(SYS.Database).%OpenId(dir).Mounted do ##class(SYS.Database).DismountDatabase(dir)
         do:cfgCreated ##class(Config.Databases).Delete(name)
         do:'existed ##class(%File).Delete(dir _ "IRIS.DAT")
+        // put the member's own database back exactly as it was
+        if kept '= "" {
+            do ##class(%File).Delete(dir _ "IRIS.DAT")
+            do ##class(%File).Rename(kept, dir _ "IRIS.DAT")
+            do ##class(SYS.Database).MountDatabase(dir)
+        }
         set sc = err
     }
     quit sc
@@ -416,6 +437,8 @@ ClassMethod ActivateDir(dir As %String) As %Status [ Private ]
 {
     set db = ##class(SYS.Database).%OpenId(dir)
     quit:'$ISOBJECT(db) $$$ERROR($$$GeneralError, dir _ " is not a configured database")
+    // the process may still hold this object from before the restore (same oref, stale Mirrored/Mounted): re-read it
+    do db.%Reload()
     quit:'db.Mirrored $$$ERROR($$$GeneralError, dir _ " carries no mirror information (not a copy of a mirrored database)")
     if 'db.Mounted {
         set sc = ##class(SYS.Database).MountDatabase(dir, 0, 0, 0)

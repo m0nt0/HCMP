@@ -147,6 +147,9 @@ ClassMethod Call(node As HCMP.Data.Node, method As %String, path As %String, bod
         do req.SetHeader("Authorization", "Basic " _ $SYSTEM.Encryption.Base64Encode(node.IRISUsername _ ":" _ ##class(HCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted)))
     } elseif $ISOBJECT($GET(%request)) {
         do req.SetHeader("Authorization", %request.GetCgiEnv("HTTP_AUTHORIZATION"))
+    } elseif $GET(%HCMPCallerAuth) '= "" {
+        // a background job (mirror copy) started by a user: it carries that user's login, handed over by the starter
+        do req.SetHeader("Authorization", %HCMPCallerAuth)
     }
     if $ISOBJECT(body) {
         set req.ContentType = "application/json"
@@ -158,7 +161,7 @@ ClassMethod Call(node As HCMP.Data.Node, method As %String, path As %String, bod
     set obj = {}
     try { set obj = {}.%FromJSON(req.HttpResponse.Data) } catch {}
     if code >= 400 {
-        set sc = $$$ERROR($$$GeneralError, "HTTP " _ code _ $SELECT(code = 401: " (credentials rejected)", obj.error '= "": ": " _ obj.error, 1: ""))
+        set sc = $$$ERROR($$$GeneralError, "HTTP " _ code _ $SELECT(code = 401: " (credentials rejected by " _ node.Hostname _ $SELECT(node.IRISUsername = "": ": no service account is stored, so your login was used; use an account valid there or store one in Mirror > Nodes)", 1: ": check the service account in Mirror > Nodes)"), obj.error '= "": ": " _ obj.error, 1: ""))
     }
     quit obj
 }

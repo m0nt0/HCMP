@@ -463,6 +463,22 @@ export function MirrorMonitorPage() {
                   <span className="mono">{m.member}</span>: {m.state}{m.message ? ` — ${m.message}` : ''}
                 </div>
               ))}
+              {(j.state === 'Partial' || j.state === 'Failed') && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, marginLeft: 16 }}>
+                  <button {...lockMirror} className="btn" style={small} onClick={() => setConfirm({
+                    title: `Retry the copy of ${j.directory}`,
+                    message: 'Copies the database again to the members that did not get it (members where it is already active are skipped).',
+                    label: 'Retry copy', tone: 'primary', path: '/mirror/copy', body: { directory: j.directory },
+                  })}>Retry copy</button>
+                  {j.members.some((m) => (m.message ?? '').includes('non-mirrored database already exists')) && (
+                    <button {...lockMirror} className="btn btn-danger" style={small} onClick={() => setConfirm({
+                      title: `Replace the members' ${j.directory}`,
+                      message: `On the members that already have their own (non-mirrored) database at ${j.directory}, it is replaced by the mirrored copy. Nothing is deleted: each member keeps its old file next to it as IRIS.DAT.pre-mirror-<time>, and gets it back automatically if the copy fails there.`,
+                      label: 'Replace and copy', tone: 'danger', path: '/mirror/copy', body: { directory: j.directory, replaceExisting: true },
+                    })}>Replace the members' database…</button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
