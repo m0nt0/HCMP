@@ -37,6 +37,21 @@ ClassMethod Setup(verbose As %Boolean = 0) As %Status
     // registry is unique on host+port: rebuild the index so an upgraded install enforces it on existing rows
     kill:$$$ISOK(sc) ^HCMP.Data.NodeI("HostnameIdx") // the old host-only index, no longer defined
     set:$$$ISOK(sc) sc = ##class(HCMP.Data.Node).%BuildIndices()
+    // Interoperability pages run HCMP code inside each interop namespace: map it now, at install time, so a read never has to
+    // change the namespace configuration (namespaces enabled later are still mapped on first use)
+    // only namespaces that actually hold a production: HealthShare system namespaces (HSLIB, HSSYS, ...) are left alone
+    if $$$ISOK(sc) && ##class(HCMP.Portal.Interop.Util).Licensed() {
+        set it = ##class(HCMP.Portal.Interop.Util).Namespaces(.nsc).%GetIterator()
+        while $$$ISOK(sc) && it.%GetNext(, .n) {
+            // read with an extended reference: HCMP code cannot run in that namespace until it is mapped (Namespaces' own
+            // production lookup would come back empty); a protected/library namespace just counts as "no production"
+            set prod = ""
+            try { set prod = $GET(^|n.name|Ens.Configuration("csp", "LastProduction")) } catch { }
+            continue:(prod = "")
+            set sc = ##class(HCMP.Portal.Interop.Util).EnsureMapped(n.name)
+            do:$$$ISOK(sc) ..Note(.log, "HCMP mapped into interoperability namespace " _ n.name)
+        }
+    }
     if $$$ISOK(sc) {
         set ^HCMP.Install("runs") = $increment(^HCMP.Install("runs")), ^HCMP.Install("version") = ..#Version
         do ..Note(.log, "settings and data globals kept as they were")
@@ -90,8 +105,17 @@ ClassMethod Uninstall(deleteData As %Boolean = 0) As %Status
     for n = ..#StaticRole, "HCMP_Administrator", "HCMP_Operator", "HCMP_Viewer" {
         if ##class(Security.Roles).Exists(n) { do ##class(Security.Roles).Delete(n) write "role ", n, " removed", ! }
     }
-    for n = "HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror" {
+    for n = "HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror", "HCMP_Messages" {
         if ##class(Security.Resources).Exists(n) { do ##class(Security.Resources).Delete(n) write "resource ", n, " removed", ! }
+    }
+    // the Interoperability pages map package HCMP + routines HCMP.* into each interop namespace on first use: remove them
+    do ##class(%SYS.Namespace).ListAll(.all)
+    set ns = ""
+    for {
+        set ns = $ORDER(all(ns))
+        quit:ns=""
+        if ##class(Config.MapPackages).Exists(ns, "HCMP") { do ##class(Config.MapPackages).Delete(ns, "HCMP") write "package mapping HCMP removed from ", ns, ! }
+        if ##class(Config.MapRoutines).Exists(ns, "HCMP.*") { do ##class(Config.MapRoutines).Delete(ns, "HCMP.*") write "routine mapping HCMP.* removed from ", ns, ! }
     }
     kill ^HCMP.Install
     if deleteData {
@@ -168,7 +192,7 @@ ClassMethod SetupFrontend(ByRef log) As %Status
 /// SYS.* check the caller's own privileges), so a role can really do what its HCMP resources allow.
 ClassMethod SetupSecurity(ByRef log) As %Status
 {
-    set resources = $LISTBUILD("HCMP_View|Read any HCMP page", "HCMP_Operate|HCMP runtime operations: processes, locks, sessions, tasks, mount/dismount, SQL, globals", "HCMP_Security|HCMP security administration: users, roles, applications, SSL, encryption, licence", "HCMP_Config|HCMP system configuration: namespaces, databases, mappings, Config areas", "HCMP_Mirror|HCMP mirror topology, node registry, config sync, remote install, sharding")
+    set resources = $LISTBUILD("HCMP_View|Read any HCMP page", "HCMP_Operate|HCMP runtime operations: processes, locks, sessions, tasks, mount/dismount, SQL, globals", "HCMP_Security|HCMP security administration: users, roles, applications, SSL, encryption, licence", "HCMP_Config|HCMP system configuration: namespaces, databases, mappings, Config areas", "HCMP_Mirror|HCMP mirror topology, node registry, config sync, remote install, sharding", "HCMP_Messages|HCMP interoperability message contents (bodies may hold patient data)")
     for i = 1:1:$LISTLENGTH(resources) {
         set name = $PIECE($LIST(resources, i), "|"), desc = $PIECE($LIST(resources, i), "|", 2)
         if ##class(Security.Resources).Exists(name) {
@@ -185,8 +209,8 @@ ClassMethod SetupSecurity(ByRef log) As %Status
     // The roles hold ONLY HCMP resources: HCMP.REST.Authz is the gate. The API web app adds an application role (%All,
     // see EngineRole) to every request so the handlers can use what IRIS protects; endpoints that run user-supplied
     // code/data access (Authz UserContext table) drop it again and run with the caller's own roles.
-    set roles = $LISTBUILD("HCMP_Viewer|Read-only HCMP access|HCMP_View:U", "HCMP_Operator|HCMP viewer plus runtime operations|HCMP_View:U,HCMP_Operate:U")
-    set roles = roles _ $LISTBUILD("HCMP_Administrator|All HCMP permissions|HCMP_View:U,HCMP_Operate:U,HCMP_Security:U,HCMP_Config:U,HCMP_Mirror:U")
+    set roles = $LISTBUILD("HCMP_Viewer|Read-only HCMP access|HCMP_View:U", "HCMP_Operator|HCMP viewer plus runtime operations|HCMP_View:U,HCMP_Operate:U,HCMP_Messages:U")
+    set roles = roles _ $LISTBUILD("HCMP_Administrator|All HCMP permissions|HCMP_View:U,HCMP_Operate:U,HCMP_Security:U,HCMP_Config:U,HCMP_Mirror:U,HCMP_Messages:U")
     for i = 1:1:$LISTLENGTH(roles) {
         set name = $PIECE($LIST(roles, i), "|"), desc = $PIECE($LIST(roles, i), "|", 2), res = $PIECE($LIST(roles, i), "|", 3)
         if ##class(Security.Roles).Exists(name) {

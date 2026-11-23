@@ -36,6 +36,13 @@ WRITES = [
     ("PUT", "/config-singleton/Journal", {}, "HCMP_Config"),
     ("POST", "/report-servers", {"name": "zt_probe"}, "HCMP_Config"),
     ("POST", "/sql", {"query": "SELECT 1"}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/start", {}, "HCMP_Operate"),  # M18: namespace does not exist -> 404 once past the gate
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/stop", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/update", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/recover", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/items/enabled", {"item": "x", "enabled": 0}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/messages/1/resend", {}, "HCMP_Operate"),
+    ("GET", "/interop/ZTNONE/messages/1", None, "HCMP_Messages"),  # message bodies may hold patient data
     ("POST", "/sql/cached-queries/purge", {}, "HCMP_Operate"),
     ("POST", "/databases/ZTNONE/mount", {}, "HCMP_Operate"),
     ("POST", "/processes/1/terminate", {}, "HCMP_Operate"),
@@ -53,7 +60,7 @@ WRITES = [
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]
 GETS_VIEW = ["/processes", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
-             "/licensing/key", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs"]
+             "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs"]
 def NEEDS(p):
     return "HCMP_Security" if p.startswith("/encryption") else "HCMP_Mirror"
 
@@ -83,9 +90,9 @@ call("DELETE", "/users/zt_probe")
 
 try:
     # --- /me
-    for u, perms in (("zt_viewer", ["HCMP_View"]), ("zt_operator", ["HCMP_View", "HCMP_Operate"]),
-                     ("zt_admin", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror"]),
-                     ("_SYSTEM", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror"])):
+    for u, perms in (("zt_viewer", ["HCMP_View"]), ("zt_operator", ["HCMP_View", "HCMP_Operate", "HCMP_Messages"]),
+                     ("zt_admin", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror", "HCMP_Messages"]),
+                     ("_SYSTEM", ["HCMP_View", "HCMP_Operate", "HCMP_Security", "HCMP_Config", "HCMP_Mirror", "HCMP_Messages"])):
         c, r = call("GET", "/me", user=as_(u))
         check("/me %s: permissions %s" % (u, perms), c == 200 and r["permissions"] == perms and r["username"].lower() == u.lower(), r)
     c, r = call("GET", "/me", user=as_("zt_nobody"))
@@ -143,7 +150,7 @@ try:
     # --- operator: runtime ops pass the gate; security/config/mirror stay 403
     for m, p, b, res in WRITES:
         c, r = call(m, p, b, user=as_("zt_operator"))
-        if res == "HCMP_Operate":
+        if res in ("HCMP_Operate", "HCMP_Messages"):  # HCMP_Operator holds both
             check("operator %s %s passes the gate" % (m, p), c != 403, (c, r))
         else:
             check("operator %s %s -> 403 %s" % (m, p, res), denied(c, r, res), (c, r))

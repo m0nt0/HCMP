@@ -1,6 +1,6 @@
 /// Pure authorization helpers (no React) so they are unit-testable: scripts/authz-gate.test.mjs.
 /// Permission = HCMP resource names (HCMP.REST.Authz.Resources); GET /me returns the ones the user holds.
-export type Permission = 'HCMP_View' | 'HCMP_Operate' | 'HCMP_Security' | 'HCMP_Config' | 'HCMP_Mirror'
+export type Permission = 'HCMP_View' | 'HCMP_Operate' | 'HCMP_Security' | 'HCMP_Config' | 'HCMP_Mirror' | 'HCMP_Messages'
 
 export interface MeInfo {
   username: string

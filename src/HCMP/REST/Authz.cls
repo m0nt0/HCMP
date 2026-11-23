@@ -6,7 +6,7 @@ Class HCMP.REST.Authz Extends %RegisteredObject
 {
 
 /// Every HCMP resource, in the order GET /me reports them.
-Parameter Resources = "HCMP_View,HCMP_Operate,HCMP_Security,HCMP_Config,HCMP_Mirror";
+Parameter Resources = "HCMP_View,HCMP_Operate,HCMP_Security,HCMP_Config,HCMP_Mirror,HCMP_Messages";
 
 /// Rules, first match wins. Columns: METHOD (GET, W = any write: POST/PUT/DELETE/PATCH, * = any),
 /// URL pattern (* = any characters, relative to /api/hcmp), required resource ("-" = any authenticated user).
@@ -51,6 +51,8 @@ W    /report-servers*      HCMP_Config
 W    /mft-connections*     HCMP_Config
 W    /ml-configs*          HCMP_Config
 W    /ml-default           HCMP_Config
+GET  /interop/*/messages/* HCMP_Messages
+W    /interop/*            HCMP_Operate
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
 W    /csp-sessions/*       HCMP_Operate
