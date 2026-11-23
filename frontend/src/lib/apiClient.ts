@@ -1,9 +1,17 @@
-// Single global request queue: at most one HTTP request to the IRIS backend in flight at a
+// Request queue(s): at most one HTTP request per destination in flight at a
 // time (FIFO). See doc/plan.md §11.3/§13.3 — this is a defensive default regardless of whether
 // the "one request at a time" concern from doc/idea turned out to be literally true (Phase 0
 // found it wasn't, for the web server itself), since it's cheap and also conserves the
 // Community Edition license's limited concurrent-connection pool.
-let queue: Promise<unknown> = Promise.resolve()
+// One queue PER DESTINATION: calls to this instance never wait behind calls proxied to another instance, so an unreachable
+// node (each proxied call can take up to its 30 s timeout) cannot stall the registry, login or local pages.
+const queues = new Map<string, Promise<unknown>>()
+function enqueue<T>(dest: string, run: () => Promise<T>): Promise<T> {
+  const result = (queues.get(dest) ?? Promise.resolve()).then(run, run)
+  // keep the queue moving even if this request failed; the caller still sees the rejection via `result`
+  queues.set(dest, result.then(() => undefined, () => undefined))
+  return result
+}
 
 // Set by AuthProvider (lib/auth.tsx) — see that file for why the SPA sends this explicitly
 // instead of relying on the browser's native Basic-Auth prompt.
@@ -137,12 +145,7 @@ export function uploadFile<T>(path: string, file: File): Promise<T> {
     return (await res.json()) as T
   }
 
-  const result = queue.then(run, run)
-  queue = result.then(
-    () => undefined,
-    () => undefined,
-  )
-  return result
+  return enqueue('local', run)
 }
 
 /// local = talk to THIS instance even while a remote one is selected (the instance registry itself).
@@ -165,12 +168,5 @@ export function apiFetch<T>(path: string, init?: RequestInit, local?: boolean): 
     return (await res.json()) as T
   }
 
-  const result = queue.then(run, run)
-  // Keep the queue moving even if this request failed; the caller still sees the rejection
-  // via `result`, which is returned untouched below.
-  queue = result.then(
-    () => undefined,
-    () => undefined,
-  )
-  return result
+  return enqueue(local || !target ? 'local' : `remote:${target}`, run)
 }

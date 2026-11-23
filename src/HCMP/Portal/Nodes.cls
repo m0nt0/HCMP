@@ -139,7 +139,8 @@ ClassMethod Call(node As HCMP.Data.Node, method As %String, path As %String, bod
 {
     set sc = $$$OK, code = 0
     set req = ##class(%Net.HttpRequest).%New()
-    set req.Server = node.Hostname, req.Port = node.WebServerPort, req.Timeout = timeout
+    // connecting fails fast (unreachable host: 5 s, not IRIS's ~20 s); the response timeout stays as asked (installs compile for minutes)
+    set req.Server = node.Hostname, req.Port = node.WebServerPort, req.Timeout = timeout, req.OpenTimeout = 5
     if node.UseHTTPS set req.Https = 1, req.SSLConfiguration = node.SSLConfig
     // no stored service account: the call (Test) carries the caller's own credentials
     if node.IRISUsername '= "" {

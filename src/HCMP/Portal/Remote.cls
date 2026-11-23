@@ -49,7 +49,8 @@ ClassMethod Proxy(id As %String, path As %String) As %Status
     if (query [ $C(13)) || (query [ $C(10)) quit ..Fail("400 Bad Request", "Query not allowed")
 
     set req = ##class(%Net.HttpRequest).%New()
-    set req.Server = node.Hostname, req.Port = node.WebServerPort, req.Timeout = ..#Timeout
+    // OpenTimeout: an unreachable node fails in 5 s per call instead of ~20 s
+    set req.Server = node.Hostname, req.Port = node.WebServerPort, req.Timeout = ..#Timeout, req.OpenTimeout = 5
     if node.UseHTTPS set req.Https = 1, req.SSLConfiguration = node.SSLConfig
     do req.SetHeader("Authorization", auth)
     if $ISOBJECT(%request.Content), %request.Content.Size {

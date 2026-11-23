@@ -58,12 +58,31 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
     reload()
   }
 
+  const drop = (id: string) => apiFetch(`/nodes/${id}`, { method: 'DELETE' }, true).catch(() => undefined)
+
+  // an instance is only KEPT when HCMP answers there (or it is waiting for the install below): a failed test removes it again
   const add = (e: FormEvent) =>
     void (e.preventDefault(), run(async () => {
       const body = { ...v, webServerPort: Number(v.webServerPort), hostname: v.hostname.trim() }
-      const created = node ?? (await apiFetch<NodeResult>('/nodes', { method: 'POST', body: JSON.stringify(body) }, true))
-      await test(created.id)
+      if (node) await drop(node.id) // retry with edited values: forget the pending one first
+      setNode(null)
+      const created = await apiFetch<NodeResult>('/nodes', { method: 'POST', body: JSON.stringify(body) }, true)
+      const r = await apiFetch<NodeResult>(`/nodes/${created.id}/test`, { method: 'POST' }, true)
+      if (r.ok || r.state === 'NeedsInstall') {
+        setNode({ ...r, id: created.id })
+        reload()
+        return
+      }
+      await drop(created.id)
+      reload()
+      throw new Error(`Not added: ${r.error || 'HCMP does not answer on this instance. Check host, port and https settings.'}`)
     }))
+
+  // closing while only "waiting for install" leaves nothing behind
+  const close = () => {
+    if (node && !node.ok) void drop(node.id).then(reload)
+    onClose()
+  }
 
   const install = (e: FormEvent) =>
     void (e.preventDefault(), run(async () => {
@@ -83,40 +102,39 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
   const ready = node?.ok
   const needsInstall = node && !node.ok && node.state === 'NeedsInstall'
   return (
-    <Modal title="Add an instance" onClose={onClose}>
+    <Modal title="Add an instance" onClose={close}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          HCMP calls this instance as the user you are logged in as: the same username and password must exist there, and HCMP must be installed on it.
+          HCMP calls this instance as the user you are logged in as (if that account differs there, you can sign in to it afterwards). The instance is added only if HCMP answers on it.
         </span>
         {error && callout('danger', error)}
         {!v.useHttps && callout('warning', 'Plain http: your password is sent in clear text to this instance on every call. Use https unless this network is trusted.')}
         <form onSubmit={add} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <label style={label}>
             Display name (optional)
-            <input style={input} value={v.displayName} maxLength={64} placeholder="e.g. Prod 2" disabled={!!node} onChange={(e) => setV({ ...v, displayName: e.target.value })} />
+            <input style={input} value={v.displayName} maxLength={64} placeholder="e.g. Prod 2" disabled={!!node?.ok} onChange={(e) => setV({ ...v, displayName: e.target.value })} />
           </label>
           <label style={label}>
             Host (Web Gateway)
-            <input style={input} value={v.hostname} required autoComplete="off" disabled={!!node} onChange={(e) => setV({ ...v, hostname: e.target.value })} />
+            <input style={input} value={v.hostname} required autoComplete="off" disabled={!!node?.ok} onChange={(e) => setV({ ...v, hostname: e.target.value })} />
           </label>
           <label style={label}>
             Port
-            <input style={input} value={v.webServerPort} required inputMode="numeric" pattern="[0-9]+" disabled={!!node} onChange={(e) => setV({ ...v, webServerPort: e.target.value })} />
+            <input style={input} value={v.webServerPort} required inputMode="numeric" pattern="[0-9]+" disabled={!!node?.ok} onChange={(e) => setV({ ...v, webServerPort: e.target.value })} />
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-            <input type="checkbox" checked={v.useHttps} disabled={!!node} onChange={(e) => setV({ ...v, useHttps: e.target.checked })} />
+            <input type="checkbox" checked={v.useHttps} disabled={!!node?.ok} onChange={(e) => setV({ ...v, useHttps: e.target.checked })} />
             Use https
           </label>
           {v.useHttps && (
             <label style={label}>
               SSL/TLS configuration (client, on this instance)
-              <RefInput kind="sslConfig" local value={v.sslConfig} disabled={!!node} onChange={(s) => setV({ ...v, sslConfig: s })} />
+              <RefInput kind="sslConfig" local value={v.sslConfig} disabled={!!node?.ok} onChange={(s) => setV({ ...v, sslConfig: s })} />
             </label>
           )}
           {ready && callout('success', 'Connected. Select the instance in the rail to manage it.')}
-          {node && !ready && !needsInstall && callout('danger', node.error || 'Could not reach HCMP on this instance. Check host, port and https settings.')}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={close}>
               {ready ? 'Close' : 'Cancel'}
             </button>
             {ready ? (
@@ -125,7 +143,7 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
               </button>
             ) : (
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Working…' : node ? 'Test again' : 'Add and test'}
+                {busy ? 'Testing…' : node ? 'Test again' : 'Test and add'}
               </button>
             )}
           </div>
