@@ -292,7 +292,19 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/queues" Method="GET" Call="InteropQueues"/>
 <Route Url="/interop/:ns/jobs" Method="GET" Call="InteropJobs"/>
 <Route Url="/interop/:ns/rules" Method="GET" Call="InteropRules"/>
+<Route Url="/interop/:ns/rules" Method="POST" Call="IxRuleCreate"/>
+<Route Url="/interop/:ns/rules/:name" Method="GET" Call="IxRuleGet"/>
+<Route Url="/interop/:ns/rules/:name" Method="PUT" Call="IxRuleSave"/>
+<Route Url="/interop/:ns/rules/:name" Method="DELETE" Call="IxRuleDelete"/>
+<Route Url="/interop/:ns/rules/:name/test" Method="POST" Call="IxRuleTest"/>
 <Route Url="/interop/:ns/dtls" Method="GET" Call="InteropDTLs"/>
+<Route Url="/interop/:ns/dtls" Method="POST" Call="IxDtlCreate"/>
+<Route Url="/interop/:ns/dtls/:name" Method="GET" Call="IxDtlGet"/>
+<Route Url="/interop/:ns/dtls/:name" Method="PUT" Call="IxDtlSave"/>
+<Route Url="/interop/:ns/dtls/:name" Method="DELETE" Call="IxDtlDelete"/>
+<Route Url="/interop/:ns/dtls/:name/test" Method="POST" Call="IxDtlTest"/>
+<Route Url="/interop/:ns/props" Method="GET" Call="IxProps"/>
+<Route Url="/interop/:ns/classes" Method="GET" Call="IxClassSearch"/>
 <!-- M18 phase 2: production editing (HCMP_Config), credentials (HCMP_Security), default settings + lookup tables (HCMP_Config), trace, suspended, purge, test (HCMP_Operate) -->
 <Route Url="/interop/:ns/config/:name/classes/:type" Method="GET" Call="IxClasses"/>
 <Route Url="/interop/:ns/config/:name/settings" Method="GET" Call="IxProdSettings"/>
@@ -2258,6 +2270,84 @@ ClassMethod IxTestClass(ns As %String) As %Status
 ClassMethod IxTest(ns As %String) As %Status
 {
     quit ..InteropReply(##class(HCMP.Portal.Interop.Ops).Test(ns, ..Body(), .sc), sc)
+}
+
+// ---- M18 phase 3 handlers (HCMP.Portal.Interop.Rules / Dtl): reads HCMP_View, writes HCMP_Config, tests HCMP_Operate (Authz);
+// a test that reads an existing message body also needs HCMP_Messages, checked in TestAllowed.
+
+/// 0 + a 403 answer when the test input is an existing message and the caller lacks HCMP_Messages.
+ClassMethod TestAllowed(body As %DynamicObject) As %Boolean [ Private ]
+{
+    quit:(body.%Get("messageId") = "") 1
+    quit:##class(HCMP.REST.Authz).HasResource("HCMP_Messages") 1
+    set %response.Status = "403 Forbidden"
+    write {"error": "Requires HCMP_Messages:USE (the test reads a message body)"}.%ToJSON()
+    quit 0
+}
+
+ClassMethod IxRuleGet(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Rules).Get(ns, name, .sc), sc)
+}
+
+ClassMethod IxRuleSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Rules).Save(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxRuleCreate(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Rules).Create(ns, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxRuleDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Rules).Delete(ns, name, .sc), sc)
+}
+
+ClassMethod IxRuleTest(ns As %String, name As %String) As %Status
+{
+    set b = ..Body()
+    quit:'..TestAllowed(b) $$$OK
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Rules).Test(ns, name, b, .sc), sc)
+}
+
+ClassMethod IxDtlGet(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dtl).Get(ns, name, .sc), sc)
+}
+
+ClassMethod IxDtlSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dtl).Save(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxDtlCreate(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dtl).Create(ns, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxDtlDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dtl).Delete(ns, name, .sc), sc)
+}
+
+ClassMethod IxDtlTest(ns As %String, name As %String) As %Status
+{
+    set b = ..Body()
+    quit:'..TestAllowed(b) $$$OK
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Dtl).Test(ns, name, b, .sc), sc)
+}
+
+/// Property list of a class for the editors' pickers (class metadata only).
+ClassMethod IxProps(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Defs).PropsIn(ns, %request.Get("class"), +%request.Get("depth", 3), .sc), sc)
+}
+
+ClassMethod IxClassSearch(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Defs).Classes(ns, %request.Get("q"), +%request.Get("system"), .sc), sc)
 }
 
 ClassMethod InteropDTLs(ns As %String) As %Status

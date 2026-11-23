@@ -104,39 +104,3 @@ export function InteropJobsPage() {
     </WithNs>
   )
 }
-
-interface Def {
-  name: string
-  lastModified: string
-  description: string
-}
-
-const defColumns = [
-  { key: 'name' as const, label: 'Name', mono: true },
-  { key: 'lastModified' as const, label: 'Last modified', render: (d: Def) => <RelTime value={d.lastModified} />, text: (d: Def) => d.lastModified },
-  { key: 'description' as const, label: 'Description' },
-]
-
-export function InteropRulesPage() {
-  return (
-    <WithNs>
-      {(ns, picker) => (
-        <ListPage<Def> crumb="Business Rules" title="Business Rules" description="Business rule definitions of the namespace (read-only; the rule editor comes in a later phase)." ns={ns} picker={picker} path="rules">
-          {(rows) => <DataTable columns={defColumns} rows={rows} rowKey={(d) => d.name} />}
-        </ListPage>
-      )}
-    </WithNs>
-  )
-}
-
-export function InteropDTLsPage() {
-  return (
-    <WithNs>
-      {(ns, picker) => (
-        <ListPage<Def> crumb="Data Transformations" title="Data Transformations" description="Data transformations (DTL) of the namespace (read-only; the DTL editor comes in a later phase)." ns={ns} picker={picker} path="dtls">
-          {(rows) => <DataTable columns={defColumns} rows={rows} rowKey={(d) => d.name} />}
-        </ListPage>
-      )}
-    </WithNs>
-  )
-}

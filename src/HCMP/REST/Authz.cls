@@ -54,6 +54,10 @@ W    /ml-default           HCMP_Config
 GET  /interop/*/messages/* HCMP_Messages
 GET  /interop/*/suspended/*/body HCMP_Messages
 *    /interop/*/credentials* HCMP_Security
+W    /interop/*/rules/*/test HCMP_Operate
+W    /interop/*/dtls/*/test HCMP_Operate
+W    /interop/*/rules*     HCMP_Config
+W    /interop/*/dtls*      HCMP_Config
 W    /interop/*/config/*   HCMP_Config
 W    /interop/*/default-settings* HCMP_Config
 W    /interop/*/lookup*    HCMP_Config

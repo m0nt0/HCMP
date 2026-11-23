@@ -46,7 +46,9 @@ import { SecuritySettingsPage } from './pages/SecuritySettings'
 import { SqlPage } from './pages/Sql'
 import { TasksPage } from './pages/Tasks'
 import { InteropLogPage, InteropMessagesPage } from './pages/InteropMessages'
-import { InteropDTLsPage, InteropJobsPage, InteropQueuesPage, InteropRulesPage } from './pages/InteropMonitor'
+import { InteropJobsPage, InteropQueuesPage } from './pages/InteropMonitor'
+import { InteropRuleEditorPage, InteropRulesPage } from './pages/InteropRules'
+import { InteropDTLsPage, InteropDtlEditorPage } from './pages/InteropDtl'
 import { InteropProductionsPage } from './pages/InteropProductions'
 import { InteropCredentialsPage, InteropDefaultSettingsPage, InteropLookupPage } from './pages/InteropAdmin'
 import { InteropPurgePage, InteropSuspendedPage, InteropTestingPage } from './pages/InteropOps'
@@ -156,6 +158,8 @@ function App() {
                 <Route path="/interop/jobs" element={<InteropJobsPage />} />
                 <Route path="/interop/rules" element={<InteropRulesPage />} />
                 <Route path="/interop/dtls" element={<InteropDTLsPage />} />
+                <Route path="/interop/rules/edit" element={<InteropRuleEditorPage />} />
+                <Route path="/interop/dtls/edit" element={<InteropDtlEditorPage />} />
                 {/* M18 phase 2 */}
                 <Route path="/interop/trace" element={<InteropTracePage />} />
                 <Route path="/interop/suspended" element={<InteropSuspendedPage />} />

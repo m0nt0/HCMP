@@ -1240,6 +1240,50 @@ so Uninstall has nothing more to clean.
   import merges; a body whose class is neither XML nor JSON enabled (e.g. HL7 messages) is resubmit-only; item category/adapter
   `selector` hints (class/dtl/schedule pickers) are not used, those fields are text.
 
+## M18 phase 3 status - Rule editor and DTL editor (2026-11-23)
+
+Classes: `HCMP.Portal.Interop.Rules` (business rules), `...Dtl` (data transformations), `...Defs` (shared: class checks, write + compile +
+restore, property trees, class search, building a test input and dumping a result). Routes `/interop/:ns/rules[/:name[/test]]`,
+`/interop/:ns/dtls[/:name[/test]]`, `/interop/:ns/props?class=&depth=`, `/interop/:ns/classes?q=` in `HCMP.REST.Dispatch`; rules in
+`HCMP.REST.Authz` and doc/authorization.md "Interoperability". Nothing is created at install time (the HCMP package mapping of phase 1 is
+enough), so Uninstall has nothing more to clean; the editors write only the rule/DTL classes the user edits.
+
+- **Rules.** `Ens.Rule.Model.ruleDefinition` (`LoadFromClass` / `SaveAs`, what the portal uses) is turned into a JSON tree: rule sets >
+  rules > when / otherwise > actions (send, return, assign, delete, trace, debug, delegate, comment, foreach with its own when/otherwise).
+  The assist class of the rule says which actions are valid (`GetValidActions`). The SPA edits the tree (add / remove / reorder rules,
+  conditions and actions; property picker for the message class or the context class), Save rebuilds the model, writes the class and
+  **compiles** it. New rule class: routing, HL7 routing or general (own context class), with production.
+- **Save semantics.** `Defs.Finish`: before writing, the class definition is exported; if the compile fails the class is put back (or
+  removed when it was new) and the answer is **200 `{saved:false, compiled:false, errors:[...]}`**, a result and not an HTTP error. The compile
+  is what validates conditions (an unparseable expression fails there). Malformed requests (unknown action type, no rule set) are 400,
+  unknown classes 404; product classes (Ens., EnsLib., ...) and deployed classes cannot be written or deleted.
+- **Rule test.** `Ens.Rule.Definition:EvaluateRules` on a fresh context object, no session id, log level empty: nothing is sent and no rule
+  log row is written (`rule_test` checks the message count). Routing rules: the context is a new routing engine object, Document = the message
+  (an existing message id, or pasted XML/HL7 text read into the given class), Source = the sending item. General rules: a new object of the
+  context class with property values from the request. The result lists which rule/branch fired (parsed from `reason`) and the actions
+  (`send:target:transform`), evaluation errors are in `error`. Trace/debug actions may write to the event log if tracing is on for the item.
+- **DTL.** The model is `Ens.DTL.Transform`, parsed from the class XData `DTL` (`Ens.DTL.Compiler:ParseStream`) into JSON and written back with
+  `Ens.DTL.Utils:SaveDTLToClass` + compile, same restore rule. Editable actions: assign (set/append/clear/insert/remove), if (true/false),
+  for each, sub-transform, group, trace, comment, switch/case/default (conditions and nested actions); **code and SQL actions are shown read-only
+  and written back unchanged**. New DTL class (source + target class), delete. Class pickers search the namespace (`/classes?q=`); the property
+  tree comes from the dictionary (`/props`, objects walked to 4 levels, `%` properties left out).
+- **Mapping view.** Source tree | SVG | target tree; a line for every assign that writes a target property and uses source properties (solid
+  = value is the source property itself, dashed = an expression, stub = constant), with a text table of the same mappings. Lines inside
+  if / for each / switch count.
+- **DTL test.** The compiled class's `Transform()` on the input (existing message id or pasted text); the target is returned as XML (XML
+  enabled), HL7 text (EDI document) or JSON/properties, errors in `error`; nothing is saved.
+- **Authorization.** reads `HCMP_View`; writes (create, save, delete) `HCMP_Config`; tests `HCMP_Operate`, and **`HCMP_Messages` too when the
+  input is an existing message** (handler check, `Dispatch:TestAllowed`). Matrix rows in `tests/api/authz_test.py`.
+- **Frontend.** `InteropRules.tsx`, `InteropDtl.tsx`, `interopDefs.tsx` (shared: document by path, class input, property picker, test input,
+  list page); the lists of phase 1 are replaced by lists with New / Open / Delete; routes `/interop/rules/edit?class=` and
+  `/interop/dtls/edit?class=`. No new dependency, no external URL (`npm run build` offline check passes).
+- Tests: `tests/api/interop3_test.py` 134/134, `interop_test.py` 66/66, `interop2_test.py` 206/206, `authz_test.py` 368/368 on a standalone
+  instance.
+- Limits: virtual documents (HL7/X12 DocType) have no property tree or mapping view (their actions are still editable as text); the
+  assist class decides the property root, the property picker needs the message class to be typed for routing rules; rule constraints,
+  expression objects, variables and rule set versions are preserved but not editable; foreach only has when/otherwise; no source-control
+  hooks, no audit line; DTL for-each keys and `Rule()`/lookup functions are free text; the editors are single-user (the last save wins).
+
 ## Instance rail and remote proxy
 
 Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`HCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of
