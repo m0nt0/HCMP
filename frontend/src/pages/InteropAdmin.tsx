@@ -17,7 +17,7 @@ const bar = { display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap'
 const enc = encodeURIComponent
 
 /// Create/edit dialog: runs `save`, closes on success.
-function FormDialog({ title, onClose, save, valid, label, children }: { title: string; onClose: () => void; save: () => Promise<unknown>; valid: boolean; label: string; children: ReactNode }) {
+export function FormDialog({ title, onClose, save, valid, label, children }: { title: string; onClose: () => void; save: () => Promise<unknown>; valid: boolean; label: string; children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
@@ -51,7 +51,7 @@ function FormDialog({ title, onClose, save, valid, label, children }: { title: s
 }
 
 /// DELETE with a consequence dialog.
-function DeleteDialog({ title, consequence, path, label, onClose, onDone }: { title: string; consequence: ReactNode; path: string; label: string; onClose: () => void; onDone: () => void }) {
+export function DeleteDialog({ title, consequence, path, label, onClose, onDone }: { title: string; consequence: ReactNode; path: string; label: string; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (

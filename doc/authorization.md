@@ -110,6 +110,9 @@ patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/.
 | `POST/PUT/DELETE .../config/*` (add, clone, remove item; edit item; edit production settings; `.../config/:prod/classes/:type` and the GETs under it are reads) | `HCMP_Config` |
 | `POST/PUT/DELETE .../default-settings*` and `.../lookup*` (entries, table delete, XML import) | `HCMP_Config` |
 | `POST .../suspended/:id/edit-resubmit` | `HCMP_Messages` **and** `HCMP_Operate` (the second checked in the handler: one resource per rule) |
+| `POST/PUT/DELETE .../rules*` and `.../dtls*` (new class, save + compile, delete; M18 phase 3) | `HCMP_Config` |
+| `POST .../rules/:name/test` and `POST .../dtls/:name/test` (evaluate / transform; nothing is sent or stored) | `HCMP_Operate`; **plus `HCMP_Messages` when the input is an existing message (`messageId`), checked in the handler** because it reads a message body. Pasted text needs only Operate |
+| `GET .../rules/:name`, `.../dtls/:name`, `.../props`, `.../classes` (definitions, property trees, class search) | `HCMP_View` (class metadata only, no message data) |
 | every other write: start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge (also the dry run), test request | `HCMP_Operate` |
 
 Handlers run as the engine role like every other handler; the gate is HCMP's. "Update production" (applying saved editing to a running

@@ -42,6 +42,14 @@ WRITES = [
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/recover", {}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/items/enabled", {"item": "x", "enabled": 0}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/messages/1/resend", {}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/rules", {"name": "Zt.R", "kind": "routing"}, "HCMP_Config"),  # M18 phase 3: rule/DTL editors
+    ("PUT", "/interop/ZTNONE/rules/Zt.R", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/rules/Zt.R", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/rules/Zt.R/test", {"xml": "<a/>"}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/dtls", {"name": "Zt.D"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/dtls/Zt.D", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/dtls/Zt.D", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/dtls/Zt.D/test", {"xml": "<a/>"}, "HCMP_Operate"),
     # M18 phase 2: production editing / default settings / lookup tables = HCMP_Config, credentials = HCMP_Security (reads too), the rest HCMP_Operate
     ("POST", "/interop/ZTNONE/config/Zt.Prod/items", {"name": "x", "className": "Zt.Cls"}, "HCMP_Config"),
     ("PUT", "/interop/ZTNONE/config/Zt.Prod/items/x", {}, "HCMP_Config"),
