@@ -305,6 +305,22 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/dtls/:name/test" Method="POST" Call="IxDtlTest"/>
 <Route Url="/interop/:ns/props" Method="GET" Call="IxProps"/>
 <Route Url="/interop/:ns/classes" Method="GET" Call="IxClassSearch"/>
+<!-- M18 phase 4: BPL editor, record mapper, deployment -->
+<Route Url="/interop/:ns/bpls" Method="GET" Call="IxBplList"/>
+<Route Url="/interop/:ns/bpls" Method="POST" Call="IxBplCreate"/>
+<Route Url="/interop/:ns/bpls/:name" Method="GET" Call="IxBplGet"/>
+<Route Url="/interop/:ns/bpls/:name" Method="PUT" Call="IxBplSave"/>
+<Route Url="/interop/:ns/bpls/:name" Method="DELETE" Call="IxBplDelete"/>
+<Route Url="/interop/:ns/recmaps" Method="GET" Call="IxRecList"/>
+<Route Url="/interop/:ns/recmaps" Method="POST" Call="IxRecCreate"/>
+<Route Url="/interop/:ns/recmaps/:name" Method="GET" Call="IxRecGet"/>
+<Route Url="/interop/:ns/recmaps/:name" Method="PUT" Call="IxRecSave"/>
+<Route Url="/interop/:ns/recmaps/:name" Method="DELETE" Call="IxRecDelete"/>
+<Route Url="/interop/:ns/recmaps/:name/generate" Method="POST" Call="IxRecGenerate"/>
+<Route Url="/interop/:ns/recmaps/:name/test" Method="POST" Call="IxRecTest"/>
+<Route Url="/interop/:ns/deploy/export" Method="POST" Call="IxDeployExport"/>
+<Route Url="/interop/:ns/deploy/preview" Method="POST" Call="IxDeployPreview"/>
+<Route Url="/interop/:ns/deploy/apply" Method="POST" Call="IxDeployApply"/>
 <!-- M18 phase 2: production editing (HCMP_Config), credentials (HCMP_Security), default settings + lookup tables (HCMP_Config), trace, suspended, purge, test (HCMP_Operate) -->
 <Route Url="/interop/:ns/config/:name/classes/:type" Method="GET" Call="IxClasses"/>
 <Route Url="/interop/:ns/config/:name/settings" Method="GET" Call="IxProdSettings"/>
@@ -2003,8 +2019,24 @@ ClassMethod InteropReply(result, sc As %Status, okStatus As %String = "200 OK") 
         quit $$$OK
     }
     set %response.Status = okStatus
+    do ..InteropAudit(result)
     write result.%ToJSON()
     quit $$$OK
+}
+
+/// M18 phase 4: ONE audit line for every successful Interoperability write (any method but GET), from the request line alone:
+/// actor = user, target = namespace, message = "METHOD <path after the namespace>" (+ table for lookup tables, + the compile outcome
+/// of the class editors). The request BODY is never logged (credential passwords, message bodies, package XML stay out).
+ClassMethod InteropAudit(result) [ Private ]
+{
+    quit:(%request.Method = "GET")
+    set url = $PIECE(%request.URL, "?")
+    set tail = $PIECE(url, "/interop/", 2, *)
+    set ns = $PIECE(tail, "/", 1), tail = $PIECE(tail, "/", 2, *)
+    set msg = %request.Method _ " " _ tail
+    if %request.Get("table") '= "" set msg = msg _ " table=" _ %request.Get("table")
+    if $ISOBJECT(result) && (result.%GetTypeOf("saved") '= "unassigned") && 'result.%Get("saved") set msg = msg _ " (NOT saved: " _ $SELECT(result.%Get("compiled"): "", 1: "compile/parse error, class unchanged") _ ")"
+    do ##class(HCMP.Data.AuditLog).Record($USERNAME, "interop", $EXTRACT(msg, 1, 1000), ns)
 }
 
 /// The query string as an object (the Interop filters).
@@ -2343,6 +2375,83 @@ ClassMethod IxDtlTest(ns As %String, name As %String) As %Status
 ClassMethod IxProps(ns As %String) As %Status
 {
     quit ..InteropReply(##class(HCMP.Portal.Interop.Defs).PropsIn(ns, %request.Get("class"), +%request.Get("depth", 3), .sc), sc)
+}
+
+// ---- M18 phase 4 handlers (HCMP.Portal.Interop.Bpl / RecMap / Deploy): reads HCMP_View, writes HCMP_Config, record map test HCMP_Operate (Authz)
+
+ClassMethod IxBplList(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Bpl).List(ns, +%request.Get("system"), .sc), sc)
+}
+
+ClassMethod IxBplGet(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Bpl).Get(ns, name, .sc), sc)
+}
+
+ClassMethod IxBplSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Bpl).Save(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxBplCreate(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Bpl).Create(ns, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxBplDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Bpl).Delete(ns, name, .sc), sc)
+}
+
+ClassMethod IxRecList(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).List(ns, .sc), sc)
+}
+
+ClassMethod IxRecGet(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).Get(ns, name, .sc), sc)
+}
+
+ClassMethod IxRecSave(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).Save(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxRecCreate(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).Create(ns, ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod IxRecDelete(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).Delete(ns, name, +%request.Get("target"), .sc), sc)
+}
+
+ClassMethod IxRecGenerate(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).Generate(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxRecTest(ns As %String, name As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.RecMap).Test(ns, name, ..Body(), .sc), sc)
+}
+
+ClassMethod IxDeployExport(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Deploy).Export(ns, ..Body(), .sc), sc)
+}
+
+ClassMethod IxDeployPreview(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Deploy).Preview(ns, ..Body(), .sc), sc)
+}
+
+ClassMethod IxDeployApply(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Deploy).Apply(ns, ..Body(), .sc), sc)
 }
 
 ClassMethod IxClassSearch(ns As %String) As %Status

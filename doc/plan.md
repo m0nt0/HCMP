@@ -1284,6 +1284,26 @@ enough), so Uninstall has nothing more to clean; the editors write only the rule
   expression objects, variables and rule set versions are preserved but not editable; foreach only has when/otherwise; no source-control
   hooks, no audit line; DTL for-each keys and `Rule()`/lookup functions are free text; the editors are single-user (the last save wins).
 
+## M18 phase 4 status - BPL editor, record mapper, deployment, audit (2026-11-23)
+
+Classes: `HCMP.Portal.Interop.Xml` (XML <-> generic node tree {t,a,x,c}, KeepWhiteSpace so code keeps its indentation), `...Bpl`, `...RecMap`,
+`...Deploy`; routes `/interop/:ns/bpls|recmaps|deploy/...`. Nothing is created at install time, so Uninstall has nothing more to clean.
+- **BPL**: the XData `BPL` is edited as a node tree, so every activity (also code, scope, flow, switch ...) round-trips. Save = rebuild XML, check with
+  `Ens.BPL.Parser`, write the XData (as `BPLDocument:SaveBPLClass`), compile; parse/compile errors are `{saved:false, errors}` and the old class is put back (`Defs.Finish`).
+  New process (empty sequence, request class defaults to Ens.Request), delete. SPA: `bplDiagram.tsx` (plain SVG flow: start/end, sequence, if/switch/flow lanes,
+  while/until/foreach/scope frames, focusable activities, Enter opens the side panel, text outline alternative, scrolls inside its box on phones),
+  `InteropBpl.tsx` (add/remove/move, properties panel incl. call request/response assignments, context properties, request/response classes). Code is read-only.
+- **Record maps**: list (simple + complex), view/edit structure (type, separators, terminator, fields with datatype/width, composites), save (validated by
+  `EnsLib.RecordMap.Model.Record`) + compile, **Regenerate** (`Generator:GenerateObject`), test parse of pasted data (temp file + `GetObject`, objects returned as XML).
+  Terminator notation is `\x0d\x0a`. Complex record maps: list + view only.
+- **Deployment**: export (production class / settings document / chosen classes, `Ens.Deployment.Utils`), preview (items add/replace/settings, source/target, running),
+  apply (`DeployCode` with rollback; returns log + rollback package XML, deploy it to undo). Same-namespace deploys need `allowSame`. Temp files only.
+- **Audit**: one hook, `Dispatch:InteropAudit` (called from `InteropReply`), see doc/authorization.md. Sync audit list now includes category `interop`.
+- **Sidebar**: Interoperability entries carry `sub` (Monitor / Build / Configure / Tools) and a small `.navsub` heading is drawn between runs.
+- Tests: `interop4_test.py` 141/141, `interop` 66/66, `interop2` 206/206, `interop3` 134/134, `authz_test` 412/412 on a standalone instance.
+- Limits: BPL xpos/ypos are not maintained; code/sql activities not editable; no BPL test run; record map delete leaves the object class unless `?target=1` (API only);
+  sample data parsed as UTF-8; no deployment history list or "rollback last" button (the rollback package is returned); no complex record map editing.
+
 ## Instance rail and remote proxy
 
 Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`HCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of

@@ -269,10 +269,15 @@ interface Def {
   name: string
   lastModified: string
   description: string
+  kind?: string
+  target?: string
 }
 
-/// List of rule classes or DTL classes with open / new / delete (the editors live at /interop/<kind>/edit?class=...).
-export function DefListPage({ kind, title, description, create }: { kind: 'rules' | 'dtls'; title: string; description: string; create: (ns: string, close: () => void, created: (name: string) => void) => ReactNode }) {
+type Kind = 'rules' | 'dtls' | 'bpls' | 'recmaps'
+const NEW_LABEL: Record<Kind, string> = { rules: 'New rule…', dtls: 'New transformation…', bpls: 'New process…', recmaps: 'New record map…' }
+
+/// List of rule, DTL, BPL or record map classes with open / new / delete (the editors live at /interop/<kind>/edit?class=...).
+export function DefListPage({ kind, title, description, create }: { kind: Kind; title: string; description: string; create: (ns: string, close: () => void, created: (name: string) => void) => ReactNode }) {
   return (
     <>
       <PageHeader breadcrumb={`Interoperability / ${title}`} title={title} description={description} />
@@ -281,7 +286,7 @@ export function DefListPage({ kind, title, description, create }: { kind: 'rules
   )
 }
 
-function DefList({ kind, ns, picker, title, create }: { kind: 'rules' | 'dtls'; ns: string; picker: ReactNode; title: string; create: (ns: string, close: () => void, created: (name: string) => void) => ReactNode }) {
+function DefList({ kind, ns, picker, title, create }: { kind: Kind; ns: string; picker: ReactNode; title: string; create: (ns: string, close: () => void, created: (name: string) => void) => ReactNode }) {
   const [system, setSystem] = useState(false)
   const list = useApi<Def[]>(ns ? `/interop/${enc(ns)}/${kind}${system ? '?system=1' : ''}` : null)
   const lock = useLock('HCMP_Config')
@@ -294,7 +299,7 @@ function DefList({ kind, ns, picker, title, create }: { kind: 'rules' | 'dtls'; 
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}>
         {picker}
         <button className="btn btn-primary" onClick={() => setAdding(true)} {...lock}>
-          {kind === 'rules' ? 'New rule…' : 'New transformation…'}
+          {NEW_LABEL[kind]}
         </button>
         <button className="btn" onClick={list.reload}>
           Refresh
@@ -311,6 +316,7 @@ function DefList({ kind, ns, picker, title, create }: { kind: 'rules' | 'dtls'; 
           columns={[
             { key: 'name', label: 'Name', mono: true, render: (d: Def) => <Link to={open(d.name)} className="mono">{d.name}</Link>, text: (d: Def) => d.name },
             { key: 'lastModified', label: 'Last modified', render: (d: Def) => <RelTime value={d.lastModified} />, text: (d: Def) => d.lastModified },
+            ...(kind === 'recmaps' ? [{ key: 'kind' as const, label: 'Kind' }, { key: 'target' as const, label: 'Object class', mono: true }] : []),
             { key: 'description', label: 'Description' },
           ]}
           rows={list.data}

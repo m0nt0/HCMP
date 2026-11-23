@@ -50,6 +50,17 @@ WRITES = [
     ("PUT", "/interop/ZTNONE/dtls/Zt.D", {}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/dtls/Zt.D", None, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/dtls/Zt.D/test", {"xml": "<a/>"}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/bpls", {"name": "Zt.B"}, "HCMP_Config"),  # M18 phase 4: BPL, record maps, deployment
+    ("PUT", "/interop/ZTNONE/bpls/Zt.B", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/bpls/Zt.B", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/recmaps", {"name": "Zt.M", "target": "Zt.T"}, "HCMP_Config"),
+    ("PUT", "/interop/ZTNONE/recmaps/Zt.M", {}, "HCMP_Config"),
+    ("DELETE", "/interop/ZTNONE/recmaps/Zt.M", None, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/recmaps/Zt.M/generate", {}, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/recmaps/Zt.M/test", {"data": "a"}, "HCMP_Operate"),
+    ("POST", "/interop/ZTNONE/deploy/export", {"production": "Zt.Prod"}, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/deploy/preview", {"xml": "<a/>"}, "HCMP_Config"),
+    ("POST", "/interop/ZTNONE/deploy/apply", {"xml": "<a/>"}, "HCMP_Config"),
     # M18 phase 2: production editing / default settings / lookup tables = HCMP_Config, credentials = HCMP_Security (reads too), the rest HCMP_Operate
     ("POST", "/interop/ZTNONE/config/Zt.Prod/items", {"name": "x", "className": "Zt.Cls"}, "HCMP_Config"),
     ("PUT", "/interop/ZTNONE/config/Zt.Prod/items/x", {}, "HCMP_Config"),

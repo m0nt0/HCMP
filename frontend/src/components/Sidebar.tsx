@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useMe } from '../lib/authz'
@@ -21,6 +21,7 @@ export interface Leaf {
   label: string
   to?: string // omitted = not built yet, rendered as inert text (matches the mockup convention)
   requires?: FeatureName // license feature (GET /license/features); unlicensed = disabled + route guarded. Add it here for new entries.
+  sub?: string // small sub-heading shown above the first leaf of each run (Interoperability groups its entries)
   needs?: Permission // HCMP resource (GET /me) needed to open the page; default HCMP_View. Missing = disabled + "Requires <resource>" tooltip
 }
 
@@ -133,20 +134,23 @@ export const groups: Group[] = [
     label: 'Interoperability',
     icon: <WrenchIcon />,
     leaves: [
-      { label: 'Productions', to: '/interop/productions', requires: 'interoperability' },
-      { label: 'Message Viewer', to: '/interop/messages', requires: 'interoperability' },
-      { label: 'Event Log', to: '/interop/log', requires: 'interoperability' },
-      { label: 'Queues', to: '/interop/queues', requires: 'interoperability' },
-      { label: 'Jobs', to: '/interop/jobs', requires: 'interoperability' },
-      { label: 'Business Rules', to: '/interop/rules', requires: 'interoperability' },
-      { label: 'Data Transformations', to: '/interop/dtls', requires: 'interoperability' },
-      { label: 'Visual Trace', to: '/interop/trace', requires: 'interoperability' },
-      { label: 'Suspended Messages', to: '/interop/suspended', requires: 'interoperability' },
-      { label: 'Testing Service', to: '/interop/testing', requires: 'interoperability' },
-      { label: 'Credentials', to: '/interop/credentials', requires: 'interoperability', needs: 'HCMP_Security' },
-      { label: 'Default Settings', to: '/interop/default-settings', requires: 'interoperability' },
-      { label: 'Lookup Tables', to: '/interop/lookup', requires: 'interoperability' },
-      { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability' },
+      { label: 'Productions', to: '/interop/productions', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Message Viewer', to: '/interop/messages', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Visual Trace', to: '/interop/trace', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Event Log', to: '/interop/log', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Queues', to: '/interop/queues', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Jobs', to: '/interop/jobs', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Suspended Messages', to: '/interop/suspended', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Business Rules', to: '/interop/rules', requires: 'interoperability', sub: 'Build' },
+      { label: 'Data Transformations', to: '/interop/dtls', requires: 'interoperability', sub: 'Build' },
+      { label: 'Business Processes (BPL)', to: '/interop/bpls', requires: 'interoperability', sub: 'Build' },
+      { label: 'Record Maps', to: '/interop/recmaps', requires: 'interoperability', sub: 'Build' },
+      { label: 'Credentials', to: '/interop/credentials', requires: 'interoperability', needs: 'HCMP_Security', sub: 'Configure' },
+      { label: 'Default Settings', to: '/interop/default-settings', requires: 'interoperability', sub: 'Configure' },
+      { label: 'Lookup Tables', to: '/interop/lookup', requires: 'interoperability', sub: 'Configure' },
+      { label: 'Deployment', to: '/interop/deployment', requires: 'interoperability', needs: 'HCMP_Config', sub: 'Configure' },
+      { label: 'Testing Service', to: '/interop/testing', requires: 'interoperability', sub: 'Tools' },
+      { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability', sub: 'Tools' },
     ],
   },
   // M15 unblocked parity
@@ -219,8 +223,10 @@ export function Sidebar({ drawerOpen, onClose, children }: { drawerOpen: boolean
             <ChevronIcon className="icon chev" style={{ transform: isOpen(group.key) ? 'rotate(90deg)' : 'rotate(0deg)' }} />
           </button>
           {isOpen(group.key) &&
-            group.leaves.map((leaf) =>
-              leaf.to && !can(me, leaf.needs ?? 'HCMP_View') ? (
+            group.leaves.map((leaf, n) => (
+              <Fragment key={leaf.label}>
+                {leaf.sub && leaf.sub !== group.leaves[n - 1]?.sub && <div className="navsub">{leaf.sub}</div>}
+                {leaf.to && !can(me, leaf.needs ?? 'HCMP_View') ? (
                 <span
                   key={leaf.label}
                   className="navleaf disabled"
@@ -255,8 +261,9 @@ export function Sidebar({ drawerOpen, onClose, children }: { drawerOpen: boolean
                 <div key={leaf.label} className="navleaf">
                   {leaf.label}
                 </div>
-              ),
-            )}
+              )}
+              </Fragment>
+            ))}
         </div>
       ))}
 
