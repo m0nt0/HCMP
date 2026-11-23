@@ -5,7 +5,8 @@ const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not
 
 /// Accessible dialog: Escape closes, Tab is trapped inside, focus returns to the opener, aria-modal + labelledby,
 /// full-screen under 900px. Initial focus goes to the first field/button in the body (not the close button).
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+// wide: for content that needs room (message bodies, HL7 segments, trees); narrow dialogs stay 440 px
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const titleId = useId()
   const narrow = useNarrow()
   const box = useRef<HTMLDivElement>(null)
@@ -60,7 +61,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         style={
           narrow
             ? { width: '100%', height: '100%', overflow: 'auto', padding: 16, borderRadius: 0, border: 0 }
-            : { width: 'min(440px, calc(100vw - 32px))', maxHeight: '85vh', overflow: 'auto', padding: 24, boxShadow: '0 12px 32px rgba(20,20,19,0.18)' }
+            : { width: wide ? 'min(960px, calc(100vw - 32px))' : 'min(440px, calc(100vw - 32px))', maxHeight: '85vh', overflow: 'auto', padding: 24, boxShadow: '0 12px 32px rgba(20,20,19,0.18)' }
         }
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>

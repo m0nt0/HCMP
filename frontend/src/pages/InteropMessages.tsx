@@ -10,6 +10,7 @@ import { apiFetch } from '../lib/apiClient'
 import { ErrorBox, Field, H2, Loading } from './pageBits'
 import { errText } from './pageUtil'
 import { Local, logTone, msgTone, Pager, query, toUtc, useApi, WithNs, type Paged } from './interopBits'
+import { DicomView, Hl7View, type DicomDoc, type Hl7Doc } from './InteropEdi'
 
 interface Msg {
   id: string
@@ -29,7 +30,7 @@ interface Msg {
 }
 interface Detail {
   header: Msg
-  body: { class: string; kind: 'none' | 'missing' | 'text' | 'xml' | 'properties' | 'stream'; text: string; xml: string; properties: { name: string; type: string; value: string }[]; truncated: boolean; error?: string }
+  body: { class: string; kind: 'none' | 'missing' | 'text' | 'xml' | 'properties' | 'stream'; text: string; xml: string; properties: { name: string; type: string; value: string }[]; truncated: boolean; error?: string; hl7?: Hl7Doc; dicom?: DicomDoc }
   trace: Msg[]
 }
 
@@ -176,7 +177,7 @@ export function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string
   }
 
   return (
-    <Modal title={`Message ${id}`} onClose={onClose}>
+    <Modal title={`Message ${id}`} onClose={onClose} wide>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!mayRead && (
           <p role="note" style={{ margin: 0, fontSize: 14 }}>
@@ -228,6 +229,18 @@ export function MessageModal({ ns, id, onOpen, onClose, onResent }: { ns: string
                   ))}
                 </dl>
                 {b.xml && <pre className="mono" style={pre}>{b.xml}</pre>}
+              </>
+            )}
+            {b.hl7 && (
+              <>
+                <H2>HL7 segments</H2>
+                <Hl7View doc={b.hl7} />
+              </>
+            )}
+            {b.dicom && (
+              <>
+                <H2>DICOM document</H2>
+                <DicomView doc={b.dicom} />
               </>
             )}
             {!!b.truncated && <p className="dim">Truncated to the first 64 KB.</p>}

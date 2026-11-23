@@ -136,6 +136,20 @@ FHIR administration of the foundation namespaces (`HCMP.Portal.Health`, detail i
 | **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `HCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
 
 `GET /me` is unchanged (no new resource).
+## Interoperability phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry) and the HCMP audit log
+
+| Request | Needs |
+|---|---|
+| `GET .../schemas*`, `.../dicom/associations`, `.../pubsub/domains*`, `.../workflow/roles`, `.../workflow/users`, `.../registry/services*` (browse, list, view) | `HCMP_View` |
+| `POST .../schemas/render` (HL7 text rendered against a DocType; read-only, nothing stored, **not audited**) | `HCMP_View` |
+| `POST/DELETE .../schemas/:std/...` (import a custom schema, delete a custom category), `POST/PUT/DELETE .../dicom/*`, `.../pubsub/*`, `.../workflow/*` (roles, members, users, tasks), `.../registry/*` | `HCMP_Config` |
+| `GET .../workflow/tasks` (task subjects and messages) | `HCMP_Config` |
+| `GET .../workflow/worklist` and `POST .../workflow/worklist/:id/take|release|complete` (a workflow user's tasks) | `HCMP_Operate` |
+| `GET .../messages/:id` (now also carries the HL7 segment view `body.hl7` and the DICOM dataset `body.dicom`) | `HCMP_Messages` (unchanged) |
+| `GET /audit-log` (**HCMP audit log**: filters category, user, target, text, from, to; paged) | `HCMP_Security` |
+
+All phase 5 writes are audited like every other `/interop/*` write (category `interop`); they show in `GET /audit-log` and in the
+mirror page's `GET /sync/audit` (HCMP_Mirror). No new resource, so `GET /me` is unchanged.
 
 ## Remote instances (the instance rail)
 

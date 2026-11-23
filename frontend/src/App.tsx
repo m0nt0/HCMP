@@ -58,6 +58,10 @@ import { InteropRecMapEditorPage, InteropRecMapsPage } from './pages/InteropRecM
 import { InteropDeployPage } from './pages/InteropDeploy'
 import { HealthEndpointDetailPage, HealthEndpointsPage } from './pages/HealthEndpoints'
 import { HealthDataPage, HealthMaintenancePage, HealthPackagesPage } from './pages/HealthData'
+// M18 phase 5 + HCMP audit log
+import { InteropDicomPage, InteropSchemasPage } from './pages/InteropEdi'
+import { InteropPubSubPage, InteropRegistryPage, InteropWorkflowPage, InteropWorklistPage } from './pages/InteropServices'
+import { AuditLogPage } from './pages/AuditLog'
 // M15 unblocked parity
 import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
 
@@ -184,6 +188,14 @@ function App() {
                 <Route path="/health/packages" element={<HealthPackagesPage />} />
                 <Route path="/health/data" element={<HealthDataPage />} />
                 <Route path="/health/maintenance" element={<HealthMaintenancePage />} />
+                {/* M18 phase 5 */}
+                <Route path="/interop/schemas" element={<InteropSchemasPage />} />
+                <Route path="/interop/dicom" element={<InteropDicomPage />} />
+                <Route path="/interop/pubsub" element={<InteropPubSubPage />} />
+                <Route path="/interop/workflow" element={<InteropWorkflowPage />} />
+                <Route path="/interop/worklist" element={<InteropWorklistPage />} />
+                <Route path="/interop/registry" element={<InteropRegistryPage />} />
+                <Route path="/audit-log" element={<AuditLogPage />} />
                 {/* M15 unblocked parity */}
                 <Route path="/encryption" element={<EncryptionPage />} />
                 <Route path="/mft-connections" element={<MFTPage />} />

@@ -142,14 +142,20 @@ export const groups: Group[] = [
       { label: 'Queues', to: '/interop/queues', requires: 'interoperability', sub: 'Monitor' },
       { label: 'Jobs', to: '/interop/jobs', requires: 'interoperability', sub: 'Monitor' },
       { label: 'Suspended Messages', to: '/interop/suspended', requires: 'interoperability', sub: 'Monitor' },
+      { label: 'Worklist', to: '/interop/worklist', requires: 'interoperability', needs: 'HCMP_Operate', sub: 'Monitor' }, // M18 phase 5
       { label: 'Business Rules', to: '/interop/rules', requires: 'interoperability', sub: 'Build' },
       { label: 'Data Transformations', to: '/interop/dtls', requires: 'interoperability', sub: 'Build' },
       { label: 'Business Processes (BPL)', to: '/interop/bpls', requires: 'interoperability', sub: 'Build' },
       { label: 'Record Maps', to: '/interop/recmaps', requires: 'interoperability', sub: 'Build' },
+      { label: 'EDI Schemas', to: '/interop/schemas', requires: 'interoperability', sub: 'Build' }, // M18 phase 5
       { label: 'Credentials', to: '/interop/credentials', requires: 'interoperability', needs: 'HCMP_Security', sub: 'Configure' },
       { label: 'Default Settings', to: '/interop/default-settings', requires: 'interoperability', sub: 'Configure' },
       { label: 'Lookup Tables', to: '/interop/lookup', requires: 'interoperability', sub: 'Configure' },
       { label: 'Deployment', to: '/interop/deployment', requires: 'interoperability', needs: 'HCMP_Config', sub: 'Configure' },
+      { label: 'DICOM Settings', to: '/interop/dicom', requires: 'interoperability', sub: 'Configure' }, // M18 phase 5
+      { label: 'Publish and Subscribe', to: '/interop/pubsub', requires: 'interoperability', sub: 'Configure' },
+      { label: 'Workflow', to: '/interop/workflow', requires: 'interoperability', sub: 'Configure' },
+      { label: 'Service Registry', to: '/interop/registry', requires: 'interoperability', sub: 'Configure' },
       { label: 'Testing Service', to: '/interop/testing', requires: 'interoperability', sub: 'Tools' },
       { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability', sub: 'Tools' },
     ],
@@ -166,6 +172,13 @@ export const groups: Group[] = [
       { label: 'Repository Data', to: '/health/data', requires: 'fhir' },
       { label: 'Maintenance', to: '/health/maintenance', requires: 'fhir' },
     ],
+  },
+  // HCMP's own pages: the audit log of what HCMP changed (HCMP_Security)
+  {
+    key: 'hcmp',
+    label: 'HCMP',
+    icon: <ShieldIcon />,
+    leaves: [{ label: 'Audit Log', to: '/audit-log', needs: 'HCMP_Security' }],
   },
   // M15 unblocked parity
   {

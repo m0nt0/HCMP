@@ -179,7 +179,7 @@ function GlobalBrowseModal({ namespace, globalName, onClose }: { namespace: stri
 
   return (
     <>
-      <Modal title={`^${globalName}`} onClose={onClose}>
+      <Modal title={`^${globalName}`} onClose={onClose} wide>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <ErrorBox text={error} />
           <div className="mono" style={{ maxHeight: '50vh', overflow: 'auto', fontSize: 13 }}>

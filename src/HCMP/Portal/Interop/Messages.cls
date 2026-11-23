@@ -170,6 +170,9 @@ ClassMethod Body(class As %String, id As %String) As %DynamicObject
                 set out.kind = $SELECT(out.properties.%Size(): "properties", 1: "xml")
             }
         }
+        // M18 phase 5: HL7 v2 bodies segment by segment (field names from the schema), DICOM documents as an element tree
+        if obj.%IsA("EnsLib.HL7.Message") { set out.hl7 = ##class(HCMP.Portal.Interop.Schemas).Render(obj) }
+        elseif obj.%IsA("EnsLib.DICOM.Document") { set out.dicom = ##class(HCMP.Portal.Interop.Dicom).Render(obj) }
     } catch e {
         set out.error = $SYSTEM.Status.GetErrorText(e.AsStatus())
     }

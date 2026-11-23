@@ -57,6 +57,16 @@ GET  /interop/*/suspended/*/body HCMP_Messages
 W    /interop/*/rules/*/test HCMP_Operate
 W    /interop/*/dtls/*/test HCMP_Operate
 W    /interop/*/recmaps/*/test HCMP_Operate
+GET  /audit-log            HCMP_Security
+GET  /interop/*/workflow/worklist* HCMP_Operate
+W    /interop/*/workflow/worklist/* HCMP_Operate
+GET  /interop/*/workflow/tasks* HCMP_Config
+W    /interop/*/schemas/render HCMP_View
+W    /interop/*/schemas*   HCMP_Config
+W    /interop/*/dicom/*    HCMP_Config
+W    /interop/*/pubsub/*   HCMP_Config
+W    /interop/*/workflow/* HCMP_Config
+W    /interop/*/registry/* HCMP_Config
 W    /interop/*/bpls*      HCMP_Config
 W    /interop/*/recmaps*   HCMP_Config
 W    /interop/*/deploy/*   HCMP_Config
