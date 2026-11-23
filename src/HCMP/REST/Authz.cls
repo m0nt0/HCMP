@@ -67,6 +67,9 @@ W    /interop/*/default-settings* HCMP_Config
 W    /interop/*/lookup*    HCMP_Config
 W    /interop/*/suspended/*/edit-resubmit HCMP_Messages
 W    /interop/*            HCMP_Operate
+GET  /fhir/*/search        HCMP_Messages
+W    /fhir/*/reindex       HCMP_Operate
+W    /fhir/*               HCMP_Config
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
 W    /csp-sessions/*       HCMP_Operate

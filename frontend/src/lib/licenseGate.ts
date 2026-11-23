@@ -12,11 +12,14 @@ export interface LicenseInfo {
   valid: boolean
   expirationDate: string // ISO yyyy-mm-dd, '' when unknown
   features: Record<FeatureName, boolean>
+  /// The HSLIB namespace exists (GET /license/features -> hslib). The Health/FHIR menu needs `fhir` AND this, never `healthShare`.
+  hslib?: boolean
 }
 
 /// Until the license is loaded (or if the fetch failed) everything is enabled: the backend still
 /// enforces the license, and a flash of greyed-out menu on every login would be worse.
 export function isEnabled(license: LicenseInfo | null, requires?: FeatureName): boolean {
+  if (requires === 'fhir' && license?.hslib === false) return false
   return !requires || !license || license.features[requires] === true
 }
 

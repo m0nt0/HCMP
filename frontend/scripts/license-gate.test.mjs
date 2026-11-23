@@ -12,6 +12,10 @@ const ent = { expirationDate: '2026-11-30', features: { mirror: true, ecp: true,
 assert.equal(isEnabled(comm, 'mirror'), false)
 assert.equal(isEnabled(comm, undefined), true)
 assert.equal(isEnabled(ent, 'ecp'), true)
+assert.equal(isEnabled({ ...ent, hslib: true }, 'fhir'), true)
+assert.equal(isEnabled({ ...ent, hslib: false }, 'fhir'), false) // fhir feature but no HSLIB namespace: no Health menu
+assert.equal(isEnabled({ ...comm, hslib: true }, 'fhir'), false)
+assert.equal(isEnabled({ ...ent, features: { ...ent.features, healthShare: false } }, 'fhir'), true) // healthShare never gates
 assert.equal(isEnabled(null, 'mirror'), true) // not loaded yet -> fail open
 assert.equal(daysToExpiry(comm), null)
 assert.equal(daysToExpiry(ent, new Date('2026-11-22T10:00:00')), 9)

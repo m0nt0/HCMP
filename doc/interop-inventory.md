@@ -99,8 +99,8 @@ HealthShare product, false on the IRIS for Health Enterprise key). `HS.UI.*` Hub
 | 3 | Rule editor and DTL editor (graphical/form), test transform and rule test | **done** (doc/plan.md M18 phase 3) |
 | 4 | BPL graphical editor, record mappers, deployment/archive, enterprise agents | |
 | 5 | EDI schemas (HL7/X12/ASTM/XML/SEF read, then custom schema editing), DICOM, PubSub, workflow, service registry, PEX | |
-| 6 | Health / FHIR: FHIR server configuration, foundation namespace installer (gated `fhir` + HSLIB) | |
-| 7 | HealthShare Hub / registry pages (only if the HealthShare product is licensed) | decision pending |
+| 6 | Health / FHIR: FHIR server configuration, foundation namespace installer (gated `fhir` + HSLIB) | **done**, doc/health-fhir.md |
+| 7 | HealthShare Hub / registry pages (only if the HealthShare product is licensed) | **not built**. Needs license feature `healthShare` (bit 5), which is 0 on the IRIS for Health Enterprise key used for development, so the pages would be refused there (see doc/health-fhir.md) |
 
 ## Design notes of phase 1 (things the next phases rely on)
 

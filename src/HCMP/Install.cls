@@ -52,6 +52,11 @@ ClassMethod Setup(verbose As %Boolean = 0) As %Status
             do:$$$ISOK(sc) ..Note(.log, "HCMP mapped into interoperability namespace " _ n.name)
         }
     }
+    // the Health/FHIR pages run HCMP code inside each foundation namespace too (uninstall removes these mappings with the Interop ones)
+    if $$$ISOK(sc) && ##class(HCMP.Portal.Health).Licensed() {
+        set sc = ##class(HCMP.Portal.Health).MapAll()
+        do:$$$ISOK(sc) ..Note(.log, "HCMP mapped into the foundation namespaces")
+    }
     if $$$ISOK(sc) {
         set ^HCMP.Install("runs") = $increment(^HCMP.Install("runs")), ^HCMP.Install("version") = ..#Version
         do ..Note(.log, "settings and data globals kept as they were")

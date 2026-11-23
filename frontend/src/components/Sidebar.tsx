@@ -33,6 +33,7 @@ interface Group {
   label: string
   icon: ReactNode
   leaves: Leaf[]
+  hideUnlicensed?: boolean // the whole section disappears (not just greyed out) when its leaves' license feature is off
 }
 
 /// Exported so TopBar's search box can flatten it into a jump-to-page index — one source of truth
@@ -153,6 +154,19 @@ export const groups: Group[] = [
       { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability', sub: 'Tools' },
     ],
   },
+  // M18 phase 6: Health / FHIR. Shown when feature `fhir` is on AND the HSLIB namespace exists (isEnabled('fhir') checks both); never gated on healthShare.
+  {
+    key: 'health',
+    label: 'Health',
+    icon: <ShieldIcon />,
+    hideUnlicensed: true,
+    leaves: [
+      { label: 'FHIR Servers', to: '/health/endpoints', requires: 'fhir' },
+      { label: 'FHIR Packages', to: '/health/packages', requires: 'fhir' },
+      { label: 'Repository Data', to: '/health/data', requires: 'fhir' },
+      { label: 'Maintenance', to: '/health/maintenance', requires: 'fhir' },
+    ],
+  },
   // M15 unblocked parity
   {
     key: 'm15',
@@ -210,7 +224,7 @@ export function Sidebar({ drawerOpen, onClose, children }: { drawerOpen: boolean
         <span>Home</span>
       </Link>
 
-      {groups.map((group) => (
+      {groups.filter((g) => !g.hideUnlicensed || isEnabled(license, g.leaves[0]?.requires)).map((group) => (
         <div key={group.key}>
           <button
             className={`groupbtn${group.key === current ? ' current' : ''}`}
