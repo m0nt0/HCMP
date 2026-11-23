@@ -144,7 +144,7 @@ ClassMethod Call(node As HCMP.Data.Node, method As %String, path As %String, bod
     if node.UseHTTPS set req.Https = 1, req.SSLConfiguration = node.SSLConfig
     // no stored service account: the call (Test) carries the caller's own credentials
     if node.IRISUsername '= "" {
-        do req.SetHeader("Authorization", "Basic " _ $SYSTEM.Encryption.Base64Encode(node.IRISUsername _ ":" _ ##class(HCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted)))
+        do req.SetHeader("Authorization", "Basic " _ $SYSTEM.Encryption.Base64Encode(node.IRISUsername _ ":" _ ##class(HCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted), 1))
     } elseif $ISOBJECT($GET(%request)) {
         do req.SetHeader("Authorization", %request.GetCgiEnv("HTTP_AUTHORIZATION"))
     } elseif $GET(%HCMPCallerAuth) '= "" {
@@ -265,6 +265,41 @@ ClassMethod Answers(host As %String, port As %Integer, https As %Boolean) As %Bo
         set:$$$ISOK(req.Get("/api/hcmp/health")) ok = ($LISTFIND($LISTBUILD(200, 401), req.HttpResponse.StatusCode) > 0)
     } catch {}
     quit ok
+}
+
+/// Service account for one node: creates (or, when it exists, resets) the user HCMP_Service with role %All and a random
+/// 64-character password on that node - through the node's own HCMP API, with the CALLER's login there - then stores it,
+/// encrypted, as the node's service account (background work: config sync, mirror copy). Nobody ever sees the password;
+/// running it again rotates it. The name is excluded from config sync so the primary never overwrites it on a member.
+ClassMethod ServiceAccount(id As %String, Output sc As %Status) As %DynamicObject
+{
+    set node = ##class(HCMP.Data.Node).%OpenId(id)
+    if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
+    set user = "HCMP_Service"
+    // letters, digits and punctuation, no ':' (Basic auth) - fits the default 3.255ANP policy
+    set pw = $TRANSLATE($SYSTEM.Encryption.Base64Encode($SYSTEM.Encryption.GenCryptRand(48), 1), "=")
+    set pw = $EXTRACT(pw, 1, 60) _ "#a7Q"
+    set keepUser = node.IRISUsername, keepPw = node.IRISPasswordEncrypted
+    set node.IRISUsername = "", node.IRISPasswordEncrypted = "" // in memory only: the calls below go with the caller's login
+    set body = {"Password": (pw), "Roles": "%All", "Enabled": 1, "PasswordNeverExpires": 1, "ChangePassword": 0,
+        "FullName": "HCMP service account", "Comment": "Used by HCMP on the primary for config sync and mirror copy. Managed by HCMP: do not edit."}
+    set got = ..Call(node, "GET", "/users/" _ user, , .gsc, .code, 30)
+    if code = 200 {
+        set r = ..Call(node, "PUT", "/users/" _ user, body, .sc, , 30)
+    } else {
+        do body.%Set("Name", user)
+        set r = ..Call(node, "POST", "/users", body, .sc, , 30)
+    }
+    if $$$ISERR(sc) {
+        set node.IRISUsername = keepUser, node.IRISPasswordEncrypted = keepPw
+        quit {"ok": false}
+    }
+    set node.IRISUsername = user, node.IRISPasswordEncrypted = ##class(HCMP.Util.Secrets).Encrypt(pw)
+    set sc = node.%Save()
+    quit:$$$ISERR(sc) {"ok": false}
+    do ##class(HCMP.Data.AuditLog).Record($USERNAME, "nodes", "service account " _ user _ " set up on " _ node.Hostname _ ":" _ node.WebServerPort _ $SELECT(code = 200: " (password rotated)", 1: " (created)"), node.Hostname)
+    set t = ..Test(id, .tsc, 1)
+    quit {"ok": true, "user": (user), "created": (code '= 200), "connected": (+t.ok)}
 }
 
 /// Fire-and-forget AutoRegister in the background (probing can take seconds); never fails the caller.

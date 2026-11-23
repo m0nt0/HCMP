@@ -146,7 +146,7 @@ ClassMethod Call(baseUrl As %String, user As %String, password As %String, metho
             set req.Https = 1, req.SSLConfiguration = ..ClientSSL()
         }
         set req.Timeout = timeout
-        do req.SetHeader("Authorization", "Basic " _ $system.Encryption.Base64Encode(user _ ":" _ password))
+        do req.SetHeader("Authorization", "Basic " _ $system.Encryption.Base64Encode(user _ ":" _ password, 1))
         if $isobject(body) {
             set req.ContentType = "application/json"
             do body.%ToJSON(req.EntityBody)

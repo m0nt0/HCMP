@@ -22,7 +22,7 @@ const STATUS: Record<Health, [Tone, string]> = {
 export function InstancesPage() {
   const { instances, health, localMe } = useTarget()
   const { credentials } = useAuth()
-  const { items, dialogs } = useInstanceActions()
+  const { items, dialogs, setUpServiceFor } = useInstanceActions()
   const [adding, setAdding] = useState(false)
   const canAdd = can(localMe, 'HCMP_Mirror')
   return (
@@ -32,9 +32,16 @@ export function InstancesPage() {
         title="Instances"
         description="Other IRIS instances you manage from here. Each call runs there as the account shown; an instance is added only if HCMP answers on it."
         actions={
+          <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+          {setUpServiceFor && instances.length > 0 && (
+            <button className="btn" onClick={() => setUpServiceFor(instances)} title="HCMP_Service (%All) on every instance, for config sync and mirror copy">
+              Set up service accounts
+            </button>
+          )}
           <button className="btn btn-primary" disabled={!canAdd} title={canAdd ? undefined : 'Requires HCMP_Mirror'} onClick={() => setAdding(true)}>
             Add instance
           </button>
+          </span>
         }
       />
       <DataTable<Row>

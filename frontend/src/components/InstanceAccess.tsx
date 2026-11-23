@@ -4,6 +4,7 @@ import { can } from '../lib/authzGate'
 import { apiFetch, hasRemoteAuth, probeInstance, setRemoteAuth } from '../lib/apiClient'
 import { instanceLabel, useTarget, type Instance } from '../lib/target'
 import { ConfirmDialog } from './ConfirmDialog'
+import { notify } from './Notice'
 import { Modal } from './Modal'
 
 /// Sign in to ONE other instance with an account that exists there (or has another password there). The login is sent
@@ -67,6 +68,28 @@ export function useInstanceActions() {
   const [removing, setRemoving] = useState<Instance | null>(null)
   const [error, setError] = useState('')
   const canRemove = can(localMe, 'HCMP_Mirror')
+  const canService = canRemove && can(localMe, 'HCMP_Security')
+  const [service, setService] = useState<Instance[] | null>(null)
+  const [serviceBusy, setServiceBusy] = useState(false)
+  // HCMP_Service (%All, random 64-char password nobody sees) on each node, stored as its service account
+  const setUpService = async () => {
+    if (!service) return
+    setServiceBusy(true)
+    setError('')
+    const lines: string[] = []
+    for (const i of service) {
+      try {
+        const r = await apiFetch<{ created: boolean; connected: boolean }>(`/nodes/${i.id}/service-account`, { method: 'POST' }, true)
+        lines.push(`${instanceLabel(i)}: HCMP_Service ${r.created ? 'created' : 'password rotated'}${r.connected ? ', connected' : ', but the test failed'}`)
+      } catch (e) {
+        lines.push(`${instanceLabel(i)}: failed - ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    setServiceBusy(false)
+    setService(null)
+    reload()
+    notify(lines.join('\n'), 'Service accounts')
+  }
   const remove = async () => {
     if (!removing) return
     try {
@@ -98,6 +121,11 @@ export function useInstanceActions() {
           Use my own login
         </button>
       )}
+      {canService && (
+        <button role="menuitem" onClick={() => setService([i])}>
+          Set up service account…
+        </button>
+      )}
       <button role="menuitem" onClick={() => navigate('/instances')}>
         Manage instances…
       </button>
@@ -117,6 +145,24 @@ export function useInstanceActions() {
   )
   const dialogs = (
     <>
+      {service && (
+        <ConfirmDialog
+          title={service.length === 1 ? `Service account on ${instanceLabel(service[0])}` : `Service accounts on ${service.length} instances`}
+          consequence={
+            <>
+              Creates (or, if it exists, resets) the user <b className="mono">HCMP_Service</b> with role <b className="mono">%All</b> on{' '}
+              {service.map(instanceLabel).join(', ')}, with a random 64-character password that nobody sees. HCMP stores it encrypted and
+              uses it for background work from here: mirror config sync and the initial copy of mirrored databases. It is created with your
+              login on each instance; running this again rotates the password.
+            </>
+          }
+          confirmLabel={serviceBusy ? 'Working…' : 'Set up'}
+          tone="primary"
+          busy={serviceBusy}
+          onConfirm={setUpService}
+          onClose={() => setService(null)}
+        />
+      )}
       {login && <InstanceLogin instance={login} onClose={() => setLogin(null)} />}
       {removing && (
         <ConfirmDialog
@@ -135,5 +181,5 @@ export function useInstanceActions() {
       )}
     </>
   )
-  return { items, dialogs, openLogin: setLogin }
+  return { items, dialogs, openLogin: setLogin, setUpServiceFor: canService ? setService : null }
 }

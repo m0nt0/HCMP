@@ -251,6 +251,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/nodes/:id" Method="PUT" Call="NodesModify"/>
 <Route Url="/nodes/:id" Method="DELETE" Call="NodesDelete"/>
 <Route Url="/nodes/:id/test" Method="POST" Call="NodesTest"/>
+<Route Url="/nodes/:id/service-account" Method="POST" Call="NodesServiceAccount"/>
 <Route Url="/nodes/:id/install" Method="POST" Call="NodesInstall"/>
 <Route Url="/sync/settings" Method="GET" Call="SyncSettings"/>
 <Route Url="/sync/settings" Method="PUT" Call="SyncSetKeep"/>
@@ -1906,6 +1907,20 @@ ClassMethod NodesDelete(id As %String) As %Status
 ClassMethod NodesInstall(id As %String) As %Status
 {
     set result = ##class(HCMP.Portal.Nodes).Install(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// Creates/rotates the HCMP_Service account (%All) on that node and stores it as the node's service account. It makes
+/// a %All user, so HCMP_Security is required on top of the HCMP_Mirror that the /nodes* rule asks.
+ClassMethod NodesServiceAccount(id As %String) As %Status
+{
+    if '##class(HCMP.REST.Authz).HasResource("HCMP_Security") {
+        set %response.Status = "403 Forbidden"
+        write {"error": "Requires HCMP_Security:USE"}.%ToJSON()
+        quit $$$OK
+    }
+    set result = ##class(HCMP.Portal.Nodes).ServiceAccount(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

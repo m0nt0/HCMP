@@ -92,7 +92,7 @@ ClassMethod Keys(category As %String) As %List [ Private ]
     set list = ""
     if $LISTFIND($LISTBUILD("resource", "role", "user", "webapp", "sslconfig", "x509", "task"), category) {
         set sql = $CASE(category, "resource": "SELECT Name FROM Security.Resources", "role": "SELECT Name FROM Security.Roles",
-            "user": "SELECT Name FROM Security.Users", "webapp": "SELECT Name FROM Security.Applications",
+            "user": "SELECT Name FROM Security.Users WHERE Name <> 'HCMP_Service'", "webapp": "SELECT Name FROM Security.Applications",
             "sslconfig": "SELECT Name FROM Security.SSLConfigs WHERE Name NOT IN ('%MirrorServer','%MirrorClient')", "x509": "SELECT Alias AS Name FROM %SYS.X509Credentials",
             "task": "SELECT Name FROM %SYS.Task WHERE ID > 999 AND TaskClass NOT LIKE 'HS.%' AND TaskClass NOT LIKE 'HCMP.%'") // HCMP.* = HCMP's own auto-sync task, managed per node by HCMP.Portal.AutoSync // HS.* = product-internal tasks whose Settings blob is runtime state (confirmed live: Mirror OAuth2 config sync task)
         set rs = ##class(%SQL.Statement).%ExecDirect(, sql _ " ORDER BY 1")
@@ -162,6 +162,11 @@ ClassMethod Item(category As %String, key As %String, withPayload As %Boolean = 
         // the primary's task ID is part of the task's identity (it wins on members): same task under another ID = different
         set hash = ..Sha(..Canonical(category, payload) _ $SELECT(sig '= "": "|files:" _ sig, 1: "") _ $SELECT(taskId '= "": "|id:" _ taskId, 1: ""))
     } else {
+        // a mirrored database is reported as such (not as "absent"): the primary then leaves it alone instead of pushing
+        // its own, non-mirrored config of the same name at every sync cycle
+        if category = "database", ##class(Config.Databases).Get(key, .mp) = 1, ##class(SYS.Database).%ExistsId(mp("Directory")), ##class(SYS.Database).%OpenId(mp("Directory")).Mirrored {
+            quit {"category": "database", "key": (key), "hash": "mirrored", "mirrored": true, "directory": (mp("Directory"))}
+        }
         set props = ..Props(category, key)
         quit:'$ISOBJECT(props) ""
         set payload = props.%ToJSON()
@@ -400,6 +405,7 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
                     set remote(id, rk) = ri.hash, remote(id, rk, "f") = ..FilesSig(ri.files), remote(id, rk, "key") = ri.key, remote(id, rk, "tid") = ri.taskId, remote(id, rk, "dir") = ri.directory
                     set remote(id, rk, "use") = $SELECT($ISOBJECT(ri.usedBy): ri.usedBy.%ToJSON(), 1: "")
                     set:(ri.taskId '= "") taskAt(id, ri.taskId) = ri.key
+                    if ri.mirrored { set seen(id, rk) = 1 continue } // the mirror's, never "extra on member"
                     set info.extra = info.extra + 1
                 }
             }
@@ -408,13 +414,16 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
     }
     set items = [], it = local.items.%GetIterator()
     while it.%GetNext(, .li) {
-        set row = {"category": (li.category), "key": (li.key), "hash": (li.hash), "nodes": {}, "warnings": {}, "actions": {}}
+        continue:li.mirrored // the primary's own mirrored databases: the mirror carries them, config sync never does
+        set row ={"category": (li.category), "key": (li.key), "hash": (li.hash), "nodes": {}, "warnings": {}, "actions": {}}
         set ck = ..Ck(li.category, li.key), lsig = ..FilesSig(li.files)
         for n = 0:1:nodes.%Size() - 1 {
             set info = nodes.%Get(n)
             continue:'info.ok
             set id = info.id
             set st = $SELECT('$DATA(remote(id, ck)): "missing", remote(id, ck) = li.hash: "identical", 1: "different")
+            // mirrored on that member: owned by the mirror, nothing for config sync to do there
+            if ($GET(remote(id, ck)) = "mirrored") { set st = "identical" do row.warnings.%Set(id, "mirrored on this member: managed by the mirror") }
             do row.nodes.%Set(id, st)
             // explicit actions the apply will take on the member (also written to the audit log at apply time)
             set act = ""
@@ -432,7 +441,7 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
                 }
             }
             do:(act '= "") row.actions.%Set(id, act)
-            if $DATA(remote(id, ck)) { set info.extra = info.extra - 1, seen(id, ck) = 1 }
+            if $DATA(remote(id, ck)), '$DATA(seen(id, ck)) { set info.extra = info.extra - 1, seen(id, ck) = 1 }
             if (li.category = "sslconfig"), (lsig '= $GET(remote(id, ck, "f"))), (lsig '= "") {
                 do row.warnings.%Set(id, "Certificate/key/CA files differ or are missing on this member; they are copied into its mgr/certs together with the configuration")
             }
@@ -601,6 +610,8 @@ ClassMethod ApplyItem(item As %DynamicObject, Output info As %String) As %String
     use io
     close null
     set info = info _ $SELECT((info '= "") && (moved '= ""): "; ", 1: "") _ moved
+    // left alone on purpose (a mirrored database of this member): nothing to verify
+    quit:(info [ "managed by the mirror") info
     // The point of a sync: the member must now hash like the primary did.
     set after = ..Item(category, key, 0)
     if '$ISOBJECT(after) { throw ##class(%Exception.General).%New("Import", 5001, , "applied but the object is not present afterwards") }
@@ -797,6 +808,12 @@ ClassMethod ImportProps(category As %String, key As %String, props As %DynamicOb
     while it.%GetNext(.name, .value) { set p(name) = value }
     if category = "database" {
         set dir = ##class(%File).NormalizeDirectory(props.Directory), renamed = "", exists = (##class(Config.Databases).Get(key, .cur) = 1)
+        // a database that is MIRRORED on this member belongs to the mirror (its copy, read-only on a backup): never rewritten by
+        // config sync, even when the primary's database of that name is not mirrored (e.g. right after "remove from mirror")
+        if exists, ##class(SYS.Database).%ExistsId(cur("Directory")), ##class(SYS.Database).%OpenId(cur("Directory")).Mirrored {
+            set info = "mirrored on this member: managed by the mirror, left as it is"
+            quit
+        }
         // the primary's directory must not already belong to another database on the member (whatever its name)
         set rs = ##class(%ResultSet).%New("Config.Databases:List")
         do rs.Execute()
