@@ -2,21 +2,19 @@
 
 IRIS for Health 2026.3 has no ZEN page for FHIR administration: the FHIR Server Configuration SPA sits on the REST handlers
 `HS.FHIRServer.Management.REST.v1.*` (`Utils` = the logic, `impl` = the HTTP shell), `HS.FHIRServer.Installer`, `ServiceAdmin` and
-`HS.FHIRServer.Config.REST.v1` (reindex). HCMP calls the same `Utils`/`Installer` methods from `HCMP.Portal.Health`, so validation, the
+`HS.FHIRServer.Config.REST.v1` (reindex). HCMP calls the same `Utils`/`Installer` methods from `%ZHCMP.Portal.Health`, so validation, the
 background jobs (`HSMOD.REST.Async`, polled by job key) and the stored configuration are the product's own. Nothing here is a copy of product logic.
 
 ## Gating
 
-Menu and routes: license feature `fhir` (%LMF bit 24) **and** the `HSLIB` namespace (`HCMP.Portal.Health:Licensed`; `GET /license/features` returns
+Menu and routes: license feature `fhir` (%LMF bit 24) **and** the `HSLIB` namespace (`%ZHCMP.Portal.Health:Licensed`; `GET /license/features` returns
 `features.fhir` and a top-level `hslib`; the SPA's `isEnabled(license, 'fhir')` checks both and the sidebar hides the whole Health section otherwise).
 **Never `healthShare`** (bit 5): it is false on the IRIS for Health Enterprise key and true on Community. Backend refusal text contains "not licensed" -> 403.
 
 ## Where the code runs
 
 A FHIR server lives in a *foundation namespace* (`HS.Util.Installer.Foundation:Install`, a row in HSLIB's `HS_Util_Installer.ConfigItem`).
-Handlers do `new $NAMESPACE` + `HCMP.Portal.Health:Enter` (licence, namespace is a foundation namespace -> else "not found"/404, then
-`HCMP.Portal.Interop.Util:EnsureMapped`, which maps package `HCMP` and routines `HCMP.*` from IRISSYS into it) and call only `HS.*` classes inside.
-Mappings: at install for existing foundation namespaces (`HCMP.Install:Setup` -> `Health:MapAll`), on first use for new ones, removed from every namespace by Uninstall.
+Handlers do `new $NAMESPACE` + `%ZHCMP.Portal.Health:Enter` (licence, namespace is a foundation namespace -> else "not found"/404) and call only `HS.*` classes inside. No per-namespace mapping is needed: `%ZHCMP` is visible everywhere through `%ALL` (doc/install.md).
 
 ## API (`/fhir/...`)
 

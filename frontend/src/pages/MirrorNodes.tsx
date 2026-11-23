@@ -154,7 +154,7 @@ export function MirrorNodesPage() {
               className="btn btn-primary"
               onClick={async () => {
                 try {
-                  // installs through the node's Atelier API with its stored credentials (HCMP.Install.Remote)
+                  // installs through the node's Atelier API with its stored credentials (%ZHCMP.Install.Remote)
                   const r = await apiFetch<{ ok: boolean; log: string[] }>(`/nodes/${row.id}/install`, { method: 'POST' })
                   notify(r.log.join('\n'), `HCMP installed on ${row.hostname}`)
                 } catch (e) {

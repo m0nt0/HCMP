@@ -117,7 +117,7 @@ I2, I3 = ids["NODE2"], ids["NODE3"]
 # ===================================================== 1. tasks by ID
 P = mktask(N1, "ZAutoTask", 30)
 check("primary task created", P, P)
-occ_code = ('set ctr=$NAME(^SYS("Task","TaskD")) set old=+$GET(@ctr) set @ctr=%s-1 set r=##class(HCMP.Portal.Tasks).Create({}.%%FromJSON("%s")) set @ctr=$SELECT(old>%s:old,1:%s)'
+occ_code = ('set ctr=$NAME(^SYS("Task","TaskD")) set old=+$GET(@ctr) set @ctr=%s-1 set r=##class(%ZHCMP.Portal.Tasks).Create({}.%%FromJSON("%s")) set @ctr=$SELECT(old>%s:old,1:%s)'
             % (P, json.dumps(dict(TASK_BODY, name="ZAutoOcc", typeSettings={"KeepDays": 33})).replace('"', '""'), P, P))
 iris(C2, occ_code)
 occ = task_named(N2, "ZAutoOcc")

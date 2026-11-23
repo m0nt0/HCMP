@@ -1,5 +1,5 @@
 /// Pure license-gating helpers (no React) so they are unit-testable: scripts/license-gate.test.mjs.
-/// FeatureName mirrors the keys of GET /license/features -> HCMP.Portal.Licensing.Features().
+/// FeatureName mirrors the keys of GET /license/features -> %ZHCMP.Portal.Licensing.Features().
 export type FeatureName =
   | 'mirror' | 'ecp' | 'interoperability' | 'analytics' | 'healthShare'
   | 'sharding' | 'integratedML' | 'fhir' | 'columnar' | 'vectorSearch'

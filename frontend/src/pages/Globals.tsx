@@ -32,7 +32,7 @@ interface BrowseResult {
 
 /// System Explorer / Globals. List via %SYS.GlobalQuery:NameSpaceList; drill into a global to
 /// browse/edit/kill its nodes via %Library.Global:Get and %Studio.Global:Set/Kill
-/// (HCMP.Portal.Globals — same mechanisms the real portal's global viewer/editor use).
+/// (%ZHCMP.Portal.Globals — same mechanisms the real portal's global viewer/editor use).
 export function GlobalsPage() {
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')

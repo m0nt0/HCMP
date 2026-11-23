@@ -4,18 +4,39 @@ No migration from an existing IMPHC install is needed (renamed to HCMP; there ar
 
 HCMP is installed by loading ONE file, `HCMP.xml`, into the `%SYS` namespace. No other step.
 
+## Where HCMP lives
+HCMP never writes into a system database and adds no mapping to any namespace you own:
+- database `HCMP` (directory `<mgr>/hcmp/`, resource `%DB_HCMP`, public permission none) and namespace `HCMP` (globals + routines = `HCMP`);
+- package `%ZHCMP` (classes, routines `%ZHCMP*`, globals `^%ZHCMP*` incl. the node registry, settings, audit log) is stored in database
+  `HCMP`; it is visible from every namespace through exactly three mappings, all to database `HCMP`, in the pseudo-namespace `%ALL`:
+  global `%ZHCMP*`, package `%ZHCMP`, routines `%ZHCMP*`. `%ALL` is created only if missing (HCMP records that it did).
+- `IRISSYS` holds nothing of HCMP after the install. The web apps keep namespace `%SYS` (the code needs `Security.*`, `Config.*`,
+  `SYS.*`), except `/hcmp` (static SPA), which runs in namespace `HCMP` so that its unauthenticated role needs `%DB_HCMP:R` only.
+- Every mirror member / node has its own HCMP install: database `HCMP`, namespace `HCMP`, resource `%DB_HCMP` and `%ALL` are never
+  synchronised by Mirror config sync, and the HCMP database is never mirrored.
+
+## How the single XML bootstraps
+A `%ZHCMP` class loaded before the `%ALL` mappings exist would be saved into IRISSYS, so `HCMP.xml` contains ONE class in an unmapped
+package, `HCMPBoot.Install` (source: `src/HCMPBoot/Install.cls`), whose `XData Payload` carries the real export of all `%ZHCMP`
+classes (base64). Compiling it (the `Load`, or Atelier `action/compile`) runs its projection: (1) creates database/resource/namespace/
+`%ALL` + 3 mappings if missing (idempotent), (2) a helper process loads + compiles the payload (it lands in database `HCMP`) and runs
+`%ZHCMP.Install:Setup`, while the load waits for it and reports its errors, (3) a background job deletes `HCMPBoot.Install` from
+IRISSYS a few seconds after the load returns. `%ZHCMP.Install.Boot` rebuilds that class (template kept in `^%ZHCMP.Boot`) for the
+remote install and for `scripts/build-installer.sh`.
+
 ## Prerequisites
 - InterSystems IRIS / IRIS for Health **2026.3** (what it is developed and tested on).
 - A Web Gateway (or the built-in web server) whose `/api` and `/hcmp` paths point at the instance; the stock gateway config
   that forwards `/csp`, `/api` and `/` is enough (see `scripts/webgateway/CSP.ini`).
 - Run the load as an OS user that can write the instance `mgr` directory (normally `irisowner`) and from an IRIS account with
-  `%All` (or at least `%Manager` + `%Admin_Secure` + write access to the `%SYS` database): the setup creates web applications,
-  roles and resources and writes files.
+  `%All` (or at least `%Manager` + `%Admin_Secure` + `%Admin_Manage` + write access to the `%SYS` database): the setup creates the
+  database, namespace, mappings, web applications, roles and resources and writes files.
 
 ## Build the XML (developers)
 `scripts/build-installer.sh` -> `dist/HCMP.xml` (git-ignored) and prints its sha256. It builds the frontend, generates
-`HCMP.Web.Assets`, imports `src/HCMP` + the assets into a throwaway IRIS container, compiles, and exports every `HCMP.*` class
-with `$SYSTEM.OBJ.Export` into one XML (IRIS writes the XML itself, so it is exactly loadable). Env: `HCMP_IMAGE`,
+`%ZHCMP.Web.Assets`, imports `src/HCMPBoot` (infrastructure only) and `src/%ZHCMP` + the assets into a throwaway IRIS container,
+compiles, lets `%ZHCMP.Install.Boot` embed an `ExportPackage("%ZHCMP")` in the bootstrap class and exports that ONE class
+(IRIS writes the XML itself, so it is exactly loadable). Env: `HCMP_IMAGE`,
 `HCMP_KEY_DIR` (folder with `iris.key`), `SKIP_FRONTEND=1`.
 
 ## Install
@@ -23,34 +44,37 @@ with `$SYSTEM.OBJ.Export` into one XML (IRIS writes the XML itself, so it is exa
 iris session <INSTANCE> -U %SYS
 %SYS> do $SYSTEM.OBJ.Load("/path/HCMP.xml","ck")
 ```
-That compiles everything and, at the end of the compile, `HCMP.Install.Projection` (a `%Projection.AbstractProjection` that
-`DependsOn` the setup classes) runs `HCMP.Install.Setup` once and prints a summary. It creates:
-- web apps `/api/hcmp` (REST, password auth) and `/hcmp` (the SPA, served from the class `HCMP.Web.Assets`);
-- resources `HCMP_View/Operate/Security/Config/Mirror`, roles `HCMP_Viewer/Operator/Administrator` (see `authorization.md`) and
-  the read-only role `HCMPStatic` used by the static app;
+That creates the infrastructure (above), compiles everything in database `HCMP` and runs `%ZHCMP.Install.Setup` once. Setup creates:
+- web apps `/api/hcmp` (REST, password auth) and `/hcmp` (the SPA, served from the class `%ZHCMP.Web.Assets`);
+- resources `HCMP_View/Operate/Security/Config/Mirror/Messages`, roles `HCMP_Viewer/Operator/Administrator` (see `authorization.md`),
+  the read-only role `HCMPStatic` (`%DB_HCMP:R`) used by the static app and `HCMPContext` (`%DB_HCMP:R,%DB_IRISSYS:R`) kept by user-context API calls;
 - on disk: `<mgr>/certs/` (certificate upload target) and the node key `<mgr>/hcmp-node.key` (mode 600; encrypts stored node
   passwords; created only if missing, never overwritten, never replicated - back it up with the instance);
 - the settings object. HCMP has no scheduled task definition (nothing to create or suspend).
 
 Then open `http://<host>/hcmp/` and sign in with an IRIS account that has an HCMP role (e.g. grant `HCMP_Administrator`).
-Setup does not fire when an unrelated class is compiled; it fires when `HCMP.Install.Projection` is compiled (load of the XML,
-or `scripts/load.sh`).
+Setup does not fire when an unrelated class is compiled; it fires when `HCMPBoot.Install` is compiled (load of the XML).
 
 ## Upgrade
 Load the newer XML the same way. Setup is idempotent: web apps, roles and resources are brought back to the definition, the
 key file, node registry, settings and audit log are kept. Remote upgrade from another node: Mirror > Install on node
-(`HCMP.Install.Remote.Install`) pushes the same class set; the projection runs Setup during the target's compile, and Install
-runs it explicitly if the compile did not (checked through `HCMP.Install.Runs()`), so it runs exactly once.
+(`%ZHCMP.Install.Remote.Install`) uploads just the bootstrap class (`HCMPBoot.Install`, built from this node's classes by
+`%ZHCMP.Install.Boot`) with `PUT /api/atelier/v1/%25SYS/doc/...` and compiles it with `action/compile`; its projection does the rest,
+as for the XML. The Atelier account needs `%Developer`, `%Admin_Secure`, `%Admin_Manage` and write access to `%DB_IRISSYS`.
+There is no migration of installs made before this layout: delete the instance's HCMP (old `HCMP.*` classes, mappings) or recreate it.
 
 ## Uninstall
 ```
-%SYS> do ##class(HCMP.Install).Uninstall()          // web apps, roles, resources; keeps classes, data and the key file
-%SYS> do ##class(HCMP.Install).Uninstall(1)         // also deletes node registry, settings, audit log and the key file
-%SYS> do $SYSTEM.OBJ.DeletePackage("HCMP")          // optional: remove the classes
+%SYS> do ##class(%ZHCMP.Install).Uninstall()          // web apps, roles, resources, %ALL mappings, namespace + database HCMP (files kept)
+%SYS> do ##class(%ZHCMP.Install).Uninstall(1)         // also deletes the database files <mgr>/hcmp/ and the node key file
 ```
+Uninstall removes the three `%ALL` mappings, `%ALL` itself only if HCMP created it and nothing else is mapped there, namespace
+`HCMP` and database `HCMP` from the configuration. Without `deleteData` the files in `<mgr>/hcmp/` (node registry, settings, audit
+log) stay, and a later install finds and reuses them.
 
 ## Dev loop
-`scripts/load.sh` (sources -> container) and `scripts/deploy-frontend.sh` (SPA -> `HCMP.Web.Assets`) still work and are what
+`scripts/load.sh` (sources `src/%ZHCMP` -> container; first loads `src/HCMPBoot/Install.cls`, whose empty payload only ensures the
+infrastructure, then imports the classes into database `HCMP`) and `scripts/deploy-frontend.sh` (SPA -> `%ZHCMP.Web.Assets`) still work and are what
 `scripts/lab-up.sh` uses. Test: `python3 -I tests/api/installer_test.py` (needs a bare instance, see the file header).
 
 ## Nodes over https

@@ -5,7 +5,7 @@ import type { RefKind } from '../lib/refKinds'
 import { RefInput } from './RefInput'
 
 /// Typed config forms (redesign wave B1). Field kinds come from the IRIS classes via GET /config-meta/:area
-/// (HCMP.Portal.ConfigMeta); a page only supplies optional groups/labels/units. Used by GenericConfig + SecuritySettings.
+/// (%ZHCMP.Portal.ConfigMeta); a page only supplies optional groups/labels/units. Used by GenericConfig + SecuritySettings.
 
 export interface FieldMeta {
   type: 'boolean' | 'integer' | 'enum' | 'string'

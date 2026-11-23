@@ -4,7 +4,7 @@ import { PageHeader } from '../components/ui'
 import { ErrorBox, Field, Loading } from './pageBits'
 import { Local, Pager, query, toUtc, useApi, type Paged } from './interopBits'
 
-/// HCMP's own audit log (HCMP.Data.AuditLog: every settings, sync, install and Interoperability change HCMP made). Needs HCMP_Security.
+/// HCMP's own audit log (%ZHCMP.Data.AuditLog: every settings, sync, install and Interoperability change HCMP made). Needs HCMP_Security.
 
 interface Row {
   id: string

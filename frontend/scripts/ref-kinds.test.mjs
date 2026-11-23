@@ -9,7 +9,7 @@ const src = readFileSync(new URL('../src/lib/refKinds.ts', import.meta.url), 'ut
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
 const { REF_KINDS, refPath, rank, parseList, scopeSize } = await import('data:text/javascript,' + encodeURIComponent(js))
 
-const routes = [...readFileSync(new URL('../../src/HCMP/REST/Dispatch.cls', import.meta.url), 'utf8').matchAll(/<Route Url="([^"]+)" Method="GET"/g)].map(
+const routes = [...readFileSync(new URL('../../src/%25ZHCMP/REST/Dispatch.cls', import.meta.url), 'utf8').matchAll(/<Route Url="([^"]+)" Method="GET"/g)].map(
   (m) => new RegExp('^' + m[1].replace(/:\w+/g, '[^/]+') + '$'),
 )
 

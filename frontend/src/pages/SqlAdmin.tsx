@@ -33,7 +33,7 @@ interface NamespaceRow {
 
 /// System Explorer / SQL — extensions beyond the query runner: currently-running statements
 /// (any namespace, with Cancel) and the per-namespace statement cache with its runtime stats.
-/// Both are plain INFORMATION_SCHEMA views under the hood (HCMP.Portal.SqlAdmin) — confirmed live
+/// Both are plain INFORMATION_SCHEMA views under the hood (%ZHCMP.Portal.SqlAdmin) — confirmed live
 /// this is exactly what the real portal's own Current Statements page queries.
 export function SqlAdminPage() {
   const [tab, setTab] = useState<'running' | 'cache'>('running')

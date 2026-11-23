@@ -13,7 +13,7 @@ import { PageHeader, RowMenu } from './ui'
 export interface FormField {
   key: string
   label: string
-  /// 'certFile' uploads to <mgr>/certs (HCMP.Portal.Certificates:Upload) and stores the resulting
+  /// 'certFile' uploads to <mgr>/certs (%ZHCMP.Portal.Certificates:Upload) and stores the resulting
   /// server path — the only way any cert/key/CA field gets a value; no typed-in path is ever
   /// accepted (product decision: everything lives in one place, uploaded, not browsed to).
   type?: 'text' | 'checkbox' | 'number' | 'password' | 'textarea' | 'date' | 'certFile'
@@ -49,7 +49,7 @@ type ListState<T> = { status: 'loading' } | { status: 'error'; error: string } |
 type ModalState = { mode: 'create' } | { mode: 'edit'; key: string } | null
 
 /// Generic CRUD list page: table + "New" button + per-row Edit/Delete, backed by whatever
-/// HCMP.Portal.* REST endpoint `api` points at. Every area wired through this (Users, Roles,
+/// %ZHCMP.Portal.* REST endpoint `api` points at. Every area wired through this (Users, Roles,
 /// Resources, Applications, SSL/TLS Configs, Namespaces, Databases) already has real
 /// create/read/update/delete on the backend (doc/plan.md M2) — this is just the one reusable
 /// frontend shell for all of them, per the mockup's "same table pattern repeats" design.

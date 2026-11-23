@@ -1,4 +1,4 @@
-"""M18 phase 6 (Health / FHIR server administration, HCMP.Portal.Health) API tests. Needs an IRIS for Health instance with the `fhir` license
+"""M18 phase 6 (Health / FHIR server administration, %ZHCMP.Portal.Health) API tests. Needs an IRIS for Health instance with the `fhir` license
 feature and the HSLIB namespace (the Enterprise key does; Community does too).
 Usage: HCMP_BASE=http://localhost:52785/api/hcmp python3 -I tests/api/health_test.py
 Creates a foundation namespace ZTFHIR (about 20 s) with a FHIR R4 endpoint /csp/healthshare/ztfhir/fhir/r4 and the users zt_hv/zt_ho (viewer/operator).

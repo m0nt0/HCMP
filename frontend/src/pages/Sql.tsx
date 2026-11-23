@@ -18,7 +18,7 @@ interface NamespaceRow {
 }
 
 /// System Explorer / SQL. Same capability as the stock Management Portal's SQL tool
-/// (HCMP.Portal.SQL.Execute) — arbitrary statement, any namespace, run as the logged-in user.
+/// (%ZHCMP.Portal.SQL.Execute) — arbitrary statement, any namespace, run as the logged-in user.
 /// "Show Plan" uses the same engine the real Management Portal's SQL tool does under the hood
 /// (%SQL.Manager.ShowPlan, confirmed live to be built on $SYSTEM.SQL.Explain()) — cost, which
 /// index/map gets read, and the execution strategy, as plain text.

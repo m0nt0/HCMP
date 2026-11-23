@@ -22,7 +22,7 @@ const SECTIONS: { type: MapType; label: string; endpoint: string; placeholder: s
 ]
 
 /// System Administration / Configuration / Mappings, one namespace at a time
-/// (HCMP.Portal.Mappings — Config.MapGlobals/MapRoutines/MapPackages).
+/// (%ZHCMP.Portal.Mappings — Config.MapGlobals/MapRoutines/MapPackages).
 export function MappingsPage() {
   const [namespace, setNamespace] = useState('USER')
   const [appliedNamespace, setAppliedNamespace] = useState('USER')

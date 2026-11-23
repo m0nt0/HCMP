@@ -1,12 +1,12 @@
 # HCMP authorization
 
 HCMP adds its own permission layer on top of IRIS login. Every `/api/hcmp` request is checked **once**, in
-`HCMP.REST.Dispatch:OnPreDispatch` -> `HCMP.REST.Authz:Check`, before any handler runs. The single rules table is
-the `Policy` XData of `src/HCMP/REST/Authz.cls`.
+`%ZHCMP.REST.Dispatch:OnPreDispatch` -> `%ZHCMP.REST.Authz:Check`, before any handler runs. The single rules table is
+the `Policy` XData of `src/%ZHCMP/REST/Authz.cls`.
 
 ## Resources and roles
 
-Created idempotently by `HCMP.Install.Setup` (`SetupSecurity`; re-run `Setup` after adding databases, see below).
+Created idempotently by `%ZHCMP.Install.Setup` (`SetupSecurity`; re-run `Setup` after adding databases, see below).
 IRIS accepts `%`-prefixed user names, HCMP uses `HCMP_*` to keep them apart from system ones.
 
 | Resource | Covers |
@@ -28,16 +28,16 @@ A user with no role at all is refused by IRIS before HCMP runs (bare 403).
 
 ## Application role and de-escalation
 
-The `/api/hcmp` web application has `MatchRoles = ":%All"` (`HCMP.Install.EngineRole`): every request runs with `%All` so the
+The `/api/hcmp` web application has `MatchRoles = ":%All"` (`%ZHCMP.Install.EngineRole`): every request runs with `%All` so the
 handlers can do what they do. A dedicated role was tried first and does not work: the handlers use `%SQL.Statement` class queries on
 `Security.*`/`Config.*`/`SYS.*`, IRIS checks SQL EXECUTE/SELECT privileges for those against the caller's roles and answers
 SQLCODE -99, which the lists swallowed as **empty results** (confirmed live, also with `%Manager`). So the gate is HCMP's, not IRIS's:
 
 1. `OnPreDispatch` -> `Authz.Check` evaluates the resource against the caller's **own** roles (`Authz.HasResource`: `NEW $ROLES`,
-   roles = `Security.Users` roles + `HCMPStatic`, `Security.Check`; the engine role is restored on exit). Verified live: a `%Manager` user
+   roles = `Security.Users` roles + `HCMPContext`, `Security.Check`; the engine role is restored on exit). Verified live: a `%Manager` user
    without HCMP roles gets no permissions.
 2. Endpoints that run user-supplied code or touch arbitrary data - the `UserContext` XData of `Authz`: `/sql`, `/sql/explain`,
-   `/globals*`, `/classes*`, `/routines*` - call `Authz.DropEngine()`: `$ROLES` = the user's own roles + `HCMPStatic` (`%DB_IRISSYS:R`, needed to
+   `/globals*`, `/classes*`, `/routines*` - call `Authz.DropEngine()`: `$ROLES` = the user's own roles + `HCMPContext` (`%DB_HCMP:R,%DB_IRISSYS:R`, needed to
    keep reading HCMP's own code). An `HCMP_Operator` is therefore **not** %All through SQL/globals: it needs its own IRIS rights
    (e.g. `%DB_USER:RW` + SQL SELECT on a table; `%Development_CodeModify` for global set/kill). Without them: 400/403 with the IRIS reason.
    Unhandled IRIS errors (`<PROTECT>`, "not privileged") are returned by `Dispatch.Http500` as 403 `{"error": ...}`, never a raw 500.
@@ -100,7 +100,7 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
 ## Interoperability (M18 phases 1 and 2)
 
 Resource `HCMP_Messages` (in HCMP_Operator and HCMP_Administrator) guards message **bodies**, which in a health integration can hold
-patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/...`, executed in that namespace):
+patient data. Rules (`%ZHCMP.REST.Authz` Policy, first match wins; `/interop/:ns/...`, executed in that namespace):
 
 | Request | Needs |
 |---|---|
@@ -115,7 +115,7 @@ patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/.
 | `POST/PUT/DELETE .../bpls*`, `.../recmaps*` (new, save + compile, regenerate, delete; M18 phase 4) and `POST .../deploy/export`, `.../deploy/preview`, `.../deploy/apply` | `HCMP_Config` |
 | `POST .../recmaps/:name/test` (parse pasted sample data; nothing stored) | `HCMP_Operate` |
 | `GET .../bpls*`, `.../recmaps*` | `HCMP_View` |
-| **Audit of Interoperability writes** | every successful non-GET `/interop/*` call writes one `HCMP.Data.AuditLog` row (category `interop`, actor = user, target = namespace, message `METHOD <path after the namespace>`), centrally in `Dispatch:InteropReply`. The request body is never logged. Shown in the audit list of Mirror > Config Sync (`GET /sync/audit`, HCMP_Mirror) |
+| **Audit of Interoperability writes** | every successful non-GET `/interop/*` call writes one `%ZHCMP.Data.AuditLog` row (category `interop`, actor = user, target = namespace, message `METHOD <path after the namespace>`), centrally in `Dispatch:InteropReply`. The request body is never logged. Shown in the audit list of Mirror > Config Sync (`GET /sync/audit`, HCMP_Mirror) |
 | `GET .../rules/:name`, `.../dtls/:name`, `.../props`, `.../classes` (definitions, property trees, class search) | `HCMP_View` (class metadata only, no message data) |
 | every other write: start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge (also the dry run), test request | `HCMP_Operate` |
 
@@ -124,7 +124,7 @@ production) is `.../productions/:name/update` = `HCMP_Operate`, so an operator c
 
 ## Health / FHIR (M18 phase 6, `/fhir/*`)
 
-FHIR administration of the foundation namespaces (`HCMP.Portal.Health`, detail in doc/health-fhir.md). The gate on the menu is license feature
+FHIR administration of the foundation namespaces (`%ZHCMP.Portal.Health`, detail in doc/health-fhir.md). The gate on the menu is license feature
 `fhir` **and** the `HSLIB` namespace (`GET /license/features` -> `features.fhir` + `hslib`), never `healthShare`. Rules (first match wins):
 
 | Request | Needs |
@@ -133,7 +133,7 @@ FHIR administration of the foundation namespaces (`HCMP.Portal.Health`, detail i
 | `POST/DELETE .../endpoints/:id/reindex` (start / stop a reindex job) | `HCMP_Operate` |
 | every other write: `POST /fhir/namespaces` (new foundation namespace), `POST/PUT/DELETE .../endpoints*` (create, edit/enable/disable, add packages, delete/reset/decommission), `POST .../packages/import`, `POST .../packages/upload`, `DELETE .../packages/:id` | `HCMP_Config` |
 | every GET else (info, namespaces, setup, endpoints, detail with counts, counts, jobs, packages) | `HCMP_View` |
-| **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `HCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
+| **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `%ZHCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
 
 `GET /me` is unchanged (no new resource).
 ## Interoperability phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry) and the HCMP audit log
@@ -155,7 +155,7 @@ mirror page's `GET /sync/audit` (HCMP_Mirror). No new resource, so `GET /me` is 
 
 HCMP installed on one instance can manage others: register them (Mirror > Nodes, or "+" in the instance rail) and select one in the
 rail. The whole UI then sends every call to `/api/hcmp/remote/:id/<path>` on the first instance, which forwards it to
-`<node base URL>/api/hcmp/<path>` (`HCMP.Portal.Remote`, route `/remote/:id/(.*)` for GET/POST/PUT/DELETE).
+`<node base URL>/api/hcmp/<path>` (`%ZHCMP.Portal.Remote`, route `/remote/:id/(.*)` for GET/POST/PUT/DELETE).
 
 **Identity is propagated, not replaced.** The proxy forwards the caller's own `Authorization` header (the SPA sends Basic with
 the login it holds in sessionStorage) and nothing else of the browser request except the query string, body and content type.

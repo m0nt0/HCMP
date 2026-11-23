@@ -105,7 +105,7 @@ call(1, "PUT", "/nodes/%s" % nodes[2]["id"], {"sslConfig": "ZTlsClient"})
 check("... and works again with the CA", call(1, "POST", "/nodes/%s/test" % nodes[2]["id"])[1].get("ok"), "")
 
 # uninstall HCMP from t3, reinstall it over https (needs the Atelier API reachable there)
-dx(3, "echo 'do ##class(HCMP.Install).Uninstall() halt' | iris session iris -U %SYS")
+dx(3, "echo 'do ##class(%ZHCMP.Install).Uninstall() halt' | iris session iris -U %SYS")
 c, t = call(1, "POST", "/nodes/%s/test" % nodes[3]["id"])
 check("t3 without HCMP: state NeedsInstall", t.get("state") == "NeedsInstall", t)
 c, r = call(1, "POST", "/nodes/%s/install" % nodes[3]["id"])

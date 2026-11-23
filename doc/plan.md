@@ -100,15 +100,15 @@ building against it.
 
 ## 5. Data model (HCMP-owned persistent classes)
 
-- `HCMP.Node` — one row per mirror member HCMP knows about:
+- `%ZHCMP.Node` — one row per mirror member HCMP knows about:
   `Id, Hostname/IP, SuperServerPort, WebServerPort, IRISUsername, IRISPasswordEncrypted,
   InstallCredential (SSH user / auth method / encrypted secret or key ref), MirrorMemberName,
   MirrorRole (Primary/Backup/Async/Unknown), HCMPInstalled (bool), LastSeen, LastSyncStatus.`
-- `HCMP.Settings` — singleton: `KeepMirrorConfigInSync (bool, default 0)`, sync interval, last full-scan
+- `%ZHCMP.Settings` — singleton: `KeepMirrorConfigInSync (bool, default 0)`, sync interval, last full-scan
   timestamp.
-- `HCMP.SyncItem` — one row per trackable config object across the categories in §7.2 (type, name/key,
+- `%ZHCMP.SyncItem` — one row per trackable config object across the categories in §7.2 (type, name/key,
   content hash, which nodes currently have it, selected-for-replication flag from the last preview).
-- `HCMP.AuditLog` — every replication action, install action, and settings change: who, when, what, from
+- `%ZHCMP.AuditLog` — every replication action, install action, and settings change: who, when, what, from
   which node, to which node(s), result.
 
 All secrets (`IRISPasswordEncrypted`, SSH secrets) must be encrypted at rest (use IRIS's built-in
@@ -187,14 +187,14 @@ On confirmation:
    `Config.MapGlobals/MapRoutines/MapPackages.Create`, `%SYS.Task.ExportTasks`/`ImportTasks`) — transport
    the exported payload (and, for SSL configs, the referenced cert/key/CA file bytes) over the
    node-to-node REST API and apply it with the corresponding `Import`/`Create` call on the target.
-6. Record every applied item in `HCMP.AuditLog` and update `HCMP.SyncItem` baselines.
+6. Record every applied item in `%ZHCMP.AuditLog` and update `%ZHCMP.SyncItem` baselines.
 
 ### 8.3 Ongoing auto-sync (while the flag stays on)
 
 - Per the spec: once enabled, subsequent primary-side configuration changes replicate to all other
   members **without asking for confirmation**.
 - Implementation approach: IRIS has no generic "on any config change" trigger, so implement this as a
-  periodic background job (`%SYS.Task`, interval configurable in `HCMP.Settings`) that re-runs the same
+  periodic background job (`%SYS.Task`, interval configurable in `%ZHCMP.Settings`) that re-runs the same
   inventory/diff from §8.2 and auto-applies any new/changed item in the mirror-relevant categories to
   every registered member with `HCMPInstalled = true`, no preview gate. Complement this with
   synchronous push-on-change from within HCMP's own UI actions (when an admin edits something in
@@ -239,7 +239,7 @@ On confirmation:
 - (Built, see 15.16 and doc/authorization.md: HCMP_* resources and roles, not `%HCMP_Admin`.) HCMP needs its own authorization layer on top of IRIS auth: gate mirror-sync settings changes, node
   management, and install actions behind a dedicated resource/role (e.g. `%HCMP_Admin`), not just
   generic `%Manager`/`%All`.
-- Log every settings change, replication action (what/where/who), and install action to `HCMP.AuditLog`,
+- Log every settings change, replication action (what/where/who), and install action to `%ZHCMP.AuditLog`,
   visible in the UI.
 - Secrets: encrypted at rest, never logged, never returned in plaintext by any REST response after
   initial entry (write-only fields in the API).
@@ -259,7 +259,7 @@ On confirmation:
    a CSS custom property on a themed root element (never a hardcoded hex in component markup), with a
    light set and a dark set, so the whole app reskins by flipping one attribute. Respect
    `prefers-color-scheme` for the initial value, let the user override it from HCMP Settings, and persist
-   the override (per-user, server-side alongside the rest of `HCMP.Data.Settings`, not just
+   the override (per-user, server-side alongside the rest of `%ZHCMP.Data.Settings`, not just
    `localStorage`, so it follows the admin across devices). The UI mockup (see the published Design
    artifact from this planning phase) already proves this out with a working light/dark toggle driven
    entirely by CSS custom properties — carry that same token structure into the real frontend rather than
@@ -315,25 +315,25 @@ authoritative per-page detail, this list as the sequencing.
    - ✅ **Applications** expanded from 5 to 19 fields (CORS, session/cookie scope, `MatchRoles`,
      login/error/change-password pages). Deferred: the four-subtype split (Web/Client/
      Privileged-Routine/DocDB) — still one generic form.
-   - ✅ **Services** (`HCMP.Portal.Services`, `/services`) — enable/disable + settings, fixed set,
+   - ✅ **Services** (`%ZHCMP.Portal.Services`, `/services`) — enable/disable + settings, fixed set,
      includes `%Service_Mirror`.
-   - ✅ **Auditing** (`HCMP.Portal.Auditing`, `/audit/events` + `/audit/log`) — event catalog
+   - ✅ **Auditing** (`%ZHCMP.Portal.Auditing`, `/audit/events` + `/audit/log`) — event catalog
      enable/disable, plus a filterable Audit Log Viewer reading `%SYS.Audit` directly via SQL.
-   - ✅ **System Security Settings** (`HCMP.Portal.SecuritySettings`, `/security-settings`) —
+   - ✅ **System Security Settings** (`%ZHCMP.Portal.SecuritySettings`, `/security-settings`) —
      singleton form over `Security.System`: auditing on/off, password policy, login throttling,
      sessions, two-factor defaults, security domains.
-   - ✅ **Two-Factor Phone Providers** (`HCMP.Portal.PhoneProviders`, `/phone-providers`) — full CRUD.
-   - ✅ **X.509 Credentials** (`HCMP.Portal.X509Credentials`, `/x509-credentials`) — view/edit
+   - ✅ **Two-Factor Phone Providers** (`%ZHCMP.Portal.PhoneProviders`, `/phone-providers`) — full CRUD.
+   - ✅ **X.509 Credentials** (`%ZHCMP.Portal.X509Credentials`, `/x509-credentials`) — view/edit
      metadata/delete; no Create (the real portal's own creation path is a CSR/cert-import wizard,
      not a form save — confirmed live `%SYS.X509Credentials` has no `Create` method at all).
-   - ✅ **LDAP** (`HCMP.Portal.LDAPConfigs`, `/ldap-configs`) — full CRUD over
+   - ✅ **LDAP** (`%ZHCMP.Portal.LDAPConfigs`, `/ldap-configs`) — full CRUD over
      `Security.LDAPConfigs` (per-connection configs; system-wide LDAP defaults are the `LDAP*`
      fields already exposed on System Security Settings).
-   - ✅ **OAuth 2.0/OpenID Connect** (`HCMP.Portal.OAuth2Clients`, `/oauth2-clients`) — view/edit/
+   - ✅ **OAuth 2.0/OpenID Connect** (`%ZHCMP.Portal.OAuth2Clients`, `/oauth2-clients`) — view/edit/
      delete existing `OAuth2.Client` rows; no Create (confirmed live it requires a pre-existing
      `ServerDefinition` object plus `ClientType`/`SSLConfiguration` up front — a multi-step wizard
      the real portal also splits into a separate Server Definition page first).
-   - ✅ **SSL/TLS Configs cert/key/CA file upload** (`HCMP.Portal.Certificates`,
+   - ✅ **SSL/TLS Configs cert/key/CA file upload** (`%ZHCMP.Portal.Certificates`,
      `/certificates/*`) — product decision (2026-09-30): every cert/key/CA file lives in
      `<mgr>/certs` (created on first use), uploaded only, never a typed-in server path. When both a
      cert and a key are present, verified as a matching pair before saving (RSA sign with the key,
@@ -349,22 +349,22 @@ authoritative per-page detail, this list as the sequencing.
      blocked, on both SSLConfigs and X509Credentials) verified live.
 10. **M9** — System Operations completion.
     **Status (2026-09-30): done except xDBC Error Log (abandoned) and Shadowing (skipped, legacy).**
-    - ✅ **Processes** (`HCMP.Portal.Processes.Get/Terminate`, `/processes/:job`,
+    - ✅ **Processes** (`%ZHCMP.Portal.Processes.Get/Terminate`, `/processes/:job`,
       `/processes/:job/terminate`) — detail drill-down (commands/globals counters, OS username,
       parent PID, the three Can-Be-* capability flags) + Terminate via `$SYSTEM.Process.Terminate`.
-    - ✅ **Background Tasks** (`HCMP.Portal.BackgroundTasks`, `/background-tasks*`) — Compact and
+    - ✅ **Background Tasks** (`%ZHCMP.Portal.BackgroundTasks`, `/background-tasks*`) — Compact and
       Defragment run as real async jobs through `%CSP.UI.System.BackgroundTask:RunTask` (confirmed
       live this is the exact same public launcher the stock portal's own wizards call — nothing
       reimplemented); Truncate runs synchronously via `SYS.Database:ReturnUnusedSpace`, matching
       the real portal's own Truncate dialog. List surfaces the `%SYS.BackgroundTask` extent (any
       running/finished background job, not just these three). All three verified live end-to-end
       against a throwaway test database.
-    - ✅ **CSP Sessions** (`HCMP.Portal.CSPSessions`, `/csp-sessions`) — `%CSP.Session:SessionInfo`
+    - ✅ **CSP Sessions** (`%ZHCMP.Portal.CSPSessions`, `/csp-sessions`) — `%CSP.Session:SessionInfo`
       query + End Session via `$$DeleteSession^%SYS.cspServer`, the real portal's own entry point.
-    - ✅ **Licensing** (`HCMP.Portal.Licensing`, `/licensing/*`) — key details, active connections,
+    - ✅ **Licensing** (`%ZHCMP.Portal.Licensing`, `/licensing/*`) — key details, active connections,
       active license servers via `$SYSTEM.License`. No key upload/activation (file-upload scope cut,
       same reasoning as SSL/TLS certs in M8).
-    - ✅ **Transactions** (`HCMP.Portal.Monitoring`, `/monitoring/transactions`) — turned out to be
+    - ✅ **Transactions** (`%ZHCMP.Portal.Monitoring`, `/monitoring/transactions`) — turned out to be
       a "top 5 longest-running local/ECP transactions" dashboard fed by System Monitor's live
       metrics (`^IRIS.Temp.SysMetrics`), not an in-doubt/two-phase-commit viewer as originally
       guessed; confirmed by reading the real portal's own `DrawHTML` method. Needs System Monitor
@@ -374,32 +374,32 @@ authoritative per-page detail, this list as the sequencing.
       (confirmed live — had to `$SYSTEM.Process.Terminate` a runaway job). Likely depends on gateway
       infrastructure (External Language Servers / JDBC-ODBC bridge) not configured in this
       container; needs re-investigation against an environment that has it before attempting again.
-    - ✅ **System Logs** (`HCMP.Portal.SystemLogs`, `/system-logs*`) — no single real-portal page
+    - ✅ **System Logs** (`%ZHCMP.Portal.SystemLogs`, `/system-logs*`) — no single real-portal page
       covers this generically (only `%CSP.UI.Portal.ViewLog`, specifically "View System Monitor
       Log", one entry under the System Logs menu); generalized the same tail-large-files behavior
       confirmed live in that class to every real log file under `<mgr>` (messages.log, journal.log,
       alerts.log, SystemMonitor.log, ensinstall.log, iboot.log) via a fixed whitelist, never an
       arbitrary path.
-    - ✅ **System Monitor Dashboard** (`HCMP.Portal.Monitoring.Dashboard`, `/monitoring/dashboard`)
+    - ✅ **System Monitor Dashboard** (`%ZHCMP.Portal.Monitoring.Dashboard`, `/monitoring/dashboard`)
       — the per-subsystem OK/Warning/Troubled status grid from `^IRIS.Temp.SysMetrics`, folded into
       the same page as Transactions (now tabbed "System Monitor": Dashboard + Transactions).
     - ❌ **Shadowing** — confirmed the classes still exist (`SYS.Shadowing.*`, `Config.Shadows`) but
       per the plan's own hedge this is legacy, superseded by Mirroring; skipped rather than building
       a legacy feature nobody will use ahead of the still-pending mirror-sync work (M4–M6).
 11. **M10** — System Explorer completion. **Status (2026-09-30): done.**
-    - ✅ **Classes** (`HCMP.Portal.Classes`, `/classes*`) — list (namespace-scoped, via
+    - ✅ **Classes** (`%ZHCMP.Portal.Classes`, `/classes*`) — list (namespace-scoped, via
       `%Library.RoutineMgr:StudioOpenDialog`, the same query Studio's Open dialog and the real
       portal use; requires a `filter` once a namespace has more than 300 classes since that query's
       own `Filter` param confirmed live not to behave as a substring match), view source (via
       `$SYSTEM.OBJ.ExportUDL` to a temp file, read as UTF-8, temp file deleted), delete.
-    - ✅ **Routines** (`HCMP.Portal.Routines`, `/routines*`) — identical mechanism, scoped to
+    - ✅ **Routines** (`%ZHCMP.Portal.Routines`, `/routines*`) — identical mechanism, scoped to
       `*.mac,*.int,*.inc`.
-    - ✅ **Globals** (`HCMP.Portal.Globals`, `/globals*`) — list via `%SYS.GlobalQuery:NameSpaceList`;
+    - ✅ **Globals** (`%ZHCMP.Portal.Globals`, `/globals*`) — list via `%SYS.GlobalQuery:NameSpaceList`;
       browse node values via `%Library.Global:Get` (paginated via `LastNode`, confirmed live this is
       the same mechanism the real portal's own global viewer uses); set/kill a node via
       `%Studio.Global:Set/Kill` (confirmed live this is what the real portal's delete-node action
       calls). Full list/browse/set/kill round-trip verified live.
-    - ✅ **SQL extensions** (`HCMP.Portal.SqlAdmin`, `/sql/current-statements*`,
+    - ✅ **SQL extensions** (`%ZHCMP.Portal.SqlAdmin`, `/sql/current-statements*`,
       `/sql/cached-queries*`) — currently-running statements (any namespace) with Cancel via
       `$SYSTEM.SQL.CancelQuery`, and the per-namespace statement cache doubling as the runtime-
       statistics view (`StatCount`/`StatAverage`/`StatTotal`/`StatStdDev` are columns on the same
@@ -427,7 +427,7 @@ authoritative per-page detail, this list as the sequencing.
       (same as `Security.System`), or a **keyed list** `ListExecute/Fetch` (row 1 = Name) +
       `Create/Get/Modify/Delete(Name,&Properties)` (same as `Security.Users`). Rather than one
       near-identical Portal class per area, built two **generic, whitelisted** wrappers —
-      `HCMP.Portal.ConfigSingleton` and `HCMP.Portal.ConfigList` — that `$CLASSMETHOD`-dispatch
+      `%ZHCMP.Portal.ConfigSingleton` and `%ZHCMP.Portal.ConfigList` — that `$CLASSMETHOD`-dispatch
       onto `Config.<area>` for any area on a fixed allow-list (never built from unchecked request
       input beyond picking from that list), plus two generic frontend pages
       (`pages/GenericConfig.tsx`: `ConfigSingletonPage`/`ConfigListPage`) that render every returned
@@ -443,12 +443,12 @@ authoritative per-page detail, this list as the sequencing.
       (singleton), MagTapes (list), Devices (list). Compatibility/LogDaemon/SQL Data Types weren't
       found as separate `Config.*` classes — likely folded into Miscellaneous/elsewhere; not chased
       further given the plan's own "genuinely low-value" framing for this batch.
-    - ✅ **Namespaces edit support** — turned out to already exist (`HCMP.Portal.Namespaces.Modify`
+    - ✅ **Namespaces edit support** — turned out to already exist (`%ZHCMP.Portal.Namespaces.Modify`
       shipped with M2); nothing to add.
     - ✅ **Remote Databases** — turned out to be the *same* `Config.Databases` rows as Local
       Databases, just with `Server` set instead of `Directory` (confirmed live via the real
       portal's own Remote Databases page — same class, same query, different filter). Extended
-      `HCMP.Portal.Databases` (not a new area) to accept `server` on Create, skipping all local
+      `%ZHCMP.Portal.Databases` (not a new area) to accept `server` on Create, skipping all local
       file/`SYS.Database` work when set.
     - ✅ **Local Databases remaining fields** (size/expansion/encryption/mirroring) — `Get` now
       merges in the live `SYS.Database` object's `Size`/`MaxSize`/`ExpansionSize`/`EncryptedDB`/
@@ -463,12 +463,12 @@ authoritative per-page detail, this list as the sequencing.
       Administration/Configuration (provisioning CRUD), confirmed as one of the real portal's
       genuine intentional menu splits (same underlying `Config.Databases`/`SYS.Database` data, two
       different jobs). HCMP only had the Configuration entry. Added `Mount`/`Dismount` to
-      `HCMP.Portal.Databases` (`SYS.Database:MountDatabase`/`DismountDatabase`, confirmed live) +
+      `%ZHCMP.Portal.Databases` (`SYS.Database:MountDatabase`/`DismountDatabase`, confirmed live) +
       a `mounted` column, a `CrudListPage.extraRowActions` prop so the Mount/Dismount buttons could
       go on the *same* page instead of a forked copy, and a second sidebar entry ("Local Databases"
       under System Operations) pointing at it — one page, two doors in the menu, matching the real
       portal. Full mount/dismount round-trip verified live against a throwaway test database.
-    - ✅ **Report Servers** (`HCMP.Portal.ReportServers`, `/report-servers`) — backed by
+    - ✅ **Report Servers** (`%ZHCMP.Portal.ReportServers`, `/report-servers`) — backed by
       `%Report.ServerDefinition`, confirmed live a plain `%Persistent` class with no `Create`/`Get`/
       `Modify` convenience wrappers (unlike every `Security.*`/`Config.*` area), so this one uses
       `%New`/`%Save`/`%OpenId`/`%DeleteId` directly, looked up by `Name` via SQL. **Zen Report
@@ -492,7 +492,7 @@ authoritative per-page detail, this list as the sequencing.
 14. **M13** — Connectivity & Servers + Deployment/Kits.
     **Status (2026-09-30): Servers done; Deployment/Kits excluded per user decision (2026-09-30) —
     out of scope, it's about installing/updating IRIS itself, not managing a running one.**
-    - ✅ **Servers** (`HCMP.Portal.Servers`, `/servers`) — SuperServer listener configurations
+    - ✅ **Servers** (`%ZHCMP.Portal.Servers`, `/servers`) — SuperServer listener configurations
       (which protocols — ECP/Mirror/CSP/Sharding/etc. — each port+bind-address accepts), backed by
       `Security.Servers`, confirmed live via the real portal's own Servers page. Compound key
       (Port, BindAddress), same query-param detail pattern as Applications. Only List/Get verified
@@ -576,9 +576,9 @@ mirroring). This section re-baselines on a **licensed** instance and replaces §
 | `%CSP.UI.Portal.*` page set 2026.3 vs 2026.1 inventory | identical (308 classes) |
 
 **Bugs found and fixed this session** (all reloaded and re-verified on both nodes):
-- `HCMP.Portal.Mirror.Status`: member list always empty (passed 2 args to the 1-arg
+- `%ZHCMP.Portal.Mirror.Status`: member list always empty (passed 2 args to the 1-arg
   `SYS.Mirror:MemberStatusList`, failed silently). Now uses `CurrentRole`/`CurrentStatus`.
-- `HCMP.Portal.SQL.Execute`: any DDL/INSERT/UPDATE/DELETE crashed `<INVALID OREF>`, and runtime SQL
+- `%ZHCMP.Portal.SQL.Execute`: any DDL/INSERT/UPDATE/DELETE crashed `<INVALID OREF>`, and runtime SQL
   errors (SQLCODE<0) were returned as an empty success. Now errors are reported and non-SELECTs return
   `rowCount`.
 - `POST /databases/:name/mount` crashed without a JSON body.
@@ -627,12 +627,12 @@ Tests: `tests/api/m15_test.py` (94 checks), `crud_test.py` still 48/48. Lab: `hc
 Use the target's **Atelier REST API** (`/api/atelier`, present on every IRIS with a Web Gateway):
 1. Probe `GET http(s)://<node>/api/hcmp/health`; if 200, just register.
 2. Else `PUT /api/atelier/v1/%SYS/doc/<HCMP class>.cls` for every class, `POST .../action/compile`,
-   then call a bootstrap endpoint (or `HCMP.Install.Setup` via a compiled helper) to create the web apps.
+   then call a bootstrap endpoint (or `%ZHCMP.Install.Setup` via a compiled helper) to create the web apps.
 3. Frontend assets: Atelier can't write into `/usr/irissys/csp/hcmp`; serve the SPA **from IRIS** instead
    (bundle stored in a class XData/global, served by a small `%CSP.REST`/`%CSP.StreamServer` route) so the
    whole app is just classes. This also removes the `docker cp` step from `deploy-frontend.sh`.
 4. Credentials needed: one IRIS account with `%Developer` + `%Admin_Secure` on the target (encrypted in
-   `HCMP.Data.Node`). No OS/SSH credential → the §9.4 dual-trust-boundary UI goes away.
+   `%ZHCMP.Data.Node`). No OS/SSH credential → the §9.4 dual-trust-boundary UI goes away.
 Caveat: the target must have `/api/atelier` enabled; fall back to "install manually" if it is disabled.
 
 ### 15.5 Milestones (new order — licensed work first, keys expire 2026-11-30)
@@ -669,7 +669,7 @@ Caveat: the target must have `/api/atelier` enabled; fall back to "install manua
 
 ### 15.7 License-gated menu (status: done, 2026-11-22)
 
-`GET /license/features` (`HCMP.Portal.Licensing.Features`, the one feature-name → check map: `%LMF.inc`
+`GET /license/features` (`%ZHCMP.Portal.Licensing.Features`, the one feature-name → check map: `%LMF.inc`
 bits via `GetFeature(n)`; `mirror` = `NetworkEnabled()`, `ecp` = `MaxECPServers()>0`, since mirroring has
 no bit) is fetched once after login (`lib/license.tsx`). Nav leaves carry `requires?: FeatureName`
 (`components/Sidebar.tsx`); unlicensed leaves render disabled (`aria-disabled`, focusable, tooltip "Non
@@ -687,8 +687,8 @@ entries/badge verified in Chrome on both editions (2026-11-22); search and the H
 
 ### 15.8 M16 status — full mirror management (2026-11-22)
 
-**Built.** Backend `HCMP.Portal.Mirror` (read: `Monitor`, `Settings`, `Databases`) + new `HCMP.Portal.MirrorAdmin`
-(write); REST block `<!-- M16 mirror management -->` in `HCMP.REST.Dispatch`:
+**Built.** Backend `%ZHCMP.Portal.Mirror` (read: `Monitor`, `Settings`, `Databases`) + new `%ZHCMP.Portal.MirrorAdmin`
+(write); REST block `<!-- M16 mirror management -->` in `%ZHCMP.REST.Dispatch`:
 `GET /mirror/monitor`, `GET|PUT /mirror/config`, `GET|POST /mirror/databases`, `POST /mirror/databases/remove`,
 `POST /mirror/create`, `/mirror/join/failover`, `/mirror/join/async`, `/mirror/promote`, `/mirror/demote`,
 `/mirror/members/remove`, `/mirror/remove`. Promote, demote, remove DB / member / configuration return 400
@@ -736,13 +736,13 @@ mirror + IntegratedML leaves gated. Open follow-ups:
 
 ### 15.10 M4 status — node registry + baseline mirror-config sync (2026-11-22)
 
-**Built.** `HCMP.Portal.Nodes` (registry, test connection, suggestions), `HCMP.Portal.Sync` (settings, inventory,
-preview, apply, import), `HCMP.Util.Secrets` (password encryption); routes in block `<!-- M4 node registry + sync -->`
+**Built.** `%ZHCMP.Portal.Nodes` (registry, test connection, suggestions), `%ZHCMP.Portal.Sync` (settings, inventory,
+preview, apply, import), `%ZHCMP.Util.Secrets` (password encryption); routes in block `<!-- M4 node registry + sync -->`
 (`/nodes[/:id|/suggestions|/:id/test]`, `/sync/settings|inventory|preview|apply|import|audit`), all `%Admin_Secure:USE`.
 SPA: Mirror -> Nodes, Mirror -> Config Sync (both `requires: 'mirror'`).
 - **Passwords**: AES-256-CBC (`$SYSTEM.Encryption`), random IV, key in `<mgr>/hcmp-node.key` (chmod 600, node-local, not in
   the DB). Chosen over managed-key/data-element encryption, which needs an activated key. Write-only: no endpoint, error or audit text returns it.
-- **Installed** = `GET /api/hcmp/health` answers; `HCMP.Portal.Nodes.InstallHook` is the (no-op) M5 hook; state `NeedsInstall` when the gateway answers but HCMP does not.
+- **Installed** = `GET /api/hcmp/health` answers; `%ZHCMP.Portal.Nodes.InstallHook` is the (no-op) M5 hook; state `NeedsInstall` when the gateway answers but HCMP does not.
 - **Toggle** `KeepMirrorConfigInSync`: enabling needs `confirm:true` (UI: blocking Modal with the product-owner wording) and the primary. Ongoing auto-sync is M6; the flag itself does not yet replicate anything.
 - **Inventory** (export via `Security.*.Export` / `%SYS.Task.ExportTasks` XML; `Config.*` properties as JSON for databases, namespaces, mappings;
   `Ens.Config.DefaultSettings.%Export` per Interoperability namespace). Hash = SHA-1 of the payload minus: users: timestamps, last-modified info,
@@ -762,19 +762,19 @@ SPA: Mirror -> Nodes, Mirror -> Config Sync (both `requires: 'mirror'`).
 
 Done, verified live on two fresh 2026.3 containers (`hcmp-m5a` source, `hcmp-m5b` bare target, each behind its own Web Gateway).
 - **SPA served from IRIS.** `scripts/deploy-frontend.sh` builds `frontend/dist`, `scripts/gen-assets.py` turns it into the generated class
-  `HCMP.Web.Assets` (a `Manifest` XData + one base64 XData per file; chosen because a class is the only thing Atelier can push, it
-  compiles into the code database, and needs no installer global), and loads it with `iris session`. `HCMP.REST.Static`
+  `%ZHCMP.Web.Assets` (a `Manifest` XData + one base64 XData per file; chosen because a class is the only thing Atelier can push, it
+  compiles into the code database, and needs no installer global), and loads it with `iris session`. `%ZHCMP.REST.Static`
   (`%CSP.REST`, DispatchClass of the `/hcmp` web app) decodes and serves it: Content-Type by extension, `immutable` 1-year cache for
   `assets/*`, `no-cache` for everything else, `index.html` fallback (so `/hcmp/` and `/hcmp/index.html` both work). Byte-identical to
   `dist` (md5 checked). The app is `AutheEnabled=64` with `MatchRoles=":%DB_IRISSYS"` - without that role the unauthenticated user gets
   a bare 403 (the old "DispatchClass breaks unauthenticated access" problem was exactly that). No csp-directory files any more.
-- **`HCMP.Install.Remote`**: `Probe(baseUrl,user,password,.info)` and `Install(baseUrl,user,password,.log)` (stable signatures for M4).
+- **`%ZHCMP.Install.Remote`**: `Probe(baseUrl,user,password,.info)` and `Install(baseUrl,user,password,.log)` (stable signatures for M4).
   Calls used: `GET /api/atelier/`, `GET /api/hcmp/health`, `PUT /api/atelier/v1/%25SYS/doc/<class>.cls?ignoreConflict=1`
   (`{"enc":false,"content":[lines]}`), `POST .../%25SYS/action/compile` (all names), `POST .../%25SYS/action/query`
-  `SELECT HCMP.Install_SetupProc()` (Atelier has no execute call; `HCMP.Install.SetupProc` is a `[SqlProc]` wrapper of `Setup()`),
+  `SELECT %ZHCMP.Install_SetupProc()` (Atelier has no execute call; `%ZHCMP.Install.SetupProc` is a `[SqlProc]` wrapper of `Setup()`),
   then polls `/health` (60 s). Class source comes from the local instance (`%Compiler.UDL.TextServices.GetTextAsStream`), every
-  `HCMP.*` class incl. `HCMP.Web.Assets` if generated. Auth is a proactive Basic header (the gateway sends no challenge). Install of
-  48 classes takes ~2 s; re-install = upgrade. `/health` now also returns `hcmpVersion` (`HCMP.Install` `Version` parameter).
+  `HCMP.*` class incl. `%ZHCMP.Web.Assets` if generated. Auth is a proactive Basic header (the gateway sends no challenge). Install of
+  48 classes takes ~2 s; re-install = upgrade. `/health` now also returns `hcmpVersion` (`%ZHCMP.Install` `Version` parameter).
 - **Privileges actually required on the target** (tested with throwaway users): `%Developer` alone -> upload refused ("mapped from a
   database that you do not have write permission on"); `%Developer` + `%DB_IRISSYS` -> upload+compile OK but `Setup` fails with
   `#822 Access Denied`; `%Developer` + `%Admin_Secure` -> full install OK; `%Admin_Secure` alone -> 401 on `/api/atelier`.
@@ -792,8 +792,8 @@ Done, verified live on two fresh 2026.3 containers (`hcmp-m5a` source, `hcmp-m5b
 
 ### 15.12 M6 status - ongoing auto-sync + SSL file replication + sync edge cases (2026-11-22)
 
-**Built.** `HCMP.Portal.AutoSync` (engine, status, push hook target, settings/registry replication), `HCMP.Task.AutoSync`
-(`%SYS.Task.Definition`), extensions in `HCMP.Portal.Sync`, one `OnPostHTTP` hook in `HCMP.REST.Dispatch`, SPA panel in
+**Built.** `%ZHCMP.Portal.AutoSync` (engine, status, push hook target, settings/registry replication), `%ZHCMP.Task.AutoSync`
+(`%SYS.Task.Definition`), extensions in `%ZHCMP.Portal.Sync`, one `OnPostHTTP` hook in `%ZHCMP.REST.Dispatch`, SPA panel in
 Mirror -> Config Sync. New routes (all `%Admin_Secure:USE`): `GET /sync/auto/status`, `PUT /sync/auto/interval {seconds}`,
 `POST /sync/auto/run` (Sync now, 202, background), `POST /sync/hcmp-config` (node-to-node). `GET /sync/settings` now carries `autoSync`.
 
@@ -804,19 +804,19 @@ Mirror -> Config Sync. New routes (all `%Admin_Secure:USE`): `GET /sync/auto/sta
 - **Never deletes.** Objects that exist on a member but no longer on the primary are only reported ("extra on member", per node, in the
   status and in the preview). This is the safe reading of the spec ("replicated" = created/updated); deletion would be one wrong click
   or one mis-scoped primary away from data loss on a member.
-- **Task.** Task `HCMP Auto Sync` (class `HCMP.Task.AutoSync`, `%SYS`, RunAsUser `_SYSTEM`) is created when the flag is enabled, suspended
+- **Task.** Task `HCMP Auto Sync` (class `%ZHCMP.Task.AutoSync`, `%SYS`, RunAsUser `_SYSTEM`) is created when the flag is enabled, suspended
   when disabled; it exists on **every** member and does nothing unless the local role is Primary and the flag is on. Task Manager's floor is
-  one minute, so it fires every minute and loops inside the minute; the interval (`HCMP.Data.Settings.AutoSyncIntervalSeconds`, default 60,
+  one minute, so it fires every minute and loops inside the minute; the interval (`%ZHCMP.Data.Settings.AutoSyncIntervalSeconds`, default 60,
   minimum 10, editable in the UI) is honoured by a due-check on the last start. The task is excluded from the sync inventory (`TaskClass NOT LIKE 'HCMP.%'`).
-- **Push hook.** `HCMP.REST.Dispatch:OnPostHTTP` (one method): after a non-GET request with a 2xx status whose first path segment is
+- **Push hook.** `%ZHCMP.REST.Dispatch:OnPostHTTP` (one method): after a non-GET request with a 2xx status whose first path segment is
   users, roles, resources, applications, ssl-configs, certificates, x509-credentials, namespaces, databases, mappings or tasks it calls
-  `AutoSync.Kick()`. Kick is a no-op unless flag on + primary, sets `^HCMP.AutoSync("pending")` and `JOB`s `Worker()` unless one is alive
-  (lock `^HCMP.AutoSync("worker")`). The worker waits 2 s (a burst of writes = one run), clears `pending`, runs, and loops while `pending` is set
+  `AutoSync.Kick()`. Kick is a no-op unless flag on + primary, sets `^%ZHCMP.AutoSync("pending")` and `JOB`s `Worker()` unless one is alive
+  (lock `^%ZHCMP.AutoSync("worker")`). The worker waits 2 s (a burst of writes = one run), clears `pending`, runs, and loops while `pending` is set
   again; if a run is already in progress it retries (max 12 x 5 s). Never blocks or throws into the HTTP request. Measured: push to both members within ~20 s end to end.
-- **Concurrency.** `Run()` takes `^HCMP.AutoSync("run")` with timeout 0: two runs never overlap (task vs worker vs Sync now). Each run stores
+- **Concurrency.** `Run()` takes `^%ZHCMP.AutoSync("run")` with timeout 0: two runs never overlap (task vs worker vs Sync now). Each run stores
   `{startUTC,endUTC,trigger,ok,applied,failed,nodes[{applied,failed,extra,extraItems,errors}],errors}` in `Settings.LastAutoRun` (node-local) and writes an
   audit row (`category=sync`) when something was applied or failed. A "different" item that still differs right after our own apply (host-specific field) is remembered
-  in `^HCMP.AutoSync("noop")` and not re-applied every cycle until the primary's hash changes.
+  in `^%ZHCMP.AutoSync("noop")` and not re-applied every cycle until the primary's hash changes.
 - **Failover / who follows whom.** `%SYS` is not mirrored, so HCMP's own settings are replicated as part of each run (`PushConfig`, only when a signature changed;
   forced when the flag is switched off, so a stale "on" cannot wake a member up after a later failover): the flag, the interval, and the **node registry**
   (hostname, port, https, SSL config, user, member name, password). Registry passwords are decrypted on the primary and sent inside the same authenticated
@@ -865,7 +865,7 @@ Done, verified live on two fresh 2026.3 containers (`hcmp-sh1` :52794, `hcmp-sh2
 the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 portal has `Sharding.NodelevelConfig`; the namespace-level
 `AssignShard` wizard is legacy and not built). Not built: mirrored clusters (`InitializeMirrored`/`AttachAsMirroredNode`), compute nodes
 (`AttachAsComputeNode` failed in the lab with `ERROR #5002 ... %BigData.SQMMessaging cliclose` after registering the node on sh1, so it is not offered).
-- Backend `HCMP.Portal.Sharding`, routes block `<!-- M17 sharding -->` (all `%Admin_Secure:USE` via `SyncAllowed`):
+- Backend `%ZHCMP.Portal.Sharding`, routes block `<!-- M17 sharding -->` (all `%Admin_Secure:USE` via `SyncAllowed`):
   `GET /sharding/status`, `POST /sharding/enable|initialize|attach|detach|verify|rebalance`, `GET|PUT /sharding/settings`,
   `GET /sharding/tables`, `GET /sharding/table-details?name=`. Every call except `status` returns `400 {"error":"...Sharding is not available with the
   current license"}` without license bit 18 (`$$Sharding^%SYS.LICENSE()`, the portal's check); `status` answers `{licensed:false}`.
@@ -877,7 +877,7 @@ the "not built" note of §13 M12. **Node-level** sharding only (the 2026.3 porta
 - Facts confirmed live: **enable needs an instance restart, and Initialize/Attach need another** (IRIS then reports `ERROR #9378 requires restart`; the API
   turns that into `ok:true, restartRequired:true, warning`). `Detach()` acts on the *local* instance (call it on the node that leaves; node 1 is refused). With
   sharded tables a detached node is only "pending removal" (ListNodes prints `[2**]`) until `Rebalance` on node 1 moves its buckets; then it is gone. Catalog queries and
-  `Rebalance` must run in the cluster namespace. Rebalance state is `^HCMP.Sharding("rebalance")` (in %SYS) + `CheckRebalanceProgress`; a dead job reads as `terminated`.
+  `Rebalance` must run in the cluster namespace. Rebalance state is `^%ZHCMP.Sharding("rebalance")` (in %SYS) + `CheckRebalanceProgress`; a dead job reads as `terminated`.
 - SPA: System Administration > Configuration > Sharding (`/sharding`, `requires: 'sharding'`, greyed out + route-guarded on Community). Detach asks in a Modal and sends `confirm:true`.
 - Tests: `python3 -I tests/api/sharding_test.py` 35/35 on a fresh lab (enable, restart, initialize, attach, 2 nodes healthy, 100 rows split across both shards, rebalance, verify,
   detach refused without confirm / with it, rebalance completes the removal, all rows on shard 1); `crud_test.py` 48/48 on sh1; `npm run build` OK. Community 2026.3:
@@ -906,7 +906,7 @@ Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Do
   `$SYSTEM.OBJ.Load("HCMP.xml","ck")` in %SYS on a bare instance, creates everything: all HCMP classes,
   the SPA assets class, web applications, roles/resources (incl. the §15.14 authorization model), the
   auto-sync task definition (suspended), directories/files on the filesystem (`<mgr>/certs`, the node
-  key) — via a compile-time projection or an explicit `HCMP.Install` run step embedded in the XML — and
+  key) — via a compile-time projection or an explicit `%ZHCMP.Install` run step embedded in the XML — and
   is idempotent (re-load = upgrade, keeps data/settings). `Install.Remote` must install from the same
   artifact (same class set), so manual and remote installs can't drift.
 
@@ -915,7 +915,7 @@ Scheduled as wave 3b, after the sharding agent frees its two containers (8 GB Do
 Built and verified live on two fresh 2026.3 containers (`hcmp-fx1`/`hcmp-fx2`, a throwaway 2-node mirror `FXMIR`).
 
 1. **English server-side — done.** `%CSP.REST` calls `%response.MatchLanguage()` (from Accept-Language) in `Page` *before*
-   `OnPreDispatch`; `HCMP.REST.Dispatch:OnPreDispatch` then sets `%response.Language`, `%session.Language` = `en` and
+   `OnPreDispatch`; `%ZHCMP.REST.Dispatch:OnPreDispatch` then sets `%response.Language`, `%session.Language` = `en` and
    `%MessageDictionary.SetSessionLanguage("en")` — the one place. `tests/api/lang_test.py`: monitor, status-text errors (unknown user/role/task),
    audit events, mirror status under `it-IT`/`de-DE`/`fr-FR` all English; the same test fails on the old code (Italian "Primario/Attivo",
    "ERRORE #838: L'utente ... non esiste", French "Principal/Actif").
@@ -934,7 +934,7 @@ Built and verified live on two fresh 2026.3 containers (`hcmp-fx1`/`hcmp-fx2`, a
    `IRIS*` databases; ENSLIB/HSLIB/HSSYS/HSCUSTOM/HSSYSLOCALTEMP return 0, so those five are a hardcoded second list
    (`Databases.IsSystem`, marked `shortcut:`). `GET /databases[/:name]` return `system`; the SPA hides Delete (`CrudListPage.canDelete`);
    `DELETE` now refuses a system DB even without `deleteFile`.
-5. **Authorization — done.** `HCMP.REST.Authz` (one policy table, default-deny for unmapped writes, GET default `HCMP_View`), enforced in
+5. **Authorization — done.** `%ZHCMP.REST.Authz` (one policy table, default-deny for unmapped writes, GET default `HCMP_View`), enforced in
    `OnPreDispatch`; resources `HCMP_View/Operate/Security/Config/Mirror`, roles `HCMP_Viewer/Operator/Administrator` created by
    `Install.SetupSecurity`; `GET /me`; SPA `needs` on nav leaves, `CrudListPage` and write buttons. `%`-prefixed user names are accepted by
    IRIS but `HCMP_*` was chosen. Ad-hoc `SyncAllowed()` removed. Node-to-node routes need `HCMP_Mirror` on the member's account
@@ -961,13 +961,13 @@ X-HTTP-Method-Override, no auth, bad password) all refused. Note: every non-de-e
 
 Done and verified live on a bare 2026.3 container (`hcmp-inst` behind `hcmp-inst-gw`). Operator doc: `doc/install.md`.
 - **Build**: `scripts/build-installer.sh` -> `dist/HCMP.xml` (git-ignored; 53 classes, ~1.2 MB). IRIS does the export (a throwaway container
-  imports `src/HCMP` + generated `HCMP.Web.Assets`, compiles, `$SYSTEM.OBJ.Export("HCMP.*.CLS")`), not a hand-written XML generator,
+  imports `src/%ZHCMP` (+ `src/HCMPBoot`) + generated `%ZHCMP.Web.Assets`, compiles, one bootstrap class `HCMPBoot.Install` carrying `ExportPackage("%ZHCMP")`, doc/install.md), not a hand-written XML generator,
   so the file is guaranteed loadable and carries class definitions exactly as IRIS stores them.
-- **Auto setup**: `HCMP.Install.Projection` (`%Projection.AbstractProjection`, `DependsOn` Install/Settings/Node/AuditLog/Secrets) calls
-  `HCMP.Install.Setup(1)` from `CreateProjection`. Verified: fires exactly once on Load+compile (counter `^HCMP.Install("runs")`,
-  `HCMP.Install.Runs()`), does not fire when an unrelated class (`HCMP.Util.Json`) is compiled.
+- **Auto setup**: `%ZHCMP.Install.Projection` (`%Projection.AbstractProjection`, `DependsOn` Install/Settings/Node/AuditLog/Secrets) calls
+  `%ZHCMP.Install.Setup(1)` from `CreateProjection`. Verified: fires exactly once on Load+compile (counter `^%ZHCMP.Install("runs")`,
+  `%ZHCMP.Install.Runs()`), does not fire when an unrelated class (`%ZHCMP.Util.Json`) is compiled.
 - **Setup** now also creates `<mgr>/certs` and the node key (`Secrets.EnsureKey`, never overwrites), prints a created/updated summary.
-  `HCMP.Install.Uninstall(deleteData=0)` removes web apps, `HCMP_*` roles/resources, `HCMPStatic`; keeps data globals and the key
+  `%ZHCMP.Install.Uninstall(deleteData=0)` removes web apps, `HCMP_*` roles/resources, `HCMPStatic`; keeps data globals and the key
   unless `deleteData=1`. No auto-sync task definition exists in the codebase yet, so none is created.
 - **Remote.Install**: same class set (Projection included); it reads `Runs()` before/after the compile and runs `SetupProc` only if the
   projection did not fire (an unchanged-class self-install showed the compile does NOT re-fire it: counter 1 -> 2 via the fallback).
@@ -998,13 +998,13 @@ directories; `ClearDatabaseList` + `AddDatabaseToList(name)`), writes `manifest.
 the mirrored DB with `MirrorActivationRequired = 1`; then `SYS.Mirror.ActivateMirroredDatabase(dir)` + `CatchupDB($lb(sfn))` (both
 return plain 1) -> monitor row `Dejournaling / Caught up`. `Config.Databases.Create(name, Directory)` for a missing config.
 
-**Design (`HCMP.Portal.MirrorCopy`)**
+**Design (`%ZHCMP.Portal.MirrorCopy`)**
 - `POST /mirror/databases {copy: "auto"|"manual"}` (primary; absent = manual). `auto` starts a background job (`JOB`); `POST /mirror/copy
   {directory, stagingDir}` starts one for a DB that is already mirrored (retry, or after registering another node). Job state
-  in `^HCMP.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Backing up/Hashing/Sending/Done/Partial/Failed + per member
+  in `^%ZHCMP.MirrorCopy(id)`, polled via `GET /mirror/copy[/:id]` (state Queued/Backing up/Hashing/Sending/Done/Partial/Failed + per member
   state: Sending n/total bytes, Activating, Verifying, Done, Failed, manual-needed; field `firstJournalForRecovery` = the manifest's).
-  Audited in `HCMP.Data.AuditLog` (category `mirror-copy`).
-- Primary: run lock `^HCMP.MirrorCopy("run")`; refuses while a backup abort is in progress; saves the `Backup.General` database list,
+  Audited in `%ZHCMP.Data.AuditLog` (category `mirror-copy`).
+- Primary: run lock `^%ZHCMP.MirrorCopy("run")`; refuses while a backup abort is in progress; saves the `Backup.General` database list,
   replaces it by this DB, `Backup.Online.Run("F", <mgr>/hcmp-copy/copy<id>/)`, reads the manifest, and ALWAYS puts the original list back (also
   after an error; tested with a failing staging dir). IRIS has no "is a backup running" call: `AbortBackup` is NOT used as a probe (it
   would kill someone else's backup); `Backup.Online.Run` itself fails when another backup is active, and that error fails the job.
@@ -1095,7 +1095,7 @@ no mobile layout. After (all in shared code; pages only configure):
   variants), dark and light; contrast ratios are in the file header (light accent 1F62B8 with white 6.0:1, success
   5.1, warning 5.8, faint text 5.2). Fonts are bundled (`@fontsource-variable/*`, latin subset, no CDN):
   Inter (UI), Source Serif 4 (titles), JetBrains Mono (identifiers). `scripts/gen-assets.py` now maps
-  `.woff2`/`.woff`; `HCMP.REST.Static` takes the content type from the generated manifest, so it needed no change.
+  `.woff2`/`.woff`; `%ZHCMP.REST.Static` takes the content type from the generated manifest, so it needed no change.
 - **Buttons**: `.btn` (secondary), `.btn-primary`, `.btn-ghost`, `.btn-danger`, `.iconbtn`; 40 px, 44 px under 900 px.
   A global `:focus-visible` ring.
 - **Shell**: only the section owning the route is expanded (others show their item count, still toggleable);
@@ -1138,12 +1138,12 @@ the consequence and shows the API error inline). API calls are unchanged.
 Config singleton pages (`/config/Startup|ECP|Journal|Miscellaneous|Cluster|Telnet`), the `/config-list/*` edit modals and
 System Security Settings now use typed controls instead of text boxes.
 
-- **Metadata endpoint**: `GET /config-meta/:area` (`HCMP.Portal.ConfigMeta`, HCMP_View via the default GET rule, no Authz
+- **Metadata endpoint**: `GET /config-meta/:area` (`%ZHCMP.Portal.ConfigMeta`, HCMP_View via the default GET rule, no Authz
   change). `area` is whitelisted (the ConfigSingleton + ConfigList areas, plus `SecuritySettings` = `Security.System`).
   Reads `%Dictionary.CompiledProperty` (present on every instance, offline): `{"area","class","props":{Name:{type:
   boolean|integer|enum|string, min, max, values[], labels[], help, restart}}}`. `help` = first sentence of the class
   Description with tags stripped; `restart` is true only when the Description contains "restart" (IRIS's own wording).
-  Part of the HCMP package, so `build-installer.sh` and `HCMP.Install.Remote` (both work by package prefix) carry it.
+  Part of the HCMP package, so `build-installer.sh` and `%ZHCMP.Install.Remote` (both work by package prefix) carry it.
 - **Frontend**: `components/ConfigForm.tsx` (Field, FieldList, ConfigForm with sticky dirty bar, Advanced `<details>`,
   leave-guard), `pages/configMaps.ts` (groups/labels/units/bool overrides for the six pages and Security). Labels: map or
   CamelCase split, raw key in mono; changed fields are highlighted; Save PUTs only changed fields (still compatible with
@@ -1184,7 +1184,7 @@ Inventory and phase plan: **doc/interop-inventory.md** (205 `EnsPortal.*` page c
 HealthShare UI pages; FHIR administration is REST/SPA based). Phase 1 delivers, for any interoperability-enabled namespace
 (selector in the SPA, `GET /interop/namespaces`):
 
-- **Productions** (`HCMP.Portal.Interop.Productions`): list with Running/Stopped/Suspended/Troubled, Start/Stop/Update/Recover with
+- **Productions** (`%ZHCMP.Portal.Interop.Productions`): list with Running/Stopped/Suspended/Troubled, Start/Stop/Update/Recover with
   ConfirmDialog (consequence text; Force option for Stop/Update). The actions run in a server-side JOB and answer 202; the SPA polls
   the list (last action kept in `^IRIS.Temp.HCMPInterop`). Read-only configuration as tabs Services / Processes / Operations /
   Production settings: enabled, status (from live jobs), adapter, pool size, jobs, queue count and the configured item settings;
@@ -1193,7 +1193,7 @@ HealthShare UI pages; FHIR administration is REST/SPA based). Phase 1 delivers, 
   header, body (text / XML / property list) and the session trace as an ordered list; Resend (new message, confirmed).
 - **Event Log**: type filter (Error/Warning/Info/Alert/Trace), source, session, text, paging.
 - **Queues**, **Jobs** (`...Monitor`, auto-refresh), **Business Rules** and **Data Transformations** lists (name, last modified).
-- Routes `/interop/...` in `HCMP.REST.Dispatch`; authorization: GET = `HCMP_View`, every write (start/stop/update/recover, item enable,
+- Routes `/interop/...` in `%ZHCMP.REST.Dispatch`; authorization: GET = `HCMP_View`, every write (start/stop/update/recover, item enable,
   resend) = `HCMP_Operate` (one rule `W /interop/*`; production *editing* in phase 2 will be `HCMP_Config`); license gating on feature
   `interoperability` (bit 1): API 403 "not licensed", sidebar section disabled, route guard. Not testable on the licensed lab (see
   `tests/api/interop_test.py` header).
@@ -1206,8 +1206,8 @@ HealthShare UI pages; FHIR administration is REST/SPA based). Phase 1 delivers, 
   only change this feature makes to a user namespace); Message Viewer counts use `COUNT(*)` with the same filters (slow on tens of millions of rows).
 ## M18 phase 2 status - Interoperability editing and operational tools (2026-11-23)
 
-Classes: `HCMP.Portal.Interop.Config` (production editing), `...Admin` (credentials, default settings, lookup tables), `...Ops` (trace,
-suspended, purge, testing); routes `/interop/:ns/...` in `HCMP.REST.Dispatch` (`Ix*` handlers); rules in `HCMP.REST.Authz` and
+Classes: `%ZHCMP.Portal.Interop.Config` (production editing), `...Admin` (credentials, default settings, lookup tables), `...Ops` (trace,
+suspended, purge, testing); routes `/interop/:ns/...` in `%ZHCMP.REST.Dispatch` (`Ix*` handlers); rules in `%ZHCMP.REST.Authz` and
 doc/authorization.md "Interoperability". Nothing new is created at install time (the package/routine mapping of phase 1 is all it needs),
 so Uninstall has nothing more to clean.
 
@@ -1242,10 +1242,10 @@ so Uninstall has nothing more to clean.
 
 ## M18 phase 3 status - Rule editor and DTL editor (2026-11-23)
 
-Classes: `HCMP.Portal.Interop.Rules` (business rules), `...Dtl` (data transformations), `...Defs` (shared: class checks, write + compile +
+Classes: `%ZHCMP.Portal.Interop.Rules` (business rules), `...Dtl` (data transformations), `...Defs` (shared: class checks, write + compile +
 restore, property trees, class search, building a test input and dumping a result). Routes `/interop/:ns/rules[/:name[/test]]`,
-`/interop/:ns/dtls[/:name[/test]]`, `/interop/:ns/props?class=&depth=`, `/interop/:ns/classes?q=` in `HCMP.REST.Dispatch`; rules in
-`HCMP.REST.Authz` and doc/authorization.md "Interoperability". Nothing is created at install time (the HCMP package mapping of phase 1 is
+`/interop/:ns/dtls[/:name[/test]]`, `/interop/:ns/props?class=&depth=`, `/interop/:ns/classes?q=` in `%ZHCMP.REST.Dispatch`; rules in
+`%ZHCMP.REST.Authz` and doc/authorization.md "Interoperability". Nothing is created at install time (the HCMP package mapping of phase 1 is
 enough), so Uninstall has nothing more to clean; the editors write only the rule/DTL classes the user edits.
 
 - **Rules.** `Ens.Rule.Model.ruleDefinition` (`LoadFromClass` / `SaveAs`, what the portal uses) is turned into a JSON tree: rule sets >
@@ -1286,7 +1286,7 @@ enough), so Uninstall has nothing more to clean; the editors write only the rule
 
 ## M18 phase 4 status - BPL editor, record mapper, deployment, audit (2026-11-23)
 
-Classes: `HCMP.Portal.Interop.Xml` (XML <-> generic node tree {t,a,x,c}, KeepWhiteSpace so code keeps its indentation), `...Bpl`, `...RecMap`,
+Classes: `%ZHCMP.Portal.Interop.Xml` (XML <-> generic node tree {t,a,x,c}, KeepWhiteSpace so code keeps its indentation), `...Bpl`, `...RecMap`,
 `...Deploy`; routes `/interop/:ns/bpls|recmaps|deploy/...`. Nothing is created at install time, so Uninstall has nothing more to clean.
 - **BPL**: the XData `BPL` is edited as a node tree, so every activity (also code, scope, flow, switch ...) round-trips. Save = rebuild XML, check with
   `Ens.BPL.Parser`, write the XData (as `BPLDocument:SaveBPLClass`), compile; parse/compile errors are `{saved:false, errors}` and the old class is put back (`Defs.Finish`).
@@ -1306,7 +1306,7 @@ Classes: `HCMP.Portal.Interop.Xml` (XML <-> generic node tree {t,a,x,c}, KeepWhi
 
 ## M18 phase 5 status - EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log (2026-11-23)
 
-Classes in `HCMP.Portal.Interop`: `Schemas`, `Dicom`, `PubSub`, `Workflow`, `Registry`; `HCMP.Portal.AuditView` (+ `GET /audit-log`). Routes are in
+Classes in `%ZHCMP.Portal.Interop`: `Schemas`, `Dicom`, `PubSub`, `Workflow`, `Registry`; `%ZHCMP.Portal.AuditView` (+ `GET /audit-log`). Routes are in
 `Dispatch` in one block after `/interop/:ns/test`, rules in `Authz` (doc/authorization.md "phase 5"). Nothing is created at install time, so Uninstall has
 nothing more to clean (temp files are deleted right after use).
 - **EDI schemas** (`EnsLib.HL7.Schema`, `EnsLib.EDI.X12.Schema`, `EnsLib.EDI.ASTM.Schema`): categories per standard, per category the message types / structures /
@@ -1329,11 +1329,11 @@ nothing more to clean (temp files are deleted right after use).
 
 ## Instance rail and remote proxy
 
-Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`HCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of
+Manage N instances from one HCMP: `/remote/:id/<path>` proxy (`%ZHCMP.Portal.Remote`) forwarding as the logged-in user, a left rail of
 registered instances, selection switches the whole portal. Design, checks, authorization and limits: doc/authorization.md "Remote
 instances". Install HCMP on the others from the first one via the "+" dialog (existing Atelier install, admin login used once).
 
-- **Backend**: `Remote.cls`; routes `/remote/:id/(.*)` and `GET /instances` (Dispatch); policy `* /remote/* HCMP_View`; `HCMP.Data.Node`
+- **Backend**: `Remote.cls`; routes `/remote/:id/(.*)` and `GET /instances` (Dispatch); policy `* /remote/* HCMP_View`; `%ZHCMP.Data.Node`
   gets `DisplayName` (optional); username/password on a node are optional (Save no longer requires a username); `Nodes.Call`
   without stored credentials carries the caller's header (Test); Install refuses a node with no credentials.
 - **Frontend**: `lib/target.tsx` (TargetProvider: instances, health probes every 30 s, selection in sessionStorage `hcmp-target`, children

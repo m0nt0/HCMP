@@ -14,7 +14,7 @@ import { Section } from './interopDefs'
 import { enc, JobTable, NsSelect, running, shortStrategy, useFhirNs, type Endpoint, type FhirNs, type Job, type Metrics } from './healthBits'
 
 /// Health -> FHIR Servers (M18 phase 6): the FHIR endpoints of a foundation namespace (list, create, detail with configuration edit, enable/disable,
-/// delete) and the foundation namespaces themselves. Backed by HCMP.Portal.Health (the product's HS.FHIRServer.Management.REST.v1.Utils).
+/// delete) and the foundation namespaces themselves. Backed by %ZHCMP.Portal.Health (the product's HS.FHIRServer.Management.REST.v1.Utils).
 /// Reads need HCMP_View, every change HCMP_Config. Long actions are background jobs: the pages poll every 3 s while one runs.
 
 const bar = { display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 } as const

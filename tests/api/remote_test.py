@@ -107,7 +107,7 @@ try:
     check("non-numeric instance -> 404", c == 404, (c, r))
 
     # audit: a local line for the write (user, node, method, path, status), none for reads
-    c, r = call("POST", "/sql", {"namespace": "%SYS", "query": "SELECT Actor, Message, TargetNode FROM HCMP_Data.AuditLog WHERE Category = 'remote' ORDER BY ID DESC"})
+    c, r = call("POST", "/sql", {"namespace": "%SYS", "query": "SELECT Actor, Message, TargetNode FROM %ZHCMP_Data.AuditLog WHERE Category = 'remote' ORDER BY ID DESC"})
     flat = str(r)
     check("local audit line for the write", c == 200 and "POST /resources -> " in flat and HOST2 in flat and "_SYSTEM" in flat, (c, flat[:200]))
     check("no audit line for reads, no credentials in it", "GET /health" not in flat and "Basic" not in flat and PW not in flat, flat[:200])

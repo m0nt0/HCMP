@@ -5,7 +5,7 @@ type Theme = 'light' | 'dark'
 const ThemeContext = createContext<{ theme: Theme; toggle: () => void } | null>(null)
 
 // TODO(doc/plan.md §11): persist the override server-side (per-user, alongside
-// HCMP.Data.Settings) so it follows the admin across devices, not just this browser.
+// %ZHCMP.Data.Settings) so it follows the admin across devices, not just this browser.
 // localStorage is a stopgap for the M3 dev build.
 const STORAGE_KEY = 'hcmp-theme'
 

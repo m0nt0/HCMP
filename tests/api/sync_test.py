@@ -94,7 +94,7 @@ blob = ""
 for method, path in (("GET", "/nodes"), ("GET", "/nodes/%s" % dummy["id"]), ("POST", "/nodes/%s/test" % dummy["id"]), ("GET", "/sync/audit")):
     blob += json.dumps(call(PRIMARY, method, path)[1])
 check("password never echoed (list/get/test/audit)", DUMMY_PW not in blob and '"password"' not in blob.lower() and "IRISPassword" not in blob, "")
-c, r = call(PRIMARY, "POST", "/sql", {"namespace": "%SYS", "query": "SELECT IRISUsername, IRISPasswordEncrypted FROM HCMP_Data.Node"})
+c, r = call(PRIMARY, "POST", "/sql", {"namespace": "%SYS", "query": "SELECT IRISUsername, IRISPasswordEncrypted FROM %ZHCMP_Data.Node"})
 stored = json.dumps(r)
 check("stored password is not plaintext", c == 200 and DUMMY_PW not in stored and '"sys"' not in stored and "IRISPasswordEncrypted" in stored, r)
 call(PRIMARY, "DELETE", "/nodes/%s" % dummy["id"])

@@ -104,11 +104,10 @@ HealthShare product, false on the IRIS for Health Enterprise key). `HS.UI.*` Hub
 
 ## Design notes of phase 1 (things the next phases rely on)
 
-- **Namespace context.** The HCMP code lives in %SYS (IRISSYS). Interop handlers switch the process namespace (`new $NAMESPACE`,
-  `HCMP.Portal.Interop.Util:Enter`), after checking the license, `%SYS.Namespace.Exists` and `%Library.EnsembleMgr.IsEnsembleNamespace`.
-  Inside the target namespace the `HCMP.*` classes must still resolve, so `Enter` maps package `HCMP` and routines `HCMP.*` from
-  `IRISSYS` into that namespace on first use (idempotent, `Config.MapPackages/MapRoutines`). Mapping `HCMP*` (without the dot) was
-  tried first and breaks other packages that start with "HCMP": keep the dot.
+- **Namespace context.** The HCMP code lives in database `HCMP` (package `%ZHCMP`), visible from every namespace through the three
+  `%ALL` mappings (doc/install.md). Interop handlers switch the process namespace (`new $NAMESPACE`,
+  `%ZHCMP.Portal.Interop.Util:Enter`), after checking the license, `%SYS.Namespace.Exists` and `%Library.EnsembleMgr.IsEnsembleNamespace`;
+  the `%ZHCMP.*` classes resolve there without any per-namespace mapping (nothing is ever mapped into an interop namespace).
 - **Long actions.** Start/Stop/Update/Recover run in a `JOB` (`Productions:Run`) and answer 202; the result of the last action per
   production is kept in `^IRIS.Temp.HCMPInterop(ns, production)` and returned in the production list (`action`), which the SPA polls
   every 2 s while an action is running. A second action while one runs is refused.

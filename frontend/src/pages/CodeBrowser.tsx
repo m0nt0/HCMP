@@ -18,7 +18,7 @@ interface NamespaceRow {
 }
 
 /// Shared shell for System Explorer's Classes and Routines browsers — same
-/// %Library.RoutineMgr:StudioOpenDialog mechanism underneath (HCMP.Portal.Classes/Routines),
+/// %Library.RoutineMgr:StudioOpenDialog mechanism underneath (%ZHCMP.Portal.Classes/Routines),
 /// same namespace+filter+list+view-source+delete interaction, differing only in API base and copy.
 function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
   area: string

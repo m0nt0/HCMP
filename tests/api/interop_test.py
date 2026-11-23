@@ -2,7 +2,7 @@
 Usage: HCMP_CONTAINER=hcmp-interop bash tests/fixtures/load-interop-demo.sh
        HCMP_BASE=http://localhost:52786/api/hcmp python3 -I tests/api/interop_test.py
 Leaves the production stopped. Creates/deletes the user zt_ixviewer. Unlicensed gating (403 "not licensed") cannot be provoked on a
-licensed lab: it is the single Util.Licensed() check in HCMP.Portal.Interop.Util:Enter/Namespaces (same bit as /license/features)."""
+licensed lab: it is the single Util.Licensed() check in %ZHCMP.Portal.Interop.Util:Enter/Namespaces (same bit as /license/features)."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from api import call

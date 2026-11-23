@@ -2,7 +2,7 @@ import type { CrudApi } from '../components/CrudListPage'
 import { apiFetch } from './apiClient'
 
 /// Standard `/area`, `/area/:key` REST convention (GET list, POST create, GET/PUT/DELETE by key)
-/// — every M2 backend area except Applications follows this (doc/plan.md, HCMP.REST.Dispatch).
+/// — every M2 backend area except Applications follows this (doc/plan.md, %ZHCMP.REST.Dispatch).
 export function restCrud<T>(base: string): CrudApi<T> {
   return {
     list: () => apiFetch<T[]>(base),
@@ -55,7 +55,7 @@ export function serversCrud<T>(): CrudApi<T> {
 
 /// Applications' identifier is itself a path (e.g. "/csp/foo"), which breaks a :name path
 /// segment even URL-encoded — the backend takes it as a query param instead (see
-/// HCMP.REST.Dispatch's comment on /applications/detail).
+/// %ZHCMP.REST.Dispatch's comment on /applications/detail).
 export function applicationsCrud<T>(): CrudApi<T> {
   const detail = (key: string) => `/applications/detail?name=${encodeURIComponent(key)}`
   return {

@@ -123,7 +123,7 @@ function errorText(text: string): string {
   }
 }
 
-/// Multipart file upload (certificates → <mgr>/certs, see HCMP.Portal.Certificates). Deliberately
+/// Multipart file upload (certificates → <mgr>/certs, see %ZHCMP.Portal.Certificates). Deliberately
 /// not routed through apiFetch: that helper always forces `Content-Type: application/json`, which
 /// would stomp the multipart boundary the browser needs to set itself for FormData bodies.
 export function uploadFile<T>(path: string, file: File): Promise<T> {

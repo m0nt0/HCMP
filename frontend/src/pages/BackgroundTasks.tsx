@@ -29,7 +29,7 @@ interface DatabaseOption {
 const stateTone = (s: string): Tone => (/run/i.test(s) ? 'success' : /error|fail|abort/i.test(s) ? 'danger' : 'neutral')
 
 /// System Operations → Background Tasks. Compact/Defragment run as real async background jobs
-/// through the same launcher the stock portal's wizards use (HCMP.Portal.BackgroundTasks, which
+/// through the same launcher the stock portal's wizards use (%ZHCMP.Portal.BackgroundTasks, which
 /// calls %CSP.UI.System.BackgroundTask:RunTask directly — confirmed live, doc/plan.md M9);
 /// Truncate runs synchronously, matching the real portal's own Truncate dialog.
 export function BackgroundTasksPage() {
