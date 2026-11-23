@@ -6,6 +6,8 @@ import { type Column, DataTable } from './DataTable'
 import { InfoIcon } from './icons'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
+import { RefInput, invalidateRefs } from './RefInput'
+import type { RefKind } from '../lib/refKinds'
 import { PageHeader, RowMenu } from './ui'
 
 export interface FormField {
@@ -21,6 +23,15 @@ export interface FormField {
   /// Collected in the form but never sent to the API — for pure client-side checks (e.g. a
   /// "confirm password" field validated against Password via the page's `validate` prop).
   clientOnly?: boolean
+  /// The value names an existing object of this kind: a search dropdown over that kind's list (components/RefInput.tsx).
+  refKind?: RefKind
+  /// comma-separated list of such names (chips); `refPerm` = tokens are NAME:PERM with this default permission
+  refMulti?: boolean
+  refPerm?: string
+  /// the list of THIS instance even while another one is selected
+  refLocal?: boolean
+  /// noun of what gets created when the typed name is new (only where creation really happens)
+  refCreate?: (values: Record<string, unknown>) => string | undefined
 }
 
 export interface CrudApi<T> {
@@ -148,6 +159,7 @@ export function CrudListPage<T extends object>({
         await api.update(modal.key, editableValues)
       }
       setModal(null)
+      invalidateRefs()
       load()
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))
@@ -168,6 +180,7 @@ export function CrudListPage<T extends object>({
     try {
       await api.remove(rowKey(deleting.row), deleteOption ? deleting.extra : undefined)
       setDeleting(null)
+      invalidateRefs()
       load()
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : String(err))
@@ -318,6 +331,19 @@ export function CrudListPage<T extends object>({
                         />
                         {uploadingKey === f.key && <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>Uploading…</span>}
                       </div>
+                    ) : f.refKind ? (
+                      <RefInput
+                        id={f.key}
+                        kind={f.refKind}
+                        multi={f.refMulti}
+                        perm={f.refPerm}
+                        local={f.refLocal}
+                        create={f.refCreate?.(formValues)}
+                        placeholder={f.placeholder}
+                        value={String(formValues[f.key] ?? '')}
+                        onChange={(v) => setFormValues((s) => ({ ...s, [f.key]: v }))}
+                        className="input"
+                      />
                     ) : (
                       <input
                         id={f.key}

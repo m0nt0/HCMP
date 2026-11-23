@@ -47,7 +47,7 @@ export function MFTPage() {
       fields={[
         { key: 'name', label: 'Connection name', onlyOnCreate: true },
         { key: 'service', label: 'Service (Box, Dropbox or Kiteworks)', onlyOnCreate: true },
-        { key: 'sslConfiguration', label: 'SSL/TLS configuration' },
+        { key: 'sslConfiguration', label: 'SSL/TLS configuration', refKind: 'sslConfig' },
         { key: 'username', label: 'Username' },
         { key: 'url', label: 'URL' },
         { key: 'applicationName', label: 'OAuth2 application name', placeholder: 'defaults to the connection name' },
@@ -97,7 +97,7 @@ export function MLConfigsPage() {
         { key: 'type', label: 'Provider (AutoML, H2O, DataRobot or PMML)', onlyOnCreate: true },
         { key: 'description', label: 'Description', type: 'textarea' },
         { key: 'using', label: 'Using clause (empty or valid JSON)', type: 'textarea' },
-        { key: 'owner', label: 'Owner' },
+        { key: 'owner', label: 'Owner', refKind: 'user' },
         { key: 'javaTlsConfigFile', label: 'H2O: TLS configuration file' },
         { key: 'url', label: 'DataRobot: URL' },
         { key: 'apiToken', label: 'DataRobot: API token', type: 'password', placeholder: 'write-only; blank keeps the stored token' },

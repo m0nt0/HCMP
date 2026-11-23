@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { DataTable } from '../components/DataTable'
 import { Modal } from '../components/Modal'
+import { RefInput } from '../components/RefInput'
 import { PageHeader, RelTime, RowMenu, StatusPill } from '../components/ui'
 import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
 import { isYes } from './pageUtil'
@@ -295,16 +296,10 @@ export function TasksPage() {
             </Field>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <Field label="Namespace" style={{ flex: '1 1 140px' }}>
-                <input
-                  className="input mono"
-
-                  value={form.namespace}
-                  onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))}
-                  required
-                />
+                <RefInput kind="namespace" className="input mono" value={form.namespace} onChange={(v) => setForm((f) => ({ ...f, namespace: v }))} required />
               </Field>
               <Field label="Run As User" style={{ flex: '1 1 140px' }}>
-                <input className="input" value={form.runAsUser} onChange={(e) => setForm((f) => ({ ...f, runAsUser: e.target.value }))} />
+                <RefInput kind="user" value={form.runAsUser} onChange={(v) => setForm((f) => ({ ...f, runAsUser: v }))} />
               </Field>
             </div>
             <Field label="Description">

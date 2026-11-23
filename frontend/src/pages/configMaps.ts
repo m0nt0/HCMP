@@ -24,6 +24,7 @@ export const CONFIG_MAPS: Record<string, FormMap> = {
       },
     ],
     bool: ['SystemPerformanceDailyReportsOn'],
+    refs: { WebServerSSLConfiguration: { kind: 'sslConfig' } },
     labels: {
       ZSTU: 'Run ^ZSTU at startup',
       EnsembleAutoStart: 'Start interoperability productions',

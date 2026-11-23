@@ -3,6 +3,7 @@ import { apiFetch } from '../lib/apiClient'
 import { useTarget } from '../lib/target'
 import { InfoIcon } from './icons'
 import { Modal } from './Modal'
+import { RefInput } from './RefInput'
 
 const input = {
   fontFamily: 'var(--sans)',
@@ -109,7 +110,7 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
           {v.useHttps && (
             <label style={label}>
               SSL/TLS configuration (client, on this instance)
-              <input style={input} value={v.sslConfig} disabled={!!node} onChange={(e) => setV({ ...v, sslConfig: e.target.value })} />
+              <RefInput kind="sslConfig" local value={v.sslConfig} disabled={!!node} onChange={(s) => setV({ ...v, sslConfig: s })} />
             </label>
           )}
           {ready && callout('success', 'Connected. Select the instance in the rail to manage it.')}
