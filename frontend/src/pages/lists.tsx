@@ -387,7 +387,8 @@ export function NamespacesPage() {
       ]}
       fields={[
         { key: 'name', label: 'Name', onlyOnCreate: true },
-        { key: 'globalsDatabase', label: 'Globals Database', placeholder: 'USER' },
+        { key: 'createDatabase', label: 'Create a new local database (named as below, or like the namespace if empty; in <mgr>/<name>/)', type: 'checkbox', onlyOnCreate: true },
+        { key: 'globalsDatabase', label: 'Globals Database', placeholder: 'existing database, or the new one’s name' },
         { key: 'routinesDatabase', label: 'Routines Database', placeholder: 'defaults to Globals DB' },
       ]}
     />
