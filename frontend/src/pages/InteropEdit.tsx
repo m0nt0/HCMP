@@ -365,3 +365,99 @@ export function CloneDialog({ ns, prod, item, onClose, onCloned }: { ns: string;
     </Modal>
   )
 }
+
+/// New, empty production class in the namespace (items are then added with Add item).
+export function NewProductionDialog({ ns, onClose, onCreated }: { ns: string; onClose: () => void; onCreated: (name: string) => void }) {
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await apiFetch(`/interop/${encodeURIComponent(ns)}/productions`, { method: 'POST', body: JSON.stringify({ name: name.trim(), description }) })
+      onCreated(name.trim())
+    } catch (err) {
+      setError(errText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={`New production in ${ns}`} onClose={onClose}>
+      <form onSubmit={submit} style={box}>
+        <ErrorBox text={error} />
+        <p style={{ margin: 0, fontSize: 14 }}>Creates an empty production class, stopped. Add its services, processes and operations with Add item, then start it.</p>
+        <Field label="Class name (package.Name)" id="np-name">
+          <input id="np-name" className="input mono" placeholder="Demo.MainProduction" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </Field>
+        <Field label="Description" id="np-desc">
+          <input id="np-desc" className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={!name.includes('.') || busy}>
+            {busy ? 'Creating…' : 'Create production'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/// Enables interoperability in an existing namespace (%SYS never: IRIS does not run productions there).
+export function EnableInteropDialog({ onClose, onDone }: { onClose: () => void; onDone: (ns: string) => void }) {
+  const list = useApi<string[]>('/interop/enableable')
+  const [ns, setNs] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const pick = ns || list.data?.[0] || ''
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await apiFetch('/interop/enable', { method: 'POST', body: JSON.stringify({ namespace: pick }) })
+      onDone(pick)
+    } catch (err) {
+      setError(errText(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title="Enable interoperability" onClose={onClose}>
+      <form onSubmit={submit} style={box}>
+        <ErrorBox text={error ?? list.error} />
+        {!list.data && !list.error && <Loading />}
+        {list.data?.length === 0 && <p style={{ margin: 0, fontSize: 14 }}>Every namespace is already enabled (%SYS cannot be: IRIS does not run productions there).</p>}
+        {!!list.data?.length && (
+          <>
+            <p style={{ margin: 0, fontSize: 14 }}>
+              Adds the interoperability mappings and globals to the namespace, as the installer does; its code and data are not touched. It can take a
+              minute. %SYS is not listed: IRIS does not run productions there.
+            </p>
+            <Field label="Namespace" id="en-ns">
+              <select id="en-ns" className="input mono" value={pick} onChange={(e) => setNs(e.target.value)}>
+                {list.data.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={!pick || busy}>
+            {busy ? 'Enabling…' : 'Enable'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

@@ -282,7 +282,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sharding/table-details" Method="GET" Call="ShardingTableDetails"/>
 <!-- M18 phase 1: Interoperability (executed in the namespace in the URL; GET = HCMP_View, writes = HCMP_Operate, see Authz) -->
 <Route Url="/interop/namespaces" Method="GET" Call="InteropNamespaces"/>
+<Route Url="/interop/enableable" Method="GET" Call="InteropEnableable"/>
+<Route Url="/interop/enable" Method="POST" Call="InteropEnable"/>
 <Route Url="/interop/:ns/productions" Method="GET" Call="InteropProductions"/>
+<Route Url="/interop/:ns/productions" Method="POST" Call="InteropProductionCreate"/>
 <Route Url="/interop/:ns/productions/:name" Method="GET" Call="InteropProductionItems"/>
 <Route Url="/interop/:ns/productions/:name/items/enabled" Method="POST" Call="InteropItemEnabled"/>
 <Route Url="/interop/:ns/productions/:name/:action" Method="POST" Call="InteropProductionAction"/>
@@ -2139,6 +2142,21 @@ ClassMethod InteropNamespaces() As %Status
 {
     set result = ##class(HCMP.Portal.Interop.Util).Namespaces(.sc)
     quit ..InteropReply(result, sc)
+}
+
+ClassMethod InteropEnableable() As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Util).Enableable(), $$$OK)
+}
+
+ClassMethod InteropEnable() As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Util).Enable(..Body().%Get("namespace"), .sc), sc)
+}
+
+ClassMethod InteropProductionCreate(ns As %String) As %Status
+{
+    quit ..InteropReply(##class(HCMP.Portal.Interop.Productions).Create(ns, ..Body(), .sc), sc, "201 Created")
 }
 
 ClassMethod InteropProductions(ns As %String) As %Status

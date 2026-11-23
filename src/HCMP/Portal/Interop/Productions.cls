@@ -35,6 +35,35 @@ ClassMethod List(ns As %String, Output sc As %Status) As %DynamicArray
     quit result
 }
 
+/// New, empty production class (Ens.Production subclass with an empty ProductionDefinition), compiled; items are added
+/// afterwards like in any production. body: {name: "Package.Name", description?}.
+ClassMethod Create(ns As %String, body As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    new $NAMESPACE
+    quit:'##class(HCMP.Portal.Interop.Util).Enter(ns, .sc) {}
+    set name = body.%Get("name")
+    if '##class(HCMP.Portal.Interop.Defs).ValidName(name) {
+        set sc = $$$ERROR($$$GeneralError, "Invalid class name (use package.Name, letters and digits): " _ name)
+        quit {}
+    }
+    if ##class(%Dictionary.ClassDefinition).%ExistsId(name) || ##class(%Dictionary.CompiledClass).%ExistsId(name) {
+        set sc = $$$ERROR($$$GeneralError, "Class already exists: " _ name)
+        quit {}
+    }
+    set cls = ##class(%Dictionary.ClassDefinition).%New(name)
+    set cls.Super = "Ens.Production", cls.ProcedureBlock = 1
+    set xd = ##class(%Dictionary.XDataDefinition).%New()
+    set xd.Name = "ProductionDefinition"
+    do xd.Data.Write("<Production Name=""" _ name _ """ LogGeneralTraceEvents=""false"">" _ $CHAR(10)
+        _ "  <Description>" _ $ZCONVERT(body.%Get("description"), "O", "XML") _ "</Description>" _ $CHAR(10)
+        _ "  <ActorPoolSize>2</ActorPoolSize>" _ $CHAR(10) _ "</Production>")
+    do cls.XDatas.Insert(xd)
+    set result = ##class(HCMP.Portal.Interop.Defs).Finish(name, "", cls.%Save())
+    if 'result.compiled { set sc = $$$ERROR($$$GeneralError, "Production not created: " _ result.errors.%Get(0)) quit {} }
+    do result.%Set("name", name)
+    quit result
+}
+
 /// {action, state: running|done|error, message, time} of the last action on this production, or "" when none is recorded.
 ClassMethod ActionInfo(ns As %String, name As %String) As %DynamicObject
 {

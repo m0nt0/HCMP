@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/apiClient'
 import { ErrorBox, H2, Loading, Tabs } from './pageBits'
 import { errText } from './pageUtil'
 import { itemTone, prodTone, useApi, WithNs } from './interopBits'
-import { AddItemDialog, CloneDialog, ItemEditor, ProductionSettingsEditor } from './InteropEdit'
+import { AddItemDialog, CloneDialog, EnableInteropDialog, ItemEditor, NewProductionDialog, ProductionSettingsEditor } from './InteropEdit'
 
 interface Action {
   action?: string
@@ -71,20 +71,42 @@ const CONSEQUENCE: Record<Verb, (p: string) => string> = {
 /// Interoperability → Productions: status + Start/Stop/Update/Recover (Ens.Director, run in a background job on the server, polled here)
 /// and the read-only production configuration (items grouped by type, with their settings).
 export function InteropProductionsPage() {
+  const lock = useLock('HCMP_Config')
+  const [enabling, setEnabling] = useState(false)
   return (
     <>
       <PageHeader
         breadcrumb="Interoperability / Productions"
         title="Productions"
         description="Production status and control for an interoperability namespace, and the production configuration: add, clone and remove items, edit item and production settings. Changes are saved first and applied to a running production with Update production."
+        actions={
+          <button className="btn" {...lock} onClick={() => setEnabling(true)}>
+            Enable interoperability…
+          </button>
+        }
       />
       <WithNs>{(ns, picker) => <Productions ns={ns} picker={picker} />}</WithNs>
+      {enabling && (
+        <EnableInteropDialog
+          onClose={() => setEnabling(false)}
+          onDone={(ns) => {
+            try {
+              localStorage.setItem('hcmp.interop.ns', ns)
+            } catch {
+              /* not remembered */
+            }
+            window.location.reload() // the namespace list is read once per page
+          }}
+        />
+      )}
     </>
   )
 }
 
 function Productions({ ns, picker }: { ns: string; picker: ReactNode }) {
   const lock = useLock('HCMP_Operate')
+  const configLock = useLock('HCMP_Config')
+  const [creating, setCreating] = useState(false)
   const [busyPoll, setBusyPoll] = useState(false)
   const list = useApi<Production[]>(ns ? `/interop/${encodeURIComponent(ns)}/productions` : null, busyPoll ? 2000 : undefined)
   const [sel, setSel] = useState('')
@@ -129,7 +151,22 @@ function Productions({ ns, picker }: { ns: string; picker: ReactNode }) {
         <button className="btn" onClick={list.reload}>
           Refresh
         </button>
+        <button className="btn" {...configLock} onClick={() => setCreating(true)}>
+          New production…
+        </button>
       </div>
+      {creating && (
+        <NewProductionDialog
+          ns={ns}
+          onClose={() => setCreating(false)}
+          onCreated={(name) => {
+            setCreating(false)
+            setSel(name)
+            list.reload()
+            notify(`Production ${name} created in ${ns}. Add its items, then start it.`)
+          }}
+        />
+      )}
       <ErrorBox text={list.error} />
       {!rows && !list.error && <Loading />}
       {rows && (

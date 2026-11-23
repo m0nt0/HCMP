@@ -62,6 +62,8 @@ GET  /interop/*/workflow/worklist* HCMP_Operate
 W    /interop/*/workflow/worklist/* HCMP_Operate
 GET  /interop/*/workflow/tasks* HCMP_Config
 W    /interop/*/schemas/render HCMP_View
+W    /interop/enable       HCMP_Config
+W    /interop/*/productions HCMP_Config
 W    /interop/*/schemas*   HCMP_Config
 W    /interop/*/dicom/*    HCMP_Config
 W    /interop/*/pubsub/*   HCMP_Config

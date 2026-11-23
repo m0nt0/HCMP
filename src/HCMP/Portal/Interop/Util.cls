@@ -104,6 +104,42 @@ ClassMethod Namespaces(Output sc As %Status) As %DynamicArray
     quit result
 }
 
+/// Namespaces that can still be enabled for interoperability (exist, local, not %SYS, not enabled yet).
+ClassMethod Enableable() As %DynamicArray
+{
+    set result = []
+    do ##class(%SYS.Namespace).ListAll(.list)
+    set ns = ""
+    for {
+        set ns = $ORDER(list(ns)) quit:(ns = "")
+        continue:(($EXTRACT(ns) = "^") || (ns = "%SYS") || ##class(%Library.EnsembleMgr).IsEnsembleNamespace(ns))
+        do result.%Push(ns)
+    }
+    quit result
+}
+
+/// Enables interoperability in an existing namespace (%Library.EnsembleMgr:EnableNamespace, as the installer / Management
+/// Portal do). %SYS can never be enabled: IRIS does not run productions there.
+ClassMethod Enable(ns As %String, Output sc As %Status) As %DynamicObject
+{
+    set sc = $$$OK
+    if '..Licensed() { set sc = $$$ERROR($$$GeneralError, "Interoperability is not licensed on this instance (license feature: interoperability)") quit {} }
+    if (ns = "") || '##class(%SYS.Namespace).Exists(ns) { set sc = $$$ERROR($$$GeneralError, "Namespace not found: " _ ns) quit {} }
+    set ns = $ZCONVERT(ns, "U")
+    if ns = "%SYS" { set sc = $$$ERROR($$$GeneralError, "%SYS cannot be enabled for interoperability: IRIS does not run productions in %SYS") quit {} }
+    quit:##class(%Library.EnsembleMgr).IsEnsembleNamespace(ns) {"namespace": (ns), "enabled": true, "already": true}
+    // it writes progress to the current device even with pVerbose=0, which would corrupt the JSON reply
+    set io = $IO, null = "/dev/null"
+    open null:"WNS":1
+    use null
+    try { set sc = ##class(%Library.EnsembleMgr).EnableNamespace(ns, 0) } catch ex { set sc = ex.AsStatus() }
+    use io
+    close null
+    quit:$$$ISERR(sc) {}
+    do ##class(HCMP.Data.AuditLog).Record($USERNAME, "interop", "interoperability enabled in namespace " _ ns, ns)
+    quit {"namespace": (ns), "enabled": true, "already": false}
+}
+
 /// The production the namespace is on (running one, else the last one) and its state text.
 ClassMethod CurrentProduction(ns As %String, Output state As %String) As %String
 {
