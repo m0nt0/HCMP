@@ -122,6 +122,21 @@ patient data. Rules (`HCMP.REST.Authz` Policy, first match wins; `/interop/:ns/.
 Handlers run as the engine role like every other handler; the gate is HCMP's. "Update production" (applying saved editing to a running
 production) is `.../productions/:name/update` = `HCMP_Operate`, so an operator can apply, but only HCMP_Config can change.
 
+## Interoperability phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry) and the HCMP audit log
+
+| Request | Needs |
+|---|---|
+| `GET .../schemas*`, `.../dicom/associations`, `.../pubsub/domains*`, `.../workflow/roles`, `.../workflow/users`, `.../registry/services*` (browse, list, view) | `HCMP_View` |
+| `POST .../schemas/render` (HL7 text rendered against a DocType; read-only, nothing stored, **not audited**) | `HCMP_View` |
+| `POST/DELETE .../schemas/:std/...` (import a custom schema, delete a custom category), `POST/PUT/DELETE .../dicom/*`, `.../pubsub/*`, `.../workflow/*` (roles, members, users, tasks), `.../registry/*` | `HCMP_Config` |
+| `GET .../workflow/tasks` (task subjects and messages) | `HCMP_Config` |
+| `GET .../workflow/worklist` and `POST .../workflow/worklist/:id/take|release|complete` (a workflow user's tasks) | `HCMP_Operate` |
+| `GET .../messages/:id` (now also carries the HL7 segment view `body.hl7` and the DICOM dataset `body.dicom`) | `HCMP_Messages` (unchanged) |
+| `GET /audit-log` (**HCMP audit log**: filters category, user, target, text, from, to; paged) | `HCMP_Security` |
+
+All phase 5 writes are audited like every other `/interop/*` write (category `interop`); they show in `GET /audit-log` and in the
+mirror page's `GET /sync/audit` (HCMP_Mirror). No new resource, so `GET /me` is unchanged.
+
 ## Remote instances (the instance rail)
 
 HCMP installed on one instance can manage others: register them (Mirror > Nodes, or "+" in the instance rail) and select one in the
