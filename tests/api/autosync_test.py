@@ -12,8 +12,8 @@ import api
 N1 = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
 N2 = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
 N3 = os.environ.get("HCMP_ASYNC", "http://localhost:52775/api/hcmp")
-HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
-HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-webgateway3")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-node2")
+HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-node3")
 C1, C2, C3 = (os.environ.get("HCMP_C1", "hcmp-discovery"), os.environ.get("HCMP_C2", "hcmp-node2"), os.environ.get("HCMP_C3", "hcmp-node3"))
 CERTS = "/usr/irissys/mgr/certs/"
 OUTSIDE_CA = "/tmp/zautoca.pem"
@@ -89,6 +89,12 @@ def cleanup(everywhere=True):
         for n in nodes if isinstance(nodes, list) else []:
             if n["hostname"] in (HOST2, HOST3, "zsync-unreachable.invalid", "zauto-unreachable.invalid"):
                 call(base, "DELETE", "/nodes/%s" % n["id"])
+
+
+def restart_gateway(iris, base):
+    """The lab's gateway shares its IRIS container's network namespace: after `docker start <iris>` it must be restarted too."""
+    subprocess.run(["docker", "restart", iris.replace("hcmp-discovery", "hcmp-webgateway").replace("hcmp-node2", "hcmp-webgateway2")], capture_output=True)
+    wait(lambda: call(base, "GET", "/health")[0] in (200, 401, 503), 120, 3)
 
 
 def role(base):
@@ -241,11 +247,13 @@ else:
     call(N3, "DELETE", "/resources/ZAutoFail")
     # fail back
     subprocess.run(["docker", "start", C1], capture_output=True)
+    restart_gateway(C1, N1)
     check("NODE1 back as Backup", wait(lambda: role(N1) == "Backup", 240, 5), role(N1))
     check("NODE1 caught up", wait(lambda: mirror_caught_up(N2, "NODE1"), 240, 5), call(N2, "GET", "/mirror/monitor")[1].get("members"))
     subprocess.run(["docker", "stop", "-t", "60", C2], capture_output=True)
     check("fail back: NODE1 primary again", wait(lambda: role(N1) == "Primary", 150, 3), role(N1))
     subprocess.run(["docker", "start", C2], capture_output=True)
+    restart_gateway(C2, N2)
     check("NODE2 back as Backup", wait(lambda: role(N2) == "Backup", 240, 5), role(N2))
     check("NODE1 auto-sync active again", call(N1, "GET", "/sync/auto/status")[1].get("activeHere"), call(N1, "GET", "/sync/auto/status")[1])
     call(N1, "POST", "/resources", {"Name": "ZAutoBack", "Description": "after fail back", "PublicPermission": ""})

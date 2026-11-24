@@ -1,5 +1,5 @@
 """Instance proxy /remote/:id/<path> (doc/authorization.md "Remote instances"): needs the lab, primary :52773 and node2 :52774
-(reached from the primary as hcmp-webgateway2:80, override HCMP_NODE2_HOST). Usage: python3 -I tests/api/remote_test.py
+(reached from the primary as hcmp-node2:80, override HCMP_NODE2_HOST). Usage: python3 -I tests/api/remote_test.py
 Creates and deletes users zt_rview (on both instances), zt_ronly1 (primary only) and one node registration."""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -7,7 +7,7 @@ import api
 from api import call
 
 PW = "Zt-Remote-123"
-HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-node2")
 REMOTE2 = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
 PRIMARY = api.BASE
 results = []

@@ -10,8 +10,8 @@ import api
 PRIMARY = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
 BACKUP = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
 ASYNC = os.environ.get("HCMP_ASYNC", "http://localhost:52775/api/hcmp")
-HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
-HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-webgateway3")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-node2")
+HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-node3")
 PW = "ZsyncPw#12345"      # password of the seeded user: must never travel as plaintext
 DUMMY_PW = "Zs3cretNodePw!"  # password of a throw-away registry node: must never be echoed
 results = []
