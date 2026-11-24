@@ -79,6 +79,11 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
 ClassMethod Delete(name As %String, Output sc As %Status, removeDependents As %Boolean = 0) As %DynamicObject
 {
     set ns = $ZCONVERT(name, "U"), apps = [], roles = []
+    // HCMP's own namespace (removed only by its Uninstall) and the %ALL pseudo-namespace that carries its mappings
+    if (ns = "HCMP") || (ns = "%ALL") {
+        set sc = $$$ERROR($$$GeneralError, name _ " belongs to HCMP: it is removed only by uninstalling HCMP")
+        quit {"name": (name), "ok": false}
+    }
     if removeDependents {
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Applications WHERE UPPER(NameSpace) = ?", ns)
         while rs.%Next() { do apps.%Push(rs.%Get("Name")) }

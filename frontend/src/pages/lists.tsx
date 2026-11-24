@@ -362,7 +362,7 @@ export function DatabasesPage() {
   )
 }
 
-const SYSTEM_NAMESPACES = new Set(['USER', 'HSLIB', 'HSCUSTOM', 'HSSYS', 'ENSLIB', 'DOCBOOK', 'SAMPLES'])
+const SYSTEM_NAMESPACES = new Set(['HCMP', 'HSSYSLOCALTEMP', 'USER', 'HSLIB', 'HSCUSTOM', 'HSSYS', 'ENSLIB', 'DOCBOOK', 'SAMPLES'])
 
 interface Namespace {
   name: string
