@@ -129,6 +129,7 @@ ClassMethod Delete(id As %String, Output sc As %Status) As %DynamicObject
     if '$ISOBJECT(node) { set sc = $$$ERROR($$$GeneralError, "Node not found") quit {} }
     set host = node.Hostname, node = ""
     set sc = ##class(%ZHCMP.Data.Node).%DeleteId(id)
+    kill:$$$ISOK(sc) ^%ZHCMP.Sync("synced", id) // what was synced to that node is forgotten with it
     do:$$$ISOK(sc) ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "nodes", "removed node " _ host, host)
     quit {"ok": ($$$ISOK(sc))}
 }

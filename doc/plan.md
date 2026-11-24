@@ -801,9 +801,28 @@ Mirror -> Config Sync. New routes (all `%Admin_Secure:USE`): `GET /sync/auto/sta
 - While `KeepMirrorConfigInSync` is on, the PRIMARY re-runs the M4 preview against every registered node in state Ready and applies every
   *missing or different* item **without confirmation** (the confirmation is the one-off Modal when the flag is switched on).
   Enabling also starts a first run immediately. Nodes that are not Ready are re-tested (quietly) at the start of each run.
-- **Never deletes.** Objects that exist on a member but no longer on the primary are only reported ("extra on member", per node, in the
-  status and in the preview). This is the safe reading of the spec ("replicated" = created/updated); deletion would be one wrong click
-  or one mis-scoped primary away from data loss on a member.
+- **Deletions are synced (supersedes the earlier "never deletes").** The primary remembers per member which keys it synced (applied, or found
+  identical): `^%ZHCMP.Sync("synced", nodeId, <category|KEY>) = hash` (on the primary only; empty after an upgrade or a failover, so nothing is
+  deleted until it has been built up again; forgotten with the node's registry row). A key in that list that is gone from the primary
+  (checked against the primary's key lists, never against exports) and still on the member shows as **"deleted on primary"** in the preview and is
+  deleted on the member: automatically by auto-sync, selectable (not pre-ticked) in the manual preview. Objects only the member has were never
+  synced from here: still reported as "extra on member", never deleted. Deletions run after the applies in REVERSE dependency order (interop,
+  tasks, web apps, mappings, namespaces, databases, x509, ssl, users, roles, resources). Per category: database = configuration entry only (IRIS.DAT
+  stays; refused while a namespace still uses it); namespace = `Namespaces.Delete` with `removeDependents` (its web apps, `%EnsRole_*_<NS>`);
+  the others their normal delete. Never deleted (checked again on the member): `%` objects (except `%EnsRole_*`), IRIS-supplied users, system
+  databases/namespaces (incl. USER, HS*), `/csp/sys*`, `/api/hcmp*`, HCMP's own objects (HCMP database/namespace, `%ALL`, `%DB_HCMP`, `HCMP_Service`) and
+  mirrored databases. Every deletion is audited like an apply (primary: `... ok (deleted (gone from the primary))`, member: `received ...`).
+- **Pending (waiting for a database).** An item that needs a database (namespace -> globals/routines/temp DB; mapping -> its database and
+  namespace) or a namespace (web app, task, interop item, mapping) that is not on the member is not applied and not counted as failed: status
+  **"pending"** with the reason ("waiting for database ZTFHIR on NODE2 ..."), retried at every cycle, transitively (a web app of a waiting namespace
+  waits too). Typical case: a database mirrored on the primary and not yet copied to the member (config sync never syncs mirrored databases; the
+  inventory of a member that has it reports the "mirrored" marker, which counts as present). A plain missing database is synced first in the same
+  run (ORDER); only if its apply fails do its dependents wait (each import item carries `deps`, checked on the member when it is reached). Shown
+  in `/sync/auto/status` (`pending`: per node count + items with reason, also `lastRun.nodes[].pending`) and in Mirror -> Config sync.
+- **Interoperability.** The namespace item carries `interop` (`EnsembleMgr.IsEnsembleNamespace`, part of its hash); after the namespace exists on the
+  member, an interop namespace there that is not enabled yet is enabled with `Interop.Util:Enable` (device to /dev/null). Gated like any item that needs
+  its databases. Enabling creates `/csp/healthshare/<ns>...` and `%EnsRole_*_<NS>` on the member; the synced web apps/roles then compare identical
+  or are applied over them (host-specific differences are covered by the existing noop guard).
 - **Task.** Task `HCMP Auto Sync` (class `%ZHCMP.Task.AutoSync`, `%SYS`, RunAsUser `_SYSTEM`) is created when the flag is enabled, suspended
   when disabled; it exists on **every** member and does nothing unless the local role is Primary and the flag is on. Task Manager's floor is
   one minute, so it fires every minute and loops inside the minute; the interval (`%ZHCMP.Data.Settings.AutoSyncIntervalSeconds`, default 60,
