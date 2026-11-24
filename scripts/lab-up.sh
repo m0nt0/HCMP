@@ -15,11 +15,14 @@ KEY_DIR="${HCMP_KEY_DIR:-$REPO_ROOT/.iriskey}"
 docker network create hcmp >/dev/null 2>&1 || true
 
 start_node() { # container hostname superserver-port gateway-name gateway-port gateway-config-dir
-  docker run -d --name "$1" --hostname "$2" --network hcmp $3 -v "$KEY_DIR:/external/key" \
+  # The gateway shares the IRIS container's network (like a web server on the same host): the member's mirror address
+  # (<hostname>:80) reaches HCMP, as on a real install, so the primary auto-registers/installs mirror members. The IRIS
+  # container also carries the gateway's name as an alias, so <gateway-name>:80 keeps working; ports are published here.
+  docker run -d --name "$1" --hostname "$2" --network hcmp --network-alias "$4" $3 -p "$5:80" -v "$KEY_DIR:/external/key" \
     "$IMG" --key /external/key/iris.key >/dev/null
   # copy the gateway config out of the checkout: a lab started from a worktree must survive that worktree's removal
   local cfg="${HCMP_LAB_DIR:-$HOME/.hcmp-lab}/$4"; rm -rf "$cfg"; mkdir -p "$cfg"; cp "$REPO_ROOT/$6/"* "$cfg/"
-  docker run -d --name "$4" --network hcmp -p "$5:80" -v "$cfg:/webgateway-config" \
+  docker run -d --name "$4" --network "container:$1" -v "$cfg:/webgateway-config" \
     -e ISC_CSP_INI_FILE=/webgateway-config/CSP.ini -e ISC_CSP_CONF_FILE=/webgateway-config/CSP.conf "$GW" >/dev/null
 }
 start_node hcmp-discovery hcmp-discovery "-p 1972:1972" hcmp-webgateway 52773 scripts/webgateway

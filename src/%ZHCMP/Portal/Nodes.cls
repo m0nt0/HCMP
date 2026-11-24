@@ -285,7 +285,16 @@ ClassMethod AutoRegister(enc As %String = "", service As %Boolean = 0, actor As 
                 if $$$ISERR(sc) quit
                 set added = added + 1
                 do ##class(%ZHCMP.Data.AuditLog).Record(actor, "nodes", "mirror member " _ s.memberName _ " added automatically at " _ s.address _ ":" _ port _ $SELECT(found = "atelier": ", HCMP not installed there", 1: ""), s.address)
-                do:(found = "atelier") ..InstallMember(node.id, s.memberName, enc '= "", service, actor)
+                if found = "atelier" {
+                    do ..InstallMember(node.id, s.memberName, enc '= "", service, actor)
+                } elseif service && (enc '= "") {
+                    // HCMP already there: its service account (config sync and mirror copy run in the background), then tested
+                    set sa = ..ServiceAccount(node.id, .ssc)
+                    do:$$$ISERR(ssc) ##class(%ZHCMP.Data.AuditLog).Record(actor, "nodes", "service account not set up on mirror member " _ s.memberName _ ": " _ $SYSTEM.Status.GetErrorText(ssc), s.address)
+                    do:$$$ISERR(ssc) ..Test(node.id, .tsc, 1)
+                } else {
+                    do ..Test(node.id, .tsc, 1)
+                }
                 quit
             }
         }
