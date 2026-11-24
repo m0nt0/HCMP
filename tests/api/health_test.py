@@ -103,18 +103,25 @@ def safe_rm(*paths):
     """Delete folders only when no database under them is still mounted. Removing the files of a MOUNTED database makes the
     write daemon die on its next flush (it froze NODE1 once): dismount first, re-check, and leave anything still mounted.
     Returns the directories that are still mounted (so nothing under them was removed)."""
+    # On a mirror primary the product's databases are MIRRORED: after a dismount the mirror mounts them again read-only and
+    # still owns them, so deleting their files froze NODE1 a second time (AUXWD died 17 min later). Sequence, IRIS APIs
+    # only: remove from the mirror, dismount, SYS.Database:DeleteDatabase; rm -rf only a folder with no IRIS.DAT left.
     still = []
     for p in paths:
         p = p.rstrip("/") + "/"
-        out = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\n'
-                   'while rs.Next() { set d=rs.Get("Directory") continue:$e(d,1,' + str(len(p)) + ')\'="' + p + '"  '
-                   'set o=##class(SYS.Database).%OpenId(d) if $isobject(o),o.Mounted { do o.Dismount() set o=##class(SYS.Database).%OpenId(d) } '
-                   'write:($isobject(o)&&o.Mounted) "MOUNTED ",d,! }\n')
-        m = [x[8:] for x in out.splitlines() if x.startswith("MOUNTED ")]
-        if m:
-            still += m
+        out = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\nkill dirs\n'
+                   'while rs.Next() { set d=rs.Get("Directory") set:$e(d,1,' + str(len(p)) + ')="' + p + '" dirs(d)="" }\n'
+                   'set d="" for { set d=$o(dirs(d)) quit:d=""  set o=##class(SYS.Database).%OpenId(d) continue:\'$isobject(o)  '
+                   'if o.Mirrored { set sc=##class(SYS.Mirror).RemoveMirroredDatabase(d) write:\'sc "KEEP ",d," mirror: ",$system.Status.GetErrorText(sc),! continue:\'sc } '
+                   'set o=##class(SYS.Database).%OpenId(d) if o.Mounted { do o.Dismount() set o=##class(SYS.Database).%OpenId(d) } '
+                   'if o.Mounted||o.Mirrored { write "KEEP ",d," still mounted or mirrored",! continue } '
+                   'set sc=##class(SYS.Database).DeleteDatabase(d) write:\'sc "KEEP ",d," delete: ",$system.Status.GetErrorText(sc),! }\n')
+        keep = [x[5:] for x in out.splitlines() if x.startswith("KEEP ")]
+        dat = sh("find '%s' -name IRIS.DAT 2>/dev/null" % p.rstrip("/")).strip()
+        if keep or dat:
+            still += keep or [dat]
         else:
-            sh("rm -rf '%s'" % p.rstrip("/"))
+            sh("rm -rf '%s'" % p.rstrip("/"))  # no database file left under it: logs and empty folders only
     return still
 
 
