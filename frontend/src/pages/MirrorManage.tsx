@@ -594,7 +594,7 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
                 <span>
                   Database size: {sizeMb ?? '?'} MB. Automatic copy takes an <b>online backup</b> of this database on the primary (brief internal write-daemon pauses,
                   a few seconds in total and independent of the database size; IRIS cannot take a consistent copy of a live database with zero pauses; writes keep running),
-                  streams the backup to every member registered under Mirror / Nodes and restores it there. Members that are not registered
+                  streams the backup to every member registered under HCMP / Instances and restores it there. Members that are not registered
                   stay "manual needed". Afterwards give this database a new full backup in your regular backup chain, because a full online backup can affect its incremental tracking.
                 </span>
               </div>

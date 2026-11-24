@@ -80,7 +80,7 @@ export function ProcessesPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / Processes"
+        breadcrumb="Monitoring / Processes"
         title="Processes"
         description={rows ? `${rows.length} processes running on this instance. Select a job number for details.` : 'Live view of the jobs running on this instance.'}
         actions={

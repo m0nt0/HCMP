@@ -57,7 +57,7 @@ export function SystemLogsPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / System Logs"
+        breadcrumb="Monitoring / System Logs"
         title="System Logs"
         description={viewing ? 'Warnings and errors are marked and coloured.' : 'Log files of this instance; large files show their last portion.'}
         actions={

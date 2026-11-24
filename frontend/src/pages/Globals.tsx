@@ -59,7 +59,7 @@ export function GlobalsPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Explorer / Globals"
+        breadcrumb="Explorer / Globals"
         title="Globals"
         description="Browse the globals of a namespace, then open one to view, edit or kill its nodes."
       />

@@ -30,7 +30,7 @@ export function MappingsPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Administration / Configuration / Mappings"
+        breadcrumb="Configuration / Mappings"
         title="Namespace Mappings"
         description="Which database serves each global, routine and package of one namespace."
       />

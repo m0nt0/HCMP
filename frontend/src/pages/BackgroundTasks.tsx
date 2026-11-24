@@ -95,7 +95,7 @@ export function BackgroundTasksPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / Background Tasks"
+        breadcrumb="Monitoring / Background Tasks"
         title="Background Tasks"
         description="Database maintenance (compact, defragment, truncate) and a live view of background jobs."
         actions={

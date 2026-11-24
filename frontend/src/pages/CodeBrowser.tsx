@@ -147,7 +147,7 @@ export function ClassesPage() {
     <CodeBrowserPage
       area="Classes"
       apiBase="/classes"
-      breadcrumb="System Explorer / Classes"
+      breadcrumb="Explorer / Classes"
       title="Classes"
       description="Browse the compiled classes of a namespace and read their source."
     />
@@ -159,7 +159,7 @@ export function RoutinesPage() {
     <CodeBrowserPage
       area="Routines"
       apiBase="/routines"
-      breadcrumb="System Explorer / Routines"
+      breadcrumb="Explorer / Routines"
       title="Routines"
       description="Browse the .mac, .int and .inc routines of a namespace, including generated code."
     />

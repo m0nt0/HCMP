@@ -135,7 +135,7 @@ export function ShardingPage() {
 
   const header = (
     <PageHeader
-      breadcrumb="System Administration / Configuration"
+      breadcrumb="Configuration / Sharding"
       title="Sharding"
       description="Node-level sharding: enable it, initialize or join a cluster, rebalance data between shards."
     />

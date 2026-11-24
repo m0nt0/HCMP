@@ -24,7 +24,7 @@ interface LockRow {
 export function LocksPage() {
   return (
     <ListPage<LockRow>
-      breadcrumb="System Operations / Locks"
+      breadcrumb="Monitoring / Locks"
       title="Locks"
       description="Locks currently held on this instance (read-only, transient runtime state)."
       apiPath="/locks"
@@ -374,7 +374,7 @@ export function NamespacesPage() {
   return (
     <CrudListPage<Namespace>
       needs="HCMP_Config"
-      breadcrumb="System Administration / Configuration / Namespaces"
+      breadcrumb="Configuration / Namespaces"
       title="Namespaces"
       description="Logical groupings of globals and routines. Built-in namespaces are protected."
       api={{
@@ -617,7 +617,7 @@ export function ServersPage() {
   return (
     <CrudListPage<ServerListener>
       needs="HCMP_Config"
-      breadcrumb="Connectivity / Servers"
+      breadcrumb="Configuration / Servers"
       title="Servers"
       description="SuperServer listeners and the protocols each port accepts. Editing the port you are connected through can disconnect you."
       api={serversCrud<ServerListener>()}

@@ -243,7 +243,7 @@ export function TasksPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / Task Manager"
+        breadcrumb="Monitoring / Task Manager"
         title="Task Manager"
         description={rows ? `${rows.length} scheduled tasks · ${rows.filter((r) => isYes(r.suspended)).length} suspended` : 'Scheduled and on-demand tasks on this instance.'}
         actions={

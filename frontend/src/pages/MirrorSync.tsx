@@ -442,7 +442,7 @@ export function MirrorSyncPage() {
       {isPrimary && (
         <div className="card" style={{ padding: 18, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13 }}>
-            <b>Source:</b> this primary ({settings.memberName}) &rarr; <b>targets:</b> the registered nodes (Mirror / Nodes).
+            <b>Source:</b> this primary ({settings.memberName}) &rarr; <b>targets:</b> the registered nodes (HCMP / Instances).
           </span>
           <span style={{ flex: 1 }} />
           {settings.lastFullScanUTC && <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>Last scan {settings.lastFullScanUTC} UTC</span>}

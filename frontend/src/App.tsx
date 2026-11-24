@@ -1,4 +1,4 @@
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { LoginGate } from './components/LoginGate'
 import { AuthProvider } from './lib/auth'
@@ -24,7 +24,7 @@ import {
   UsersPage,
   X509CredentialsPage,
 } from './pages/lists'
-import { AuditingPage } from './pages/Auditing'
+import { AuditEventsPage, AuditingPage } from './pages/Auditing'
 import { BackgroundTasksPage } from './pages/BackgroundTasks'
 import { ClassesPage, RoutinesPage } from './pages/CodeBrowser'
 import { CSPSessionsPage } from './pages/CSPSessions'
@@ -33,9 +33,7 @@ import { GlobalsPage } from './pages/Globals'
 import { LicensingPage } from './pages/Licensing'
 import { MappingsPage } from './pages/Mappings'
 import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
-import { MirrorNodesPage } from './pages/MirrorNodes'
 import { MirrorSyncPage } from './pages/MirrorSync'
-import { MirrorStatusPage } from './pages/MirrorStatus'
 import { MonitoringPage } from './pages/Monitoring'
 import { ProcessesPage } from './pages/Processes'
 import { ShardingPage } from './pages/Sharding'
@@ -80,10 +78,10 @@ function App() {
             <AppShell>
               <Routes>
                 <Route path="/" element={<HomePage />} />
-                <Route path="/mirror" element={<MirrorStatusPage />} />
+                <Route path="/mirror" element={<Navigate to="/mirror/monitor" replace />} />
                 <Route path="/mirror/monitor" element={<MirrorMonitorPage />} />
                 <Route path="/mirror/setup" element={<MirrorSetupPage />} />
-                <Route path="/mirror/nodes" element={<MirrorNodesPage />} />
+                <Route path="/mirror/nodes" element={<Navigate to="/instances" replace />} />
                 <Route path="/mirror/sync" element={<MirrorSyncPage />} />
                 <Route path="/sharding" element={<ShardingPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
@@ -107,6 +105,7 @@ function App() {
                 <Route path="/services" element={<ServicesPage />} />
                 <Route path="/security-settings" element={<SecuritySettingsPage />} />
                 <Route path="/auditing" element={<AuditingPage />} />
+                <Route path="/audit-events" element={<AuditEventsPage />} />
                 <Route path="/phone-providers" element={<PhoneProvidersPage />} />
                 <Route path="/x509-credentials" element={<X509CredentialsPage />} />
                 <Route path="/ldap-configs" element={<LDAPConfigsPage />} />
@@ -134,23 +133,23 @@ function App() {
                 />
                 <Route
                   path="/config/Miscellaneous"
-                  element={<ConfigSingletonPage area="Miscellaneous" title="Advanced Settings" breadcrumb="Configuration / Additional Settings / Advanced" />}
+                  element={<ConfigSingletonPage area="Miscellaneous" title="Advanced Settings" breadcrumb="Configuration / Advanced" />}
                 />
                 <Route
                   path="/config/Cluster"
-                  element={<ConfigSingletonPage area="Cluster" title="Cluster Settings" breadcrumb="Configuration / Additional Settings / Cluster" />}
+                  element={<ConfigSingletonPage area="Cluster" title="Cluster Settings" breadcrumb="Configuration / Cluster" />}
                 />
                 <Route
                   path="/config/Telnet"
-                  element={<ConfigSingletonPage area="Telnet" title="Telnet Settings" breadcrumb="Configuration / Additional Settings / Telnet" />}
+                  element={<ConfigSingletonPage area="Telnet" title="Telnet Settings" breadcrumb="Configuration / Telnet" />}
                 />
                 <Route
                   path="/config-list/MagTapes"
-                  element={<ConfigListPage area="MagTapes" title="Magnetic Tapes" breadcrumb="Configuration / Additional Settings / MagTapes" />}
+                  element={<ConfigListPage area="MagTapes" title="Magnetic Tapes" breadcrumb="Configuration / MagTapes" />}
                 />
                 <Route
                   path="/config-list/Devices"
-                  element={<ConfigListPage area="Devices" title="Devices" breadcrumb="Configuration / Additional Settings / Devices" />}
+                  element={<ConfigListPage area="Devices" title="Devices" breadcrumb="Configuration / Devices" />}
                 />
                 <Route path="/report-servers" element={<ReportServersPage />} />
                 <Route path="/servers" element={<ServersPage />} />

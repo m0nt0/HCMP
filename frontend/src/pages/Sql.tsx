@@ -88,7 +88,7 @@ export function SqlPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Explorer / SQL"
+        breadcrumb="Explorer / SQL"
         title="SQL"
         description="Run an SQL statement in a namespace as the logged-in user. Results are capped at 200 rows."
       />
