@@ -412,13 +412,28 @@ ClassMethod UpdateEndpoint(ns As %String, id As %String, b As %DynamicObject, Ou
         if p."service_config_data".%IsDefined("search_filtering") do p."service_config_data".%Set("search_filtering", +p."service_config_data"."search_filtering", "boolean")
         set sc = ..CheckNoPending(ns, p.url, +id)
         if $$$ISOK(sc) set sc = $CLASSMETHOD(..#Utils, "ValidateExistingEndpoint", p)
+        // 2025.3 only knows how to ADD packages to an endpoint (Installer.AddPackagesToInstance); refuse a removal instead of leaving the config and the schema out of step
+        if (oldSet '= p."service_config_data"."fhir_metadata_set") && '##class(%Dictionary.CompiledMethod).%ExistsId(..#Utils _ "||UpdateEndpoint") {
+            set oldList = $LISTFROMSTRING(oldSet), newList = $LISTFROMSTRING(p."service_config_data"."fhir_metadata_set"), ptr = 0
+            while $LISTNEXT(oldList, ptr, oldItem) {
+                if '$LISTFIND(newList, oldItem) set sc = $$$ERROR($$$GeneralError, "This IRIS version cannot remove a package from an endpoint (only add): " _ oldItem)
+            }
+        }
         quit:$$$ISERR(sc)
         do ##class(HS.FHIRServer.ServiceAdmin).SetInstanceStrategyConfigData(p.serviceId, p."strategy_config_data")
         if oldSet '= p."service_config_data"."fhir_metadata_set" {
-            set job = $CLASSMETHOD(..#Utils, "Job", ..#Utils, "UpdateEndpoint", p.url, p."service_config_data".%ToJSON(), p.enabled, p."csp_config"."service_config_name", p."csp_config"."oauth_client_name", p.name)
+            // the background job: Utils.UpdateEndpoint exists in 2026.3 only; 2025.3 runs the Installer's UpdateInstance (same arguments)
+            set jobCls = $SELECT(##class(%Dictionary.CompiledMethod).%ExistsId(..#Utils _ "||UpdateEndpoint"): ..#Utils, 1: "HS.FHIRServer.Installer")
+            set job = $CLASSMETHOD(..#Utils, "Job", jobCls, $SELECT(jobCls = ..#Utils: "UpdateEndpoint", 1: "UpdateInstance"), p.url, p."service_config_data".%ToJSON(), p.enabled, p."csp_config"."service_config_name", p."csp_config"."oauth_client_name", p.name)
             set result = {"accepted": 1, "job": (job)}
         } else {
-            do ##class(HS.FHIRServer.Installer).UpdateInstance(p.url, p."service_config_data".%ToJSON(), p.enabled, p."csp_config"."service_config_name", p."csp_config"."oauth_client_name", p.name, .cb)
+            // 2026.3 has a 7th parameter (status by reference), 2025.3 takes 6 (pAppKey..pDisplayName)
+            set cb = $$$OK
+            if $LENGTH(##class(%Dictionary.CompiledMethod).%OpenId("HS.FHIRServer.Installer||UpdateInstance").FormalSpec, ",") > 6 {
+                do ##class(HS.FHIRServer.Installer).UpdateInstance(p.url, p."service_config_data".%ToJSON(), p.enabled, p."csp_config"."service_config_name", p."csp_config"."oauth_client_name", p.name, .cb)
+            } else {
+                do ##class(HS.FHIRServer.Installer).UpdateInstance(p.url, p."service_config_data".%ToJSON(), p.enabled, p."csp_config"."service_config_name", p."csp_config"."oauth_client_name", p.name)
+            }
             set result = {"accepted": 0, "endpoint": ($CLASSMETHOD(..#Utils, "GetEndpoint", +id))}
             if $$$ISERR($GET(cb)) set result.warning = ..ErrorText(cb)
         }
@@ -463,12 +478,21 @@ ClassMethod DeleteEndpoint(ns As %String, id As %String, action As %String, Outp
         set sc = ..CheckNoPending(ns, e.url, +id)
         quit:$$$ISERR(sc)
         if action = "decommission" {
-            set job = $CLASSMETHOD(..#Utils, "Job", ..#Utils, "DecommissionEndpoint", +id)
+            // Utils.DecommissionEndpoint/DeleteEndpoint exist in 2026.3 only; 2025.3 runs the Installer methods they wrap
+            if ##class(%Dictionary.CompiledMethod).%ExistsId(..#Utils _ "||DecommissionEndpoint") {
+                set job = $CLASSMETHOD(..#Utils, "Job", ..#Utils, "DecommissionEndpoint", +id)
+            } else {
+                set job = $CLASSMETHOD(..#Utils, "Job", "HS.FHIRServer.Installer", "DecommissionInstance", +id)
+            }
         } elseif action = "reset" {
             set job = $CLASSMETHOD(..#Utils, "Job", "HS.FHIRServer.Installer", "Reset", +id)
         } else {
             set url = $SELECT(e.decommissioned: "svc:" _ id, 1: e.url)
-            set job = $CLASSMETHOD(..#Utils, "Job", ..#Utils, "DeleteEndpoint", url, 1)
+            if ##class(%Dictionary.CompiledMethod).%ExistsId(..#Utils _ "||DeleteEndpoint") {
+                set job = $CLASSMETHOD(..#Utils, "Job", ..#Utils, "DeleteEndpoint", url, 1)
+            } else {
+                set job = $CLASSMETHOD(..#Utils, "Job", "HS.FHIRServer.Installer", "UninstallInstance", e.url, 1)
+            }
             kill @..#Temp@("xfer", ns, +id)
         }
     } catch ex {
@@ -532,7 +556,10 @@ ClassMethod Fetch(id As %Integer, url As %String, type As %String, query As %Str
     set req.BaseURL = url, req.LocalBaseURL = url
     set svc = ##class(HS.FHIRServer.Service).EnsureInstance(id)
     do svc.DispatchRequest(req, .resp)
-    set result.status = resp.Status
+    // 2026.x: status line text ("200 OK"); 2025.3: the bare code
+    set st = resp.Status
+    if st = +st set st = st _ $CASE(st, 200: " OK", 201: " Created", 204: " No Content", 400: " Bad Request", 401: " Unauthorized", 403: " Forbidden", 404: " Not Found", 409: " Conflict", 410: " Gone", 412: " Precondition Failed", 422: " Unprocessable Entity", 500: " Internal Server Error", : "")
+    set result.status = st
     set json = resp.Json
     if $ISOBJECT(json) && json.%Extends("%Stream.Object") {
         set text = json.Read(3000000)
@@ -636,11 +663,19 @@ ClassMethod SearchParams(ns As %String, id As %String, type As %String, Output s
 
 ClassMethod SpRow(sp As %RegisteredObject) As %DynamicObject [ Private ]
 {
-    set url = $PIECE(sp.definition, "|", 1), ver = $PIECE(sp.definition, "|", 2)
-    set row = {"id": (sp.id), "code": (sp.code), "type": (sp.type), "resourceType": (sp.resourceType), "expression": (sp.fhirPath), "url": (url)}
+    if ##class(%Dictionary.CompiledProperty).%ExistsId("HS.FHIRMeta.SearchParam||definition") {
+        // 2026.x: id and definition ("url|version") on the search parameter
+        set url = $PIECE(sp.definition, "|", 1), ver = $PIECE(sp.definition, "|", 2), spid = sp.id
+    } else {
+        // 2025.3: neither id nor definition; our own parameters are recognised by their name (hcmp_<type>_<code>, see AddSearchParam)
+        set custom = ($EXTRACT(sp.name, 1, 5) = "hcmp_")
+        set spid = $SELECT(custom: $TRANSLATE(sp.name, "_", "-"), 1: sp.resourceType _ "-" _ sp.code)
+        set url = $SELECT(custom: ..#SpUrl _ spid, 1: ""), ver = ""
+    }
+    set row = {"id": (spid), "code": (sp.code), "type": (sp.type), "resourceType": (sp.resourceType), "expression": (sp.fhirPath), "url": (url)}
     set custom = ($EXTRACT(url, 1, $LENGTH(..#SpUrl)) = ..#SpUrl)
     do row.%Set("custom", custom, "boolean")
-    if custom set row.package = ..#SpPrefix _ sp.id _ "@" _ $SELECT(ver = "": "1.0.0", 1: ver)
+    if custom set row.package = ..#SpPrefix _ spid _ "@" _ $SELECT(ver = "": "1.0.0", 1: ver)
     quit row
 }
 

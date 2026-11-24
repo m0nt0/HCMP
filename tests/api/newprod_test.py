@@ -54,10 +54,12 @@ check("audited", "interoperability enabled in namespace " + NS in msgs and "POST
 
 # delete with removeDependents: the namespace plus what IRIS leaves behind (the web apps the enable created, %EnsRole_*_<NS>)
 import api, urllib.parse
+# 2026.x creates %EnsRole_*_<NS> roles on enable, 2025.3 does not: the role is required in the result only when one existed
+had_role = any(x["name"].startswith("%EnsRole_") and x["name"].upper().endswith("_" + NS) for x in call("GET", "/roles")[1])
 c, r = call("DELETE", "/namespaces/" + NS, {"removeDependents": True})
 gone = " ".join(r.get("removed", [])) if isinstance(r, dict) else ""
 check("delete with dependents: web apps and role removed", c == 200 and r.get("ok") and "web application /csp/healthshare/" + NS.lower() in gone.lower()
-      and "role %EnsRole_" in gone and not r.get("failed"), (c, r))
+      and (("role %EnsRole_" in gone) or not had_role) and not r.get("failed"), (c, r))
 left = [w["name"] for w in call("GET", "/applications")[1] if str(w.get("namespace", "")).upper() == NS]
 check("no web application of the namespace left", left == [], left)
 check("no %EnsRole_*_<NS> left", [x["name"] for x in call("GET", "/roles")[1] if x["name"].startswith("%EnsRole_") and x["name"].upper().endswith("_" + NS)] == [], "")

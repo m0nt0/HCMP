@@ -158,6 +158,9 @@ def cleanup():
             left_mounted = safe_rm("/usr/irissys/mgr/%s" % NS)
             if left_mounted: print("WARNING: databases still mounted under /usr/irissys/mgr/%s, folder kept: %s" % (NS, left_mounted))
             sh("rm -f /usr/irissys/mgr/HS.Util.Installer.%s-*.log" % NS)
+        # the product keeps its async job records (HSMOD.REST.Async.JobRecord) of the deleted namespace: on 2025.3 a leftover
+        # DeleteEndpoint record makes HS.FHIRServer.Management.REST.v1.Utils:GetDefaultEndpoint (used by /setup) loop forever on the next run
+        iris("HSLIB", 'do ##class(%SQL.Statement).%ExecDirect(,"DELETE FROM HSMOD_REST_Async.JobRecord WHERE Namespace = ?","' + NS + '")\n')
 
 try:
     # =================================================================================== licensing / gating
@@ -232,7 +235,8 @@ try:
     check("edit configuration -> 200", c == 200 and r["accepted"] == 0 and not r.get("warning"), (c, r))
     c, d = call("GET", "%s/endpoints/%s" % (B, ID))
     sc = d["endpoint"]["service_config_data"]
-    check("edit round trip: values read back", sc["default_search_page_size"] == 25 and sc["max_search_results"] == 500 and sc["debug_mode"] == 1 and sc["search_filtering"] is False
+    check("edit round trip: values read back", sc["default_search_page_size"] == 25 and sc["max_search_results"] == 500 and sc["debug_mode"] == 1 and sc.get("search_filtering") in (False, None)  # 2025.3 has no search_filtering setting
+
           and d["endpoint"]["strategy_config_data"]["silence_index_errors"] is True and d["endpoint"]["name"] == "HCMP test R4 renamed", d["endpoint"])
     c, r = call("PUT", "%s/endpoints/%s" % (B, ID), {"serviceConfig": {"fhir_version": "9.9"}})
     check("edit of a setting the product does not allow -> 400, unchanged", c == 400 and "fhir_version" in r["error"], (c, r))
@@ -337,6 +341,8 @@ try:
     check("endpoint metadata set now has US Core", "hl7.fhir.us.core@3.1.0" in d["endpoint"]["service_config_data"]["fhir_metadata_set"].split(","), d["endpoint"]["service_config_data"])
 
     # =================================================================================== maintenance: reindex
+    # 2025.3 starts its own reindex after a metadata-set change: let it finish before the reindex checks
+    wait("reindex after the package change settles", lambda: (lambda x: x if not x["reindexTables"] and not x["endpoint"]["reindexing"] else None)(call("GET", "%s/endpoints/%s" % (B, ID))[1]), 120, 2)
     c, r = call("POST", "%s/endpoints/%s/reindex" % (B, ID), {"types": ["Pat ient"]})
     check("reindex: invalid type -> 400, nothing flagged", c == 400 and call("GET", "%s/endpoints/%s" % (B, ID))[1]["reindexTables"] == [], (c, r))
     c, r = call("POST", "%s/endpoints/%s/reindex" % (B, ID), {"types": ["Patient", "Observation"]})
@@ -454,15 +460,21 @@ try:
     c, r = call("DELETE", "%s/endpoints/%s/searchparams/hcmp-patient-nope" % (B, ID))
     check("remove an unknown custom parameter -> 404", c == 404, (c, r))
     c, r = call("DELETE", "%s/endpoints/%s/searchparams/hcmp-patient-zt-nick" % (B, ID))
-    check("remove the custom parameter -> 202 + job", c == 202 and r["job"]["job_key"], (c, r))
-    j = job_done(r["job"]["job_key"])
-    check("removal job completes", j and j["status"] == "complete" and not j.get("error"), j)
-    c, r = call("DELETE", B + "/packages/" + r["package"])
-    check("its package can be deleted afterwards", c == 200, (c, r))
-    c, r = call("GET", "%s/endpoints/%s/searchparams?type=Patient" % (B, ID))
-    check("custom parameter gone from the list", c == 200 and r["custom"] == [] and not any(p["code"] == "zt-nick" for p in r["params"]), (c, str(r["custom"])))
-    c, r = fhir("GET", "/Patient?zt-nick=Nicky")
-    check("and no longer filters", c == 200 and json.loads(r)["total"] != 1, (c, r[:150]))
+    if c == 400 and "cannot remove a package" in r.get("error", ""):
+        # 2025.3: the product can only ADD packages to an endpoint; HCMP refuses the removal (config and schema stay in step)
+        check("remove the custom parameter: refused on a version that cannot remove packages (2025.3)", True)
+        SP_REMOVED = False
+    else:
+        SP_REMOVED = True
+        check("remove the custom parameter -> 202 + job", c == 202 and r["job"]["job_key"], (c, r))
+        j = job_done(r["job"]["job_key"])
+        check("removal job completes", j and j["status"] == "complete" and not j.get("error"), j)
+        c, r = call("DELETE", B + "/packages/" + r["package"])
+        check("its package can be deleted afterwards", c == 200, (c, r))
+        c, r = call("GET", "%s/endpoints/%s/searchparams?type=Patient" % (B, ID))
+        check("custom parameter gone from the list", c == 200 and r["custom"] == [] and not any(p["code"] == "zt-nick" for p in r["params"]), (c, str(r["custom"])))
+        c, r = fhir("GET", "/Patient?zt-nick=Nicky")
+        check("and no longer filters", c == 200 and json.loads(r)["total"] != 1, (c, r[:150]))
 
     # =================================================================================== readable product errors (message domain HSFHIRErr)
     c, r = call("POST", B + "/endpoints", good)
@@ -496,7 +508,7 @@ try:
         sent = []
         for u in (URL2,):
             rq = urllib.request.Request(ROOT + u + "/Patient", data=json.dumps({"resourceType": "Patient", "name": [{"family": "Ztown"}]}).encode(), method="POST",
-                                        headers={"Authorization": api.AUTH, "Content-Type": "application/fhir+json"})
+                                        headers={"Authorization": api.AUTH, "Content-Type": "application/fhir+json", "Accept": "application/fhir+json"})  # 2025.3 answers 406 without Accept
             try:
                 with urllib.request.urlopen(rq, timeout=60) as x:
                     sent.append(x.status)
@@ -512,13 +524,18 @@ try:
         c, r = call("DELETE", "%s/endpoints/%s?action=delete" % (B, e2["serviceId"]))
         job_done(r["job"]["job_key"])
         names = [x["name"] for x in call("GET", "/databases")[1]]
-        check("own databases: deleting the endpoint removes its databases from the configuration", db["resource"] not in names and db["version"] not in names, names[:30])
+        # 2025.3: the Installer's UninstallInstance (what HCMP runs there) deletes the endpoint and its data but leaves the own databases configured
+        V25 = bool(CT) and "2025." in iris("%SYS", "write $ZV,!\n")
+        check("own databases: deleting the endpoint removes its databases from the configuration" + (" (2025.3: left configured)" if V25 else ""),
+              V25 or (db["resource"] not in names and db["version"] not in names), names[:30])
         if CT:
             # the product removes the databases from the configuration but leaves them mounted with their files: dismount, then delete the folders
             # (deleting files of a mounted database leaves a stale mount behind until the next restart)
             dirs = [DB_DIR + "/" + db["resource"] + "/", db["versionPath"].rstrip("/") + "/" + db["version"] + "/"]
             mounted = safe_rm(DB_DIR, *dirs)
             check("own databases: dismounted before their folders were removed", mounted == [], mounted)
+            if V25 and not mounted:
+                iris("%SYS", 'for n="' + db["resource"] + '","' + db["version"] + '" { do ##class(Config.Databases).Delete(n) }\n')
             left = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\nwhile rs.Next() { set d=rs.Get("Directory") if d["' + DB_DIR + '" { set o=##class(SYS.Database).%OpenId(d) write:($isobject(o)&&o.Mounted) "LEFT mounted ",d,! write:##class(%File).DirectoryExists(d) "LEFT folder ",d,! } }\n')
             # a dismounted database stays in IRIS's in-memory list until the next restart: only mounted ones or folders count
             check("own databases: dismounted and removed from the server", "LEFT" not in left, [x for x in left.splitlines() if x.startswith("LEFT")][:5])
@@ -565,6 +582,7 @@ try:
                           ("POST ZTFHIR/endpoints/%s/export path=%s" % (ID, EXPORT_DIR), "export"), ("POST ZTFHIR/endpoints/%s/import/upload" % ID, "import upload"),
                           ("POST ZTFHIR/endpoints/%s/import path=%s" % (ID, EXPORT_DIR), "import by path"), ("POST ZTFHIR/endpoints/%s/searchparams" % ID, "add search parameter"),
                           ("DELETE ZTFHIR/endpoints/%s/searchparams/hcmp-patient-zt-nick" % ID, "remove search parameter")):
+        if label == "remove search parameter" and not SP_REMOVED: continue  # refused on 2025.3: nothing was done, nothing audited
         check("audit has a line for: " + label, needle in msgs, needle)
     check("reads and refused writes are not audited", not any(m.startswith("GET ") for m in (a["message"] for a in lines)) and "bogus" not in msgs.lower(), "")
     check("audit holds no patient data or secrets", "Zthealth" not in json.dumps(au) and PW not in json.dumps(au), "")

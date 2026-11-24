@@ -25,7 +25,7 @@ IRISSYS a few seconds after the load returns. `%ZHCMP.Install.Boot` rebuilds tha
 remote install and for `scripts/build-installer.sh`.
 
 ## Prerequisites
-- InterSystems IRIS / IRIS for Health **2026.3** (what it is developed and tested on).
+- InterSystems IRIS / IRIS for Health **2025.3 or 2026.3** (the two supported versions; both are tested). Where the product API differs between them, HCMP adapts to what the instance offers; a few details exist only on 2026.x (e.g. field descriptions of the standard HL7 schemas, the `search_filtering` FHIR setting, per-namespace `%EnsRole_*` roles, the `%Development_CodeModify` resource).
 - A Web Gateway (or the built-in web server) whose `/api` and `/hcmp` paths point at the instance; the stock gateway config
   that forwards `/csp`, `/api` and `/` is enough (see `scripts/webgateway/CSP.ini`).
 - Run the load as an OS user that can write the instance `mgr` directory (normally `irisowner`) and from an IRIS account with

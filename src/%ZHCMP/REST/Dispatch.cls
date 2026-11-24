@@ -2143,6 +2143,7 @@ ClassMethod InteropAudit(result) [ Private ]
 {
     quit:((%request.Method = "GET") || (%request.URL [ "/schemas/render"))
     set url = $PIECE(%request.URL, "?")
+    quit:($PIECE(url, "/interop/", 2, *) = "enable")  // /interop/enable has no namespace segment and writes its own audit line
     set tail = $PIECE(url, "/interop/", 2, *)
     set ns = $PIECE(tail, "/", 1), tail = $PIECE(tail, "/", 2, *)
     set msg = %request.Method _ " " _ tail

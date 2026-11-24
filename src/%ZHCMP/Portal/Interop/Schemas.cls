@@ -152,13 +152,13 @@ ClassMethod Element(ns As %String, std As %String, cat As %String, kind As %Stri
     if '..Exists(cls, cat) || '..Plain(name) { set sc = $$$ERROR($$$GeneralError, "Schema element not found: " _ cat _ ":" _ name) quit {} }
     kill c
     if kind = "segments" {
-        if cls [ "HL7" { do $CLASSMETHOD(cls, "getFieldsContentArray", .c, "source", cat, name, 1, 0, 1) } else { do $CLASSMETHOD(cls, "getFieldsContentArray", .c, "source", cat, name, 1, 1) }
+        if cls [ "HL7" { do ..Content(cls, "getFieldsContentArray", .c, cat, name, $LISTBUILD(1, 0, 1)) } else { do ..Content(cls, "getFieldsContentArray", .c, cat, name, $LISTBUILD(1, 1)) }
     } elseif cls [ "X12" {
-        do $CLASSMETHOD(cls, "getCompositesContentArray", .c, "source", cat, name, 1, 1)
+        do ..Content(cls, "getCompositesContentArray", .c, cat, name, $LISTBUILD(1, 1))
     } elseif cls [ "HL7" {
-        do $CLASSMETHOD(cls, "getComponentsContentArray", .c, "source", cat, name, 1, 0, 1)
+        do ..Content(cls, "getComponentsContentArray", .c, cat, name, $LISTBUILD(1, 0, 1))
     } else {
-        do $CLASSMETHOD(cls, "getComponentsContentArray", .c, "source", cat, name, 1, 1)
+        do ..Content(cls, "getComponentsContentArray", .c, cat, name, $LISTBUILD(1, 1))
     }
     if '$DATA(c) { set sc = $$$ERROR($$$GeneralError, "Schema element not found: " _ cat _ ":" _ name) quit {} }
     set fields = [], k = ""
@@ -166,9 +166,14 @@ ClassMethod Element(ns As %String, std As %String, cat As %String, kind As %Stri
         set k = $ORDER(c(k))
         quit:(k = "")
         continue:(k '= +k)
-        set nm = $GET(c(k, "name")), type = $GET(c(k, "type"))
-        do fields.%Push({"n": (k), "name": ($PIECE($PIECE(nm, "()"), ":", 2, *)), "repeating": (nm [ "()"), "description": ($GET(c(k, "desc"))), "required": ($GET(c(k, "opt"))),
-            "type": ($PIECE($PIECE(type, "()"), ":", $LENGTH($PIECE(type, "()"), ":"))), "typeIsStructure": (type [ ":"), "values": ($GET(c(k, "vals")))})
+        set nm = $GET(c(k, "name")), type = $GET(c(k, "type")), req = $GET(c(k, "opt")), vals = $GET(c(k, "vals"))
+        // 2025.3: the content array carries no description/required/values (2026.x does, via the extra options). Required and allowed
+        // values are rebuilt for HL7 from the schema global; descriptions do not exist in 2025.3 and stay empty.
+        set desc = $GET(c(k, "desc"))
+        if (desc = "") && (req = "") && (vals = "") { do ..Detail(cls, cat, kind, name, k, .desc, .req, .vals) }
+        // 2026.x names carry a leading ":" (segment fields) - 2025.3 component names do not
+        do fields.%Push({"n": (k), "name": ($PIECE($PIECE(nm, "()"), ":", $SELECT(nm [ ":": 2, 1: 1), *)), "repeating": (nm [ "()"), "description": (desc), "required": (req),
+            "type": ($PIECE($PIECE(type, "()"), ":", $LENGTH($PIECE(type, "()"), ":"))), "typeIsStructure": (type [ ":"), "values": (vals)})
     }
     quit {"standard": ($ZCONVERT(std, "U")), "category": (cat), "kind": (kind), "name": (name), "fields": (fields)}
 }
@@ -289,20 +294,50 @@ ClassMethod Collect(ByRef c As %String, ByRef known As %String) [ Private ]
     }
 }
 
+/// 2025.3 detail of one field/component: description (the product's GetDescription, all standards), and for HL7 the usage (R/O/B...)
+/// and allowed values from the schema global ^EnsHL7.Schema (same layout in 2025.3 and 2026.x).
+ClassMethod Detail(cls As %String, cat As %String, kind As %String, name As %String, k As %Integer, Output desc As %String, Output req As %String, Output vals As %String) [ Private ]
+{
+    set desc = "", req = "", vals = ""
+    quit:('..Plain(cat) || '..Plain(name))
+    set node = $SELECT(kind = "segments": "SS", cls [ "HL7": "DT", 1: "CS")
+    try { set desc = $CLASSMETHOD(cls, "GetDescription", node _ ":" _ cat _ ":" _ name, k) } catch { }
+    quit:(cls '[ "HL7")
+    set fld = $LISTGET($GET(^EnsHL7.Schema(cat, node, name)), k)
+    set req = $SELECT(node = "SS": $LISTGET(fld, 5), 1: $LISTGET(fld, 4))
+    set t = $GET(^EnsHL7.Schema(cat, node, name, "tables", k)), v = ""
+    quit:(t = "")
+    for {
+        set v = $ORDER(^EnsHL7.Schema($PIECE(t, ":"), "CT", $PIECE(t, ":", 2), v))
+        quit:(v = "")
+        set vals = vals _ $SELECT(vals = "": "", 1: ",") _ v
+    }
+}
+
+/// The product's get*ContentArray(.c, "source", cat, name, <options>) take more trailing options in 2026.x than in 2025.3
+/// (getFieldsContentArray: 2025.3 = pLevel only): pass only as many of the options as the method declares.
+ClassMethod Content(cls As %String, method As %String, ByRef c, cat As %String, name As %String, options As %List) [ Private ]
+{
+    set spec = ##class(%Dictionary.CompiledMethod).%OpenId(cls _ "||" _ method).FormalSpec
+    set n = $SELECT(($LENGTH(spec, ",") - 4) < $LISTLENGTH(options): $LENGTH(spec, ",") - 4, 1: $LISTLENGTH(options)), a = 0
+    for i = 1:1:n { set a(i) = $LIST(options, i), a = i }
+    do $CLASSMETHOD(cls, method, .c, "source", cat, name, a...)
+}
+
 ClassMethod SegMeta(cat As %String, name As %String, ByRef meta As %String) [ Private ]
 {
     set meta(name) = 1
     quit:('..Plain(cat) || '..Plain(name))
     kill c
-    try { do ##class(EnsLib.HL7.Schema).getFieldsContentArray(.c, "source", cat, name, 1, 1, 1) } catch { quit }
+    try { do ..Content("EnsLib.HL7.Schema", "getFieldsContentArray", .c, cat, name, $LISTBUILD(1, 1, 1)) } catch { quit }
     set k = ""
     for {
         set k = $ORDER(c(k))
         quit:(k = "")
         continue:(k '= +k)
         set meta(name, k, "name") = $PIECE($PIECE($GET(c(k, "name")), "()"), ":", 2, *)
-        set meta(name, k, "desc") = $GET(c(k, "desc"))
-        set meta(name, k, "opt") = $GET(c(k, "opt"))
+        set meta(name, k, "desc") = $GET(c(k, "desc")), meta(name, k, "opt") = $GET(c(k, "opt"))
+        if meta(name, k, "desc") = "" && (meta(name, k, "opt") = "") { do ..Detail("EnsLib.HL7.Schema", cat, "segments", name, k, .d, .r, .v) set meta(name, k, "desc") = d, meta(name, k, "opt") = r }
         set meta(name, k, "type") = $PIECE($PIECE($GET(c(k, "type")), "()"), ":", $LENGTH($PIECE($GET(c(k, "type")), "()"), ":"))
     }
 }

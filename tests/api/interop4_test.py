@@ -279,7 +279,7 @@ try:
     lines = [a for a in au if a["category"] == "interop"] if c == 200 else []
     msgs = " | ".join(a["message"] for a in lines)
     check("audit view returns category interop lines", c == 200 and len(lines) >= 10, (c, len(lines)))
-    check("every interop line has user, namespace and a message", all(a["actor"] and a["targetNode"] == NS and a["message"] for a in lines), lines[:3])
+    check("every interop line has user, namespace and a message", all(a["actor"] and a["targetNode"] and a["targetNode"] != "enable" and a["message"] for a in lines), lines[:3])
     for needle, label in (("POST bpls", "BPL create"), ("PUT bpls/%s" % BP, "BPL save"), ("DELETE bpls/%s" % BP, "BPL delete"), ("PUT recmaps/%s" % MAP, "record map save"),
                           ("POST recmaps/%s/generate" % MAP, "record map regenerate"), ("DELETE recmaps/%s" % MAP, "record map delete"), ("POST deploy/export", "deployment export"),
                           ("POST deploy/apply", "deployment apply"), ("POST credentials", "credential save")):
