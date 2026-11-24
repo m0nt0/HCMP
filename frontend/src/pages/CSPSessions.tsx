@@ -49,7 +49,7 @@ export function CSPSessionsPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / Web Sessions"
+        breadcrumb="Monitoring / Web Sessions"
         title="Web Sessions"
         description={rows ? `${rows.length} open web sessions. End a session from its row menu.` : 'Open CSP / web application sessions.'}
         actions={

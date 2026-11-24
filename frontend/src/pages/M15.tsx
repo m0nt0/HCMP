@@ -34,7 +34,7 @@ export function MFTPage() {
   return (
     <CrudListPage<MFT>
       needs="HCMP_Config"
-      breadcrumb="Security / Managed File Transfer Connections"
+      breadcrumb="Configuration / Managed File Transfer"
       title="Managed File Transfer Connections"
       description="Box, Dropbox and Kiteworks connections. The client secret is write-only: it is never shown, and leaving it blank on edit keeps the stored one."
       api={restCrud<MFT>('/mft-connections')}
@@ -68,7 +68,7 @@ export function MLConfigsPage() {
   return (
     <CrudListPage<MLConfig>
       needs="HCMP_Config"
-      breadcrumb="Configuration / Machine Learning Configurations"
+      breadcrumb="Configuration / IntegratedML"
       title="IntegratedML Configurations"
       description="Provider configurations (AutoML, H2O, DataRobot, PMML). The system default cannot be deleted. The DataRobot API token is write-only."
       api={{ ...restCrud<MLConfig>('/ml-configs'), list: () => apiFetch<MLConfig[]>('/ml-configs') }}
@@ -140,7 +140,7 @@ export function XdbcErrorsPage() {
 
   return (
     <>
-      <Crumb path="System Operations / System Logs" title="xDBC Error Log" description="Errors raised on ODBC/JDBC/xDBC connections, per namespace." />
+      <Crumb path="Monitoring / xDBC Error Log" title="xDBC Error Log" description="Errors raised on ODBC/JDBC/xDBC connections, per namespace." />
       <Msg text={error} bad />
       {namespaces && namespaces.length === 0 && <Msg text="No namespace has xDBC errors." />}
       {namespaces && namespaces.length > 0 && (

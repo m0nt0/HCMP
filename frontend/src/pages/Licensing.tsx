@@ -102,7 +102,7 @@ export function LicensingPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / Licensing"
+        breadcrumb="Monitoring / Licensing"
         title="Licensing"
         description="The license key in use, who is consuming it, and activation of a new key."
       />

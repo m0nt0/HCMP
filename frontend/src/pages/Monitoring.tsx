@@ -50,7 +50,7 @@ export function MonitoringPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Operations / System Monitor"
+        breadcrumb="Monitoring / System Monitor"
         title="System Monitor"
         description="Health of each subsystem as reported by System Monitor, and the longest-running open transactions."
         actions={

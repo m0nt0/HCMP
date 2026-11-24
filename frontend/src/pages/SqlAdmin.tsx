@@ -40,7 +40,7 @@ export function SqlAdminPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="System Explorer / SQL Activity"
+        breadcrumb="Monitoring / SQL Activity"
         title="SQL Activity"
         description="Statements running right now, and the statement cache of each namespace."
         actions={

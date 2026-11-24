@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { PageHeader, RowMenu, StatusPill } from '../components/ui'
-import { Confirm, ErrorBox, Field, Loading, Tabs, type Ask } from './pageBits'
+import { Confirm, ErrorBox, Field, Loading, type Ask } from './pageBits'
 import { errText, isYes } from './pageUtil'
 import { Modal } from '../components/Modal'
 import { useLock } from '../lib/authz'
@@ -28,30 +28,22 @@ interface LogRow {
   description: string
 }
 
-/// Security → Auditing. Two real portal pages folded into one: "Edit Auditing" (which events get
-/// audited — a fixed catalog, enable/disable only, no create/delete) and "Audit Log Viewer" (read
-/// the recorded events, filterable — server-side filtering here since the log can be large, unlike
-/// every other table in the app which filters client-side via DataTable).
+/// Security → Auditing: which events get audited (a fixed catalog, enable/disable only, no create/delete).
 export function AuditingPage() {
-  const [tab, setTab] = useState<'events' | 'log'>('log')
   return (
     <>
-      <PageHeader
-        breadcrumb="Security / Auditing"
-        title="Auditing"
-        description="Read the recorded audit events, and choose which events get audited."
-        actions={
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            items={[
-              ['log', 'Audit log'],
-              ['events', 'Audited events'],
-            ]}
-          />
-        }
-      />
-      {tab === 'log' ? <LogViewer /> : <EventsEditor />}
+      <PageHeader breadcrumb="Security / Auditing" title="Auditing" description="Choose which events get audited." />
+      <EventsEditor />
+    </>
+  )
+}
+
+/// Monitoring → Audit Database: read the recorded events, filterable server-side (the log can be large).
+export function AuditEventsPage() {
+  return (
+    <>
+      <PageHeader breadcrumb="Monitoring / Audit Database" title="Audit Database" description="Read the recorded audit events." />
+      <LogViewer />
     </>
   )
 }
