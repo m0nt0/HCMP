@@ -31,27 +31,54 @@ ClassMethod State(node As %ZHCMP.Data.Node) As %String
     quit $SELECT(node.HCMPInstalled: "Ready", node.LastSeenUTC '= "": "NeedsInstall", 1: "Unknown")
 }
 
-/// Installs (or upgrades) HCMP on a registered node through its Atelier API (%ZHCMP.Install.Remote, M5),
-/// with the node's stored credentials, then re-tests it so its state/role are refreshed.
-ClassMethod Install(id As %String, Output sc As %Status) As %DynamicObject
+/// Installs (or upgrades) HCMP on a registered node through its Atelier API (%ZHCMP.Install.Remote), then re-tests it so its
+/// state/role are refreshed. The login it uses, first match: payload.username/password (an administrator login typed once, never
+/// stored); the node's stored service account; the caller's per-instance login (X-HCMP-Remote-Authorization); the caller's own
+/// login; in a background job the login handed over by the starter (%HCMPCallerAuth). Always sc OK for a known node: a failure
+/// is {ok:false, error, needsAdmin} (needsAdmin = the login was rejected or lacks %Development/%Admin_Secure).
+ClassMethod Install(id As %String, Output sc As %Status, payload As %DynamicObject = "") As %DynamicObject
 {
     set node = ##class(%ZHCMP.Data.Node).%OpenId(id)
     if '$ISOBJECT(node) {
         set sc = $$$ERROR($$$GeneralError, "Node " _ id _ " not found")
         quit {"ok": 0}
     }
-    if node.IRISUsername = "" {
-        set sc = $$$ERROR($$$GeneralError, "Remote install needs administrator credentials for this instance")
-        quit {"ok": 0}
+    set sc = $$$OK, user = "", pw = ""
+    if $ISOBJECT(payload), payload.username '= "" {
+        set user = payload.username, pw = payload.password
+    } elseif node.IRISUsername '= "" {
+        set user = node.IRISUsername, pw = ##class(%ZHCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted)
+    } else {
+        set auth = $GET(%HCMPCallerAuth)
+        if $ISOBJECT($GET(%request)) {
+            set auth = %request.GetCgiEnv("HTTP_X_HCMP_REMOTE_AUTHORIZATION")
+            set:(auth = "") auth = %request.GetCgiEnv("HTTP_AUTHORIZATION")
+        }
+        do ..Login(auth, .user, .pw)
     }
+    if user = "" quit {"ok": 0, "needsAdmin": 1, "error": "No login to install with: enter an administrator login for this instance", "log": []}
     set baseUrl = $SELECT(node.UseHTTPS: "https", 1: "http") _ "://" _ node.Hostname _ ":" _ node.WebServerPort
-    set sc = ##class(%ZHCMP.Install.Remote).Install(baseUrl, node.IRISUsername, ##class(%ZHCMP.Util.Secrets).Decrypt(node.IRISPasswordEncrypted), .log)
+    set isc = ##class(%ZHCMP.Install.Remote).Install(baseUrl, user, pw, .log)
     set steps = []
     for i = 1:1:+$GET(log) { do steps.%Push(log(i)) }
-    do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "install", "Install HCMP: " _ $SELECT($$$ISOK(sc): "OK", 1: $SYSTEM.Status.GetErrorText(sc)), node.Hostname)
-    set result = {"ok": ($$$ISOK(sc)), "log": (steps)}
-    if $$$ISOK(sc) set result.node = ..Test(id, .testSC)
+    set text = $SELECT($$$ISOK(isc): "OK", 1: $SYSTEM.Status.GetErrorText(isc))
+    do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "install", "Install HCMP as " _ user _ ": " _ text, node.Hostname)
+    set result = {"ok": ($$$ISOK(isc)), "log": (steps)}
+    if $$$ISERR(isc) {
+        set result.error = text
+        set result.needsAdmin = ((text [ "Authentication failed") || (text [ "Access denied") || (text [ "Missing privileges"))
+    }
+    set result.node = ..Test(id, .testSC, 1)
     quit result
+}
+
+/// "Basic base64(user:password)" -> user, pw (empty when it is not a Basic header).
+ClassMethod Login(auth As %String, Output user As %String, Output pw As %String) [ Private ]
+{
+    set user = "", pw = ""
+    quit:($PIECE(auth, " ") '= "Basic")
+    set up = $SYSTEM.Encryption.Base64Decode($PIECE(auth, " ", 2))
+    set user = $PIECE(up, ":"), pw = $PIECE(up, ":", 2, *)
 }
 
 /// The instance rail (any HCMP_View user): only what is needed to address a node through /remote/:id - no username, no state.
@@ -227,44 +254,81 @@ ClassMethod Suggestions() As %DynamicArray
     quit result
 }
 
-/// Mirror members are added to the instance registry automatically, but ONLY at an address where HCMP answers (the
-/// registry is about HCMP instances): for each member not registered yet, try its mirror address on 443/https, 80 and
-/// 52773; the first where /api/hcmp/health answers (200, or 401 = HCMP is there and wants a login) is registered,
-/// named after the member. Nothing is added when no candidate answers. Primary only; once per member per 10 minutes.
-ClassMethod AutoRegister() As %Integer
+/// Mirror members are added to the instance registry automatically, and receive HCMP when they have none: for each member not
+/// registered yet, try its mirror address on 443/https, 80 and 52773. Where /api/hcmp/health answers (200, or 401) the member is
+/// registered. Where only the gateway and the Atelier API answer (no HCMP: health 404) the member is registered too and, with
+/// the caller's login (enc, handed over by KickAutoRegister, never stored), HCMP is installed there through Atelier; with
+/// service = 1 (the caller holds HCMP_Security) its service account is set up as well. A rejected login leaves the member
+/// registered as NeedsInstall (the Instances page offers "Install HCMP..."): it is not tried again, as registered members are
+/// skipped. Primary only; once per member per 10 minutes; one run at a time.
+ClassMethod AutoRegister(enc As %String = "", service As %Boolean = 0, actor As %String = "system") As %Integer
 {
+    new %HCMPCallerAuth
     set added = 0
+    set:(enc '= "") %HCMPCallerAuth = ##class(%ZHCMP.Util.Secrets).Decrypt(enc)
     quit:'$SYSTEM.Mirror.IsPrimary() added
-    set now = $ZDATETIME($HOROLOG, -2), it = ..Suggestions().%GetIterator()
-    while it.%GetNext(, .s) {
-        continue:(s.registered || (s.address = ""))
-        continue:((now - $GET(^%ZHCMP.AutoReg(s.memberName))) < 600)
-        set ^%ZHCMP.AutoReg(s.memberName) = now
-        for cand = $LISTBUILD(443, 1), $LISTBUILD(80, 0), $LISTBUILD(52773, 0) {
-            set port = $LIST(cand, 1), https = $LIST(cand, 2)
-            continue:'..Answers(s.address, port, https)
-            set r = ..Create({"hostname": (s.address), "webServerPort": (port), "useHttps": (https), "sslConfig": ($SELECT(https: ##class(%ZHCMP.Install.Remote).ClientSSL(), 1: "")),
-                "displayName": (s.memberName), "mirrorMemberName": (s.memberName)}, .sc)
-            if $$$ISOK(sc) {
+    lock +^%ZHCMP.AutoReg("run"):0
+    quit:'$TEST added
+    try {
+        set now = $ZDATETIME($HOROLOG, -2), it = ..Suggestions().%GetIterator()
+        while it.%GetNext(, .s) {
+            continue:(s.registered || (s.address = ""))
+            continue:((now - $GET(^%ZHCMP.AutoReg(s.memberName))) < 600)
+            set ^%ZHCMP.AutoReg(s.memberName) = now
+            for cand = $LISTBUILD(443, 1), $LISTBUILD(80, 0), $LISTBUILD(52773, 0) {
+                set port = $LIST(cand, 1), https = $LIST(cand, 2)
+                set found = ..Gateway(s.address, port, https)
+                continue:(found = "")
+                set node = ..Create({"hostname": (s.address), "webServerPort": (port), "useHttps": (https), "sslConfig": ($SELECT(https: ##class(%ZHCMP.Install.Remote).ClientSSL(), 1: "")),
+                    "displayName": (s.memberName), "mirrorMemberName": (s.memberName)}, .sc)
+                if $$$ISERR(sc) quit
                 set added = added + 1
-                do ##class(%ZHCMP.Data.AuditLog).Record("system", "nodes", "mirror member " _ s.memberName _ " added automatically at " _ s.address _ ":" _ port, s.address)
+                do ##class(%ZHCMP.Data.AuditLog).Record(actor, "nodes", "mirror member " _ s.memberName _ " added automatically at " _ s.address _ ":" _ port _ $SELECT(found = "atelier": ", HCMP not installed there", 1: ""), s.address)
+                do:(found = "atelier") ..InstallMember(node.id, s.memberName, enc '= "", service, actor)
+                quit
             }
-            quit
         }
+    } catch ex {
+        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "nodes", "automatic mirror member registration failed: " _ ex.DisplayString())
     }
+    lock -^%ZHCMP.AutoReg("run")
     quit added
 }
 
-/// 1 when HCMP answers at host:port (its health endpoint exists: 200, or 401 = it needs a login).
-ClassMethod Answers(host As %String, port As %Integer, https As %Boolean) As %Boolean
+/// One member without HCMP: install with the caller's login (only when one was handed over), then its service account.
+ClassMethod InstallMember(id As %String, member As %String, haveLogin As %Boolean, service As %Boolean, actor As %String) [ Private ]
 {
-    set ok = 0
+    if 'haveLogin {
+        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP not installed on mirror member " _ member _ ": waiting for an administrator (Instances > Install HCMP...)")
+        quit
+    }
+    set r = ..Install(id, .sc)
+    if r.ok {
+        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP installed automatically on mirror member " _ member)
+        if service { set sa = ..ServiceAccount(id, .ssc) }
+    } else {
+        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP not installed on mirror member " _ member _ ": " _ r.error _ $SELECT(r.needsAdmin: " (an administrator login is needed: Instances > Install HCMP...)", 1: ""))
+    }
+}
+
+/// "hcmp" when HCMP answers at host:port (its health endpoint exists: 200, or 401 = it needs a login), "atelier" when the
+/// gateway answers there without HCMP (health 404, /api/atelier/ answers), else "".
+ClassMethod Gateway(host As %String, port As %Integer, https As %Boolean) As %String
+{
+    set found = ""
     try {
         set req = ##class(%Net.HttpRequest).%New(), req.Server = host, req.Port = port, req.OpenTimeout = 3, req.Timeout = 5
         if https set req.Https = 1, req.SSLConfiguration = ##class(%ZHCMP.Install.Remote).ClientSSL()
-        set:$$$ISOK(req.Get("/api/hcmp/health")) ok = ($LISTFIND($LISTBUILD(200, 401), req.HttpResponse.StatusCode) > 0)
+        if $$$ISOK(req.Get("/api/hcmp/health")) {
+            set code = req.HttpResponse.StatusCode
+            if $LISTFIND($LISTBUILD(200, 401), code) {
+                set found = "hcmp"
+            } elseif code = 404, $$$ISOK(req.Get("/api/atelier/")), $LISTFIND($LISTBUILD(200, 401, 403), req.HttpResponse.StatusCode) {
+                set found = "atelier"
+            }
+        }
     } catch {}
-    quit ok
+    quit found
 }
 
 /// Service account for one node: creates (or, when it exists, resets) the user HCMP_Service with role %All and a random
@@ -302,12 +366,19 @@ ClassMethod ServiceAccount(id As %String, Output sc As %Status) As %DynamicObjec
     quit {"ok": true, "user": (user), "created": (code '= 200), "connected": (+t.ok)}
 }
 
-/// Fire-and-forget AutoRegister in the background (probing can take seconds); never fails the caller.
+/// Fire-and-forget AutoRegister in the background (probing and installing take a while); never fails the caller. The caller's
+/// login travels to the job encrypted as a job argument (like MirrorCopy.Start) and is never stored; it is only handed over for a
+/// user holding HCMP_Mirror (installing): others register members without installing.
 ClassMethod KickAutoRegister()
 {
     try {
         quit:'$SYSTEM.Mirror.IsPrimary()
-        job ##class(%ZHCMP.Portal.Nodes).AutoRegister()
+        set enc = "", service = 0
+        if $ISOBJECT($GET(%request)), ##class(%ZHCMP.REST.Authz).HasResource("HCMP_Mirror") {
+            set enc = ##class(%ZHCMP.Util.Secrets).Encrypt(%request.GetCgiEnv("HTTP_AUTHORIZATION"))
+            set service = ##class(%ZHCMP.REST.Authz).HasResource("HCMP_Security")
+        }
+        job ##class(%ZHCMP.Portal.Nodes).AutoRegister(enc, service, $USERNAME)
     } catch {}
 }
 

@@ -57,8 +57,8 @@ Setup does not fire when an unrelated class is compiled; it fires when `HCMPBoot
 
 ## Upgrade
 Load the newer XML the same way. Setup is idempotent: web apps, roles and resources are brought back to the definition, the
-key file, node registry, settings and audit log are kept. Remote upgrade from another node: Mirror > Install on node
-(`%ZHCMP.Install.Remote.Install`) uploads just the bootstrap class (`HCMPBoot.Install`, built from this node's classes by
+key file, node registry, settings and audit log are kept. Remote install/upgrade from another node (`%ZHCMP.Install.Remote.Install`, the same call
+the Instances page makes) uploads just the bootstrap class (`HCMPBoot.Install`, built from this node's classes by
 `%ZHCMP.Install.Boot`) with `PUT /api/atelier/v1/%25SYS/doc/...` and compiles it with `action/compile`; its projection does the rest,
 as for the XML. The Atelier account needs `%Developer`, `%Admin_Secure`, `%Admin_Manage` and write access to `%DB_IRISSYS`.
 There is no migration of installs made before this layout: delete the instance's HCMP (old `HCMP.*` classes, mappings) or recreate it.
@@ -87,6 +87,20 @@ come from `scripts/tls/gen-certs.sh` into `.tls/`, which is gitignored and must 
 
 ## Managing other instances
 
-Install HCMP on one instance, register the others (instance rail "+", or Mirror / Nodes) and manage them from the first one. The user logged in must
-exist on each instance with the same password; HCMP can be installed on a node from the first instance through Atelier (the "+" dialog asks for an
-administrator login once). Use https nodes: with http the password is sent in clear text. See doc/authorization.md "Remote instances".
+Install HCMP on one instance, register the others (instance rail "+", Instances page, or Mirror / Nodes) and manage them from the first one.
+The user logged in must exist on each instance with the same password (or sign in to that instance with its own account).
+
+**HCMP installs itself on an added instance.** In "Add an instance", when the gateway answers but HCMP is missing, HCMP is installed
+right away through the instance's Atelier API with the login already used for it (the per-instance login if one is set, else your own),
+with progress shown; afterwards the instance is tested and kept only if HCMP answers. Atelier needs `%Development` and `%Admin_Secure` on
+the target. If that login is rejected or lacks them, the dialog asks for an administrator login (used once, never stored). There is no
+separate "Install on node" page any more (`POST /install/remote` stays as the API behind scripts and tests).
+
+**Mirror members receive HCMP when they join.** On the primary, a mirror member whose web gateway answers (member address on 443/https,
+80 or 52773) but without HCMP (`/api/hcmp/health` 404 while `/api/atelier/` answers) is registered and HCMP is installed there
+automatically, in a background job started when the instance rail or Mirror Monitor is loaded or a member is authorized. The job uses
+the login of the user whose request started it (needs `HCMP_Mirror`), handed over encrypted like the initial copy and never stored;
+if that user also holds `HCMP_Security`, the member's service account (`HCMP_Service`, for config sync and mirror copy) is set up too.
+If the login is rejected, the member is listed as an instance with "HCMP not installed" and its menu offers "Install HCMP..." (an
+administrator login, used once); it is not retried automatically. Every step is in the audit log (categories `nodes`, `install`).
+Use https instances: with http the password is sent in clear text. See doc/authorization.md "Remote instances".

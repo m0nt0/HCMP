@@ -74,7 +74,7 @@ export function remoteUser(id: string): string | undefined {
 }
 
 /// Headers for a call to instance id (null = this one): the local login, plus that instance's own login if one is set.
-function headersFor(id: string | null): Record<string, string> {
+export function headersFor(id: string | null): Record<string, string> {
   const h: Record<string, string> = authHeader ? { Authorization: authHeader } : {}
   if (id && remoteAuth[id]) h['X-HCMP-Remote-Authorization'] = remoteAuth[id]
   return h

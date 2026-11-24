@@ -5,6 +5,7 @@ import { apiFetch, hasRemoteAuth, probeInstance, setRemoteAuth } from '../lib/ap
 import { instanceLabel, useTarget, type Instance } from '../lib/target'
 import { ConfirmDialog } from './ConfirmDialog'
 import { notify } from './Notice'
+import { InstallHcmpDialog } from './InstallHcmpDialog'
 import { Modal } from './Modal'
 
 /// Sign in to ONE other instance with an account that exists there (or has another password there). The login is sent
@@ -62,10 +63,11 @@ export function InstanceLogin({ instance, onClose, rejected }: { instance: Insta
 /// The actions on one other instance, shared by the rail tile menu, the top-bar chip and the Instances page:
 /// items(instance) = the menuitem buttons (inside a RowMenu), dialogs = the sign-in / remove dialogs to render once.
 export function useInstanceActions() {
-  const { select, reload, localMe, selected } = useTarget()
+  const { select, reload, localMe, selected, health } = useTarget()
   const navigate = useNavigate()
   const [login, setLogin] = useState<Instance | null>(null)
   const [removing, setRemoving] = useState<Instance | null>(null)
+  const [installing, setInstalling] = useState<Instance | null>(null)
   const [error, setError] = useState('')
   const canRemove = can(localMe, 'HCMP_Mirror')
   const canService = canRemove && can(localMe, 'HCMP_Security')
@@ -104,6 +106,11 @@ export function useInstanceActions() {
   }
   const items = (i: Instance) => (
     <>
+      {canRemove && health[i.id] === 'missing' && (
+        <button role="menuitem" onClick={() => setInstalling(i)}>
+          Install HCMP…
+        </button>
+      )}
       <button role="menuitem" disabled={selected?.id === i.id} onClick={() => select(i.id)}>
         {selected?.id === i.id ? 'Open (current)' : 'Open'}
       </button>
@@ -163,6 +170,7 @@ export function useInstanceActions() {
           onClose={() => setService(null)}
         />
       )}
+      {installing && <InstallHcmpDialog instance={installing} onClose={() => setInstalling(null)} />}
       {login && <InstanceLogin instance={login} onClose={() => setLogin(null)} />}
       {removing && (
         <ConfirmDialog

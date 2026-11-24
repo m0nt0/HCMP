@@ -3,18 +3,8 @@ import { apiFetch } from '../lib/apiClient'
 import { useTarget } from '../lib/target'
 import { InfoIcon } from './icons'
 import { Modal } from './Modal'
+import { AdminLoginForm, input, installOn, label, type InstallResult } from './InstallHcmp'
 import { RefInput } from './RefInput'
-
-const input = {
-  fontFamily: 'var(--sans)',
-  fontSize: 13,
-  background: 'var(--bg)',
-  border: '1px solid var(--border-strong)',
-  borderRadius: 8,
-  padding: '8px 10px',
-  color: 'var(--text)',
-} as const
-const label = { display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 500, color: 'var(--text-dim)' } as const
 
 interface NodeResult {
   id: string
@@ -26,12 +16,13 @@ interface NodeResult {
 }
 
 /// Register an instance (always in THIS instance's registry, no stored credentials), test it through the user's own identity,
-/// and when HCMP is missing there offer the existing remote install (Atelier), which needs an administrator login once.
+/// and when HCMP is missing there install it at once (Atelier) with the login HCMP uses for that instance; only a rejected login
+/// asks for an administrator login (used once). The instance is kept only when HCMP answers afterwards.
 export function AddInstance({ onClose }: { onClose: () => void }) {
   const { reload, select } = useTarget()
   const [v, setV] = useState({ displayName: '', hostname: '', webServerPort: '52773', useHttps: false, sslConfig: '' })
   const [node, setNode] = useState<NodeResult | null>(null)
-  const [admin, setAdmin] = useState({ username: '', password: '' })
+  const [progress, setProgress] = useState('')
   const [log, setLog] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -52,31 +43,56 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
     }
     setBusy(false)
   }
-  const test = async (id: string) => {
-    const r = await apiFetch<NodeResult>(`/nodes/${id}/test`, { method: 'POST' }, true)
-    setNode({ ...r, id })
-    reload()
-  }
 
   const drop = (id: string) => apiFetch(`/nodes/${id}`, { method: 'DELETE' }, true).catch(() => undefined)
 
-  // an instance is only KEPT when HCMP answers there (or it is waiting for the install below): a failed test removes it again
+  // after an install: kept only when HCMP answers now; an install failure other than a rejected login also removes it again
+  const finish = async (id: string, r: InstallResult): Promise<boolean> => {
+    setLog(r.log ?? [])
+    if (r.ok && r.node?.ok) {
+      setNode({ ...r.node, id })
+      reload()
+      return true
+    }
+    if (r.needsAdmin) {
+      setNode({ id, state: 'NeedsInstall', error: r.error })
+      return false
+    }
+    await drop(id)
+    setNode(null)
+    reload()
+    throw new Error(`Not added: ${r.error || r.node?.error || 'HCMP does not answer on this instance after the install.'}`)
+  }
+
+  // an instance is only KEPT when HCMP answers there (or it is waiting for an administrator login below): a failed test removes it again
   const add = (e: FormEvent) =>
     void (e.preventDefault(), run(async () => {
       const body = { ...v, webServerPort: Number(v.webServerPort), hostname: v.hostname.trim() }
       if (node) await drop(node.id) // retry with edited values: forget the pending one first
       setNode(null)
+      setLog([])
+      setProgress('Testing the instance…')
       const created = await apiFetch<NodeResult>('/nodes', { method: 'POST', body: JSON.stringify(body) }, true)
       const r = await apiFetch<NodeResult>(`/nodes/${created.id}/test`, { method: 'POST' }, true)
-      if (r.ok || r.state === 'NeedsInstall') {
+      if (r.ok) {
         setNode({ ...r, id: created.id })
         reload()
-        return
+      } else if (r.state === 'NeedsInstall') {
+        setNode({ ...r, id: created.id })
+        setProgress('HCMP is not installed there: installing it (about a minute)…')
+        try {
+          await finish(created.id, await installOn(created.id))
+        } catch (err) {
+          await drop(created.id)
+          reload()
+          throw err
+        }
+      } else {
+        await drop(created.id)
+        reload()
+        throw new Error(`Not added: ${r.error || 'HCMP does not answer on this instance. Check host, port and https settings.'}`)
       }
-      await drop(created.id)
-      reload()
-      throw new Error(`Not added: ${r.error || 'HCMP does not answer on this instance. Check host, port and https settings.'}`)
-    }))
+    }).finally(() => setProgress('')))
 
   // closing while only "waiting for install" leaves nothing behind
   const close = () => {
@@ -84,20 +100,12 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
     onClose()
   }
 
-  const install = (e: FormEvent) =>
-    void (e.preventDefault(), run(async () => {
+  const install = (admin: { username: string; password: string }) =>
+    void run(async () => {
       if (!node) return
-      // the administrator login is used for this one install and forgotten again: the proxy never needs a stored account
-      await apiFetch(`/nodes/${node.id}`, { method: 'PUT', body: JSON.stringify(admin) }, true)
-      try {
-        const r = await apiFetch<NodeResult>(`/nodes/${node.id}/install`, { method: 'POST' }, true)
-        setLog(r.log ?? [])
-      } finally {
-        await apiFetch(`/nodes/${node.id}`, { method: 'PUT', body: JSON.stringify({ username: '', password: '' }) }, true)
-      }
-      setAdmin({ username: '', password: '' })
-      await test(node.id)
-    }))
+      setProgress('Installing HCMP…')
+      await finish(node.id, await installOn(node.id, admin)) // the login is used for this call only and never stored
+    }).finally(() => setProgress(''))
 
   const ready = node?.ok
   const needsInstall = node && !node.ok && node.state === 'NeedsInstall'
@@ -143,28 +151,17 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
               </button>
             ) : (
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Testing…' : node ? 'Test again' : 'Test and add'}
+                {busy ? 'Working…' : node ? 'Test again' : 'Test and add'}
               </button>
             )}
           </div>
         </form>
-        {needsInstall && (
-          <form onSubmit={install} style={{ display: 'flex', flexDirection: 'column', gap: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-            {callout('warning', 'The gateway answers but HCMP is not installed on that instance. Install it now through its Atelier API: enter an administrator login for it (used once, not stored).')}
-            <label style={label}>
-              Administrator username
-              <input style={input} value={admin.username} required autoComplete="off" onChange={(e) => setAdmin({ ...admin, username: e.target.value })} />
-            </label>
-            <label style={label}>
-              Administrator password
-              <input style={input} type="password" value={admin.password} required autoComplete="new-password" onChange={(e) => setAdmin({ ...admin, password: e.target.value })} />
-            </label>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Installing…' : 'Install HCMP there'}
-              </button>
-            </div>
-          </form>
+        {progress && busy && callout('warning', progress)}
+        {needsInstall && !busy && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+            {callout('warning', `${node.error ? node.error + ' ' : ''}HCMP is not installed on that instance and your login cannot install it (Atelier needs %Development and %Admin_Secure). Enter an administrator login for it (used once, not stored).`)}
+            <AdminLoginForm busy={busy} onSubmit={install} />
+          </div>
         )}
         {log.length > 0 && (
           <pre className="mono" style={{ margin: 0, fontSize: 12, maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap' }}>

@@ -86,6 +86,8 @@ ClassMethod Authorize(payload As %DynamicObject, Output sc As %Status) As %Dynam
     set res = ##class(SYS.Mirror).AuthorizePendingMembers(dns)
     set sc = $$$OK
     for i = 1:1:$listlength(res) { if $$$ISERR($list(res, i)) set sc = $list(res, i) quit }
+    // the authorized member gets HCMP right away (registered, installed with this login)
+    do:$$$ISOK(sc) ##class(%ZHCMP.Portal.Nodes).KickAutoRegister()
     quit {"ok": ($$$ISOK(sc))}
 }
 

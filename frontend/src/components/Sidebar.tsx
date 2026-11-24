@@ -126,7 +126,6 @@ export const groups: Group[] = [
       { label: 'Setup', to: '/mirror/setup', requires: 'mirror' },
       { label: 'Nodes', to: '/mirror/nodes', requires: 'mirror', needs: 'HCMP_Mirror' }, // M4
       { label: 'Config Sync', to: '/mirror/sync', requires: 'mirror', needs: 'HCMP_Mirror' },
-      { label: 'Install on node', to: '/mirror/install', requires: 'mirror', needs: 'HCMP_Mirror' },
     ],
   },
   // M18 phase 1: Interoperability (license feature `interoperability`; the Health/FHIR menu will gate on `fhir` + HSLIB, never healthShare)

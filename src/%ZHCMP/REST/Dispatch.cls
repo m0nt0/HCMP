@@ -1909,7 +1909,8 @@ ClassMethod NodesDelete(id As %String) As %Status
 
 ClassMethod NodesInstall(id As %String) As %Status
 {
-    set result = ##class(%ZHCMP.Portal.Nodes).Install(id, .sc)
+    // body {username,password} = an administrator login for this one install (never stored); without: the login HCMP uses there
+    set result = ##class(%ZHCMP.Portal.Nodes).Install(id, .sc, ..Body())
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }
