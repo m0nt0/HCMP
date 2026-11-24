@@ -178,7 +178,10 @@ for u in USERS:
     call("DELETE", "/users/" + u)
 # an operator who ALSO has IRIS rights on USER (database + code-modify for globals) and SELECT on one USER table
 call("DELETE", "/roles/ZtAuthzData")
-c, r = call("POST", "/roles", {"Name": "ZtAuthzData", "Description": "authz test", "Resources": "%DB_USER:RW,%Development_CodeModify:U"})
+# %Development_CodeModify exists only in IRIS >= 2026.x: try with it, fall back to the plain database resource
+for res in ("%DB_USER:RW,%Development_CodeModify:U", "%DB_USER:RW"):
+    c, r = call("POST", "/roles", {"Name": "ZtAuthzData", "Description": "authz test", "Resources": res})
+    if c in (200, 201): break
 assert c in (200, 201) and r.get("ok") in (1, True), (c, r)
 call("POST", "/sql", {"namespace": "USER", "query": "DROP TABLE ZtAuthz.T"})
 for q in ("CREATE TABLE ZtAuthz.T (A INT)", "INSERT INTO ZtAuthz.T (A) VALUES (7)"):

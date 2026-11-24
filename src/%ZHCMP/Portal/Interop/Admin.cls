@@ -120,10 +120,12 @@ ClassMethod LookupTables(ns As %String, Output sc As %Status) As %DynamicArray
     new $NAMESPACE
     set result = []
     quit:'##class(%ZHCMP.Portal.Interop.Util).Enter(ns, .sc) result
+    // IsSystemCreated exists only in newer releases (2026.x), not in 2025.3
+    set hasSys = ##class(%Dictionary.CompiledMethod).%ExistsId("Ens.Util.LookupTable||IsSystemCreated")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TableName, COUNT(*) AS N FROM Ens_Util.LookupTable GROUP BY TableName ORDER BY TableName")
     while rs.%Next() {
         set t = rs.%Get("TableName")
-        do result.%Push({"name": (t), "entries": (+rs.%Get("N")), "system": (''##class(Ens.Util.LookupTable).IsSystemCreated(t))})
+        do result.%Push({"name": (t), "entries": (+rs.%Get("N")), "system": (hasSys && ''##class(Ens.Util.LookupTable).IsSystemCreated(t))})
     }
     quit result
 }

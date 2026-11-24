@@ -60,7 +60,7 @@ ClassMethod Create(ns As %String, body As %DynamicObject, Output sc As %Status) 
     do cls.XDatas.Insert(xd)
     set result = ##class(%ZHCMP.Portal.Interop.Defs).Finish(name, "", cls.%Save())
     if 'result.compiled { set sc = $$$ERROR($$$GeneralError, "Production not created: " _ result.errors.%Get(0)) quit {} }
-    do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "interop", "production " _ name _ " created in " _ ns)
+    do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "interop", "production " _ name _ " created in " _ ns, ns)
     do result.%Set("name", name)
     quit result
 }

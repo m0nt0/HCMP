@@ -101,6 +101,15 @@ ClassMethod SubscriberSave(ns As %String, domain As %String, sub As %String, bod
         if sub = "" { set sc = $$$ERROR($$$GeneralError, "A subscriber name is required") quit {} }
         if ..SubId(domain, sub) '= "" { set sc = $$$ERROR($$$GeneralError, "Subscriber " _ sub _ " already exists in " _ domain) quit {} }
         set sc = ##class(EnsLib.PubSub.Utils).AddSubscriber(domain, sub, body.%Get("target"), body.%Get("address"))
+        if $$$ISOK(sc) && (..SubId(domain, sub) = "") {
+            // 2025.3: AddSubscriber ignores pDomain and stores the subscriber without a domain: set it on the row just created
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM EnsLib_PubSub.Subscriber WHERE Name = ? AND (DomainName IS NULL OR DomainName = '') ORDER BY ID DESC", sub)
+            if rs.%Next() {
+                set s = ##class(EnsLib.PubSub.Subscriber).%OpenId(rs.%Get("ID"))
+                set s.DomainName = ##class(EnsLib.PubSub.DomainName).%OpenId(domain)  // a reference to the domain, not a string
+                set sc = s.%Save()
+            }
+        }
     } else {
         set id = ..SubId(domain, sub)
         if id = "" { set sc = $$$ERROR($$$GeneralError, "PubSub subscriber not found: " _ sub) quit {} }
