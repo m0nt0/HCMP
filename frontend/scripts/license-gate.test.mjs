@@ -16,6 +16,10 @@ assert.equal(isEnabled({ ...ent, hslib: true }, 'fhir'), true)
 assert.equal(isEnabled({ ...ent, hslib: false }, 'fhir'), false) // fhir feature but no HSLIB namespace: no Health menu
 assert.equal(isEnabled({ ...comm, hslib: true }, 'fhir'), false)
 assert.equal(isEnabled({ ...ent, features: { ...ent.features, healthShare: false } }, 'fhir'), true) // healthShare never gates
+// the HealthShare registry pages: feature healthShare (Community) AND the HSLIB namespace, never fhir
+assert.equal(isEnabled({ ...comm, features: { ...comm.features, healthShare: true }, hslib: true }, 'healthShare'), true)
+assert.equal(isEnabled({ ...comm, features: { ...comm.features, healthShare: true }, hslib: false }, 'healthShare'), false)
+assert.equal(isEnabled({ ...ent, features: { ...ent.features, healthShare: false }, hslib: true }, 'healthShare'), false) // fhir on, healthShare off
 assert.equal(isEnabled(null, 'mirror'), true) // not loaded yet -> fail open
 assert.equal(daysToExpiry(comm), null)
 assert.equal(daysToExpiry(ent, new Date('2026-11-22T10:00:00')), 9)

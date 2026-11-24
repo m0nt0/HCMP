@@ -392,6 +392,21 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/fhir/:ns/packages/upload" Method="POST" Call="HlPackageUpload"/>
 <Route Url="/fhir/:ns/packages/:id" Method="GET" Call="HlPackage"/>
 <Route Url="/fhir/:ns/packages/:id" Method="DELETE" Call="HlPackageDelete"/>
+<!-- M18 phase 7: HealthShare registries (%ZHCMP.Portal.HS; licence feature healthShare; reads HCMP_View, writes HCMP_Config, see Authz). The specific routes come first. -->
+<Route Url="/hs/info" Method="GET" Call="HsInfo"/>
+<Route Url="/hs/namespaces" Method="GET" Call="HsNamespaces"/>
+<Route Url="/hs/namespaces" Method="POST" Call="HsNamespaceCreate"/>
+<Route Url="/hs/:ns/options/:what" Method="GET" Call="HsOptions"/>
+<Route Url="/hs/:ns/services/parse-url" Method="POST" Call="HsParseUrl"/>
+<Route Url="/hs/:ns/oids/export" Method="POST" Call="HsOidExport"/>
+<Route Url="/hs/:ns/oids/import" Method="POST" Call="HsOidImport"/>
+<Route Url="/hs/:ns/oids/import" Method="GET" Call="HsOidImportState"/>
+<Route Url="/hs/:ns/oids/import/upload" Method="POST" Call="HsOidImportUpload"/>
+<Route Url="/hs/:ns/:kind" Method="GET" Call="HsList"/>
+<Route Url="/hs/:ns/:kind" Method="POST" Call="HsCreate"/>
+<Route Url="/hs/:ns/:kind/:id" Method="GET" Call="HsGet"/>
+<Route Url="/hs/:ns/:kind/:id" Method="PUT" Call="HsUpdate"/>
+<Route Url="/hs/:ns/:kind/:id" Method="DELETE" Call="HsDelete"/>
 <!-- M18 phase 5: EDI schemas, DICOM, PubSub, workflow, service registry (Authz: reads HCMP_View, config writes HCMP_Config, worklist HCMP_Operate) -->
 <Route Url="/interop/:ns/schemas" Method="GET" Call="IxSchemas"/>
 <Route Url="/interop/:ns/schemas/render" Method="POST" Call="IxSchemaRender"/>
@@ -2767,6 +2782,110 @@ ClassMethod HlPackageUpload(ns As %String) As %Status
 ClassMethod HlPackageDelete(ns As %String, id As %String) As %Status
 {
     quit ..HealthReply(##class(%ZHCMP.Portal.Health).DeletePackage(ns, id, .sc), sc)
+}
+
+// ---- M18 phase 7: HealthShare registries (%ZHCMP.Portal.HS). Errors "not licensed" -> 403, "not found" -> 404, other -> 400.
+
+ClassMethod HsReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
+{
+    if $$$ISERR(sc) {
+        set text = ##class(%ZHCMP.Portal.Health).ErrorText(sc)
+        set %response.Status = $SELECT(text [ "not licensed": "403 Forbidden", text [ "not found": "404 Not Found", 1: "400 Bad Request")
+        write {"error": (text)}.%ToJSON()
+        quit $$$OK
+    }
+    set %response.Status = okStatus
+    do ..HsAudit(result)
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+/// ONE audit line for every successful write: actor = user, target = namespace, message = "METHOD <path after /hs/>" (+ the record id).
+/// The request body is never logged.
+ClassMethod HsAudit(result) [ Private ]
+{
+    quit:(%request.Method = "GET")
+    set tail = $PIECE($PIECE(%request.URL, "?"), "/hs/", 2, *)
+    set ns = $PIECE(tail, "/", 1), msg = %request.Method _ " " _ tail
+    if ns = "namespaces" set ns = $SELECT($ISOBJECT(result): result.%Get("name"), 1: "")
+    if $ISOBJECT(result) && (result.%Get("id") '= "") && ($PIECE(tail, "/", 3) = "") set msg = msg _ " id=" _ result.%Get("id")
+    if $ISOBJECT(result) && (result.%Get("path") '= "") set msg = msg _ " path=" _ result.%Get("path")
+    do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "healthshare", $EXTRACT(msg, 1, 1000), ns)
+}
+
+ClassMethod HsInfo() As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Info(), $$$OK)
+}
+
+ClassMethod HsNamespaces() As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Namespaces(.sc), sc)
+}
+
+ClassMethod HsNamespaceCreate() As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).CreateNamespace(..Body().%Get("name"), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HsOptions(ns As %String, what As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Options(ns, what, %request.Get("q"), .sc), sc)
+}
+
+ClassMethod HsParseUrl(ns As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).ParseURL(ns, ..Body().%Get("url"), .sc), sc)
+}
+
+ClassMethod HsOidExport(ns As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).ExportOIDs(ns, ..Body(), .sc), sc)
+}
+
+ClassMethod HsOidImport(ns As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).ImportOIDs(ns, ..Body().%Get("path"), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HsOidImportState(ns As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).ImportState(ns, .sc), sc)
+}
+
+/// Multipart field `file`: an OID registry export; the upload is imported from its staged copy, which is removed afterwards.
+ClassMethod HsOidImportUpload(ns As %String) As %Status
+{
+    set up = ##class(%ZHCMP.Portal.Certificates).Upload(.sc)
+    if $$$ISERR(sc) quit ..HsReply({}, sc)
+    set result = ##class(%ZHCMP.Portal.HS).ImportOIDs(ns, up.path, .sc, 1)
+    do:$$$ISERR(sc) ##class(%File).Delete(up.path)
+    quit ..HsReply(result, sc, "202 Accepted")
+}
+
+ClassMethod HsList(ns As %String, kind As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).List(ns, kind, %request.Get("q"), %request.Get("type"), .sc), sc)
+}
+
+ClassMethod HsCreate(ns As %String, kind As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Save(ns, kind, "", ..Body(), .sc), sc, "201 Created")
+}
+
+ClassMethod HsGet(ns As %String, kind As %String, id As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Get(ns, kind, id, .sc), sc)
+}
+
+ClassMethod HsUpdate(ns As %String, kind As %String, id As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Save(ns, kind, id, ..Body(), .sc), sc)
+}
+
+ClassMethod HsDelete(ns As %String, kind As %String, id As %String) As %Status
+{
+    quit ..HsReply(##class(%ZHCMP.Portal.HS).Delete(ns, kind, id, .sc), sc)
 }
 
 ClassMethod Body() As %DynamicObject [ Private ]
