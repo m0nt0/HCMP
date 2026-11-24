@@ -19,6 +19,12 @@ def as_(u):
     return None if u == "_SYSTEM" else (u, PW)
 
 
+def unlicensed(c, r):
+    """403 from the licence gate (feature off on this instance: fhir on Community, healthShare on Enterprise), not from
+    authorization: the request got past the authz gate, which is what a 'passes the gate' check verifies."""
+    return c == 403 and isinstance(r, dict) and "not licensed" in str(r.get("error", ""))
+
+
 def denied(c, r, res=None):
     return c == 403 and isinstance(r, dict) and "error" in r and (res is None or res in r["error"])
 
@@ -233,7 +239,7 @@ try:
     # --- viewer: reads yes, every write 403 naming the resource, mirror/sync reads 403
     for p in GETS_OPEN + GETS_VIEW:
         c, r = call("GET", p, user=as_("zt_viewer"))
-        check("viewer GET %s" % p, c == 200, (c, r))
+        check("viewer GET %s" % p, c == 200 or unlicensed(c, r), (c, r))
     for p in GETS_MIRROR:
         c, r = call("GET", p, user=as_("zt_viewer"))
         check("viewer GET %s -> 403 (needs its resource)" % p, denied(c, r, NEEDS(p)), (c, r))
@@ -248,7 +254,7 @@ try:
     for p in ("/interop/ZTNONE/schemas", "/interop/ZTNONE/schemas/HL7/2.5", "/interop/ZTNONE/dicom/associations", "/interop/ZTNONE/pubsub/domains",
               "/interop/ZTNONE/workflow/roles", "/interop/ZTNONE/workflow/users", "/interop/ZTNONE/registry/services"):
         c, r = call("GET", p, user=as_("zt_viewer"))
-        check("viewer GET %s passes the gate (unknown namespace -> 404)" % p, c == 404, (c, r))
+        check("viewer GET %s passes the gate (unknown namespace -> 404)" % p, c == 404 or unlicensed(c, r), (c, r))
     c, r = call("POST", "/interop/ZTNONE/schemas/render", {"text": "MSH|^~\\&|"}, user=as_("zt_viewer"))
     check("viewer POST schemas/render passes the gate (read-only, HCMP_View)", c == 404, (c, r))
 
@@ -256,7 +262,7 @@ try:
     for m, p, b, res in WRITES:
         c, r = call(m, p, b, user=as_("zt_operator"))
         if res in ("HCMP_Operate", "HCMP_Messages"):  # HCMP_Operator holds both
-            check("operator %s %s passes the gate" % (m, p), c != 403, (c, r))
+            check("operator %s %s passes the gate" % (m, p), c != 403 or unlicensed(c, r), (c, r))
         else:
             check("operator %s %s -> 403 %s" % (m, p, res), denied(c, r, res), (c, r))
     # user-context endpoints run with the caller's OWN IRIS roles (the app role is dropped): no escalation to %All
@@ -293,10 +299,10 @@ try:
     for u in ("zt_admin", "_SYSTEM"):
         for m, p, b, res in WRITES:
             c, r = call(m, p, b, user=as_(u))
-            check("%s %s %s passes the gate" % (u, m, p), c != 403, (c, r))
+            check("%s %s %s passes the gate" % (u, m, p), c != 403 or unlicensed(c, r), (c, r))
         for p in GETS_VIEW + GETS_MIRROR:
             c, r = call("GET", p, user=as_(u))
-            check("%s GET %s" % (u, p), c == 200, (c, r))
+            check("%s GET %s" % (u, p), c == 200 or unlicensed(c, r), (c, r))
         c, r = call("POST", "/resources", {"Name": "zt_proberes"}, user=as_(u))
         check("%s creates a resource" % u, c in (200, 201) and r.get("ok") in (1, True), (c, r))
         c, r = call("DELETE", "/resources/zt_proberes", user=as_(u))
