@@ -55,6 +55,7 @@ import { InteropRecMapEditorPage, InteropRecMapsPage } from './pages/InteropRecM
 import { InteropDeployPage } from './pages/InteropDeploy'
 import { HealthEndpointDetailPage, HealthEndpointsPage } from './pages/HealthEndpoints'
 import { HealthDataPage, HealthMaintenancePage, HealthPackagesPage } from './pages/HealthData'
+import { HealthShareNamespacesPage, HealthShareRegistryPage } from './pages/HealthShare'
 // M18 phase 5 + HCMP audit log
 import { InteropDicomPage, InteropSchemasPage } from './pages/InteropEdi'
 import { InteropPubSubPage, InteropRegistryPage, InteropWorkflowPage, InteropWorklistPage } from './pages/InteropServices'
@@ -186,6 +187,11 @@ function App() {
                 <Route path="/health/packages" element={<HealthPackagesPage />} />
                 <Route path="/health/data" element={<HealthDataPage />} />
                 <Route path="/health/maintenance" element={<HealthMaintenancePage />} />
+                {/* M18 phase 7: HealthShare registries */}
+                <Route path="/health/hs/namespaces" element={<HealthShareNamespacesPage />} />
+                {['facilities', 'oids', 'assigning-authorities', 'coded-entries', 'configuration', 'services', 'xua', 'rsa-keys', 'fhir-csp', 'audit-exclusions'].map((k) => (
+                  <Route key={k} path={`/health/hs/${k}`} element={<HealthShareRegistryPage kind={k} />} />
+                ))}
                 {/* M18 phase 5 */}
                 <Route path="/interop/schemas" element={<InteropSchemasPage />} />
                 <Route path="/interop/dicom" element={<InteropDicomPage />} />

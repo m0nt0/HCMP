@@ -93,11 +93,12 @@ ClassMethod Now() As %String
 // ---------------------------------------------------------------- foundation namespaces
 
 /// Foundation namespaces with their endpoint count, plus namespaces being created right now (job).
-ClassMethod Namespaces(Output sc As %Status) As %DynamicArray
+ClassMethod Namespaces(Output sc As %Status, hs As %Boolean = 0) As %DynamicArray
 {
     set sc = $$$OK, result = []
-    if '..Licensed() {
-        set sc = ..NotLicensed()
+    // hs = 1: the HealthShare registries (Portal.HS) list/create the same foundation namespaces under their own licence feature
+    if '$SELECT(hs: ##class(%ZHCMP.Portal.HS).Licensed(), 1: ..Licensed()) {
+        set sc = $SELECT(hs: ##class(%ZHCMP.Portal.HS).NotLicensed(), 1: ..NotLicensed())
         quit result
     }
     set list = ..FoundationList(), pos = 0
@@ -143,11 +144,11 @@ ClassMethod EndpointCount(ns As %String) As %Integer
 }
 
 /// Creates a foundation namespace (new database + namespace + HealthShare mappings, HS.Util.Installer.Foundation:Install). 202, poll Namespaces.
-ClassMethod CreateNamespace(name As %String, Output sc As %Status) As %DynamicObject
+ClassMethod CreateNamespace(name As %String, Output sc As %Status, hs As %Boolean = 0) As %DynamicObject
 {
     set sc = $$$OK
-    if '..Licensed() {
-        set sc = ..NotLicensed()
+    if '$SELECT(hs: ##class(%ZHCMP.Portal.HS).Licensed(), 1: ..Licensed()) {
+        set sc = $SELECT(hs: ##class(%ZHCMP.Portal.HS).NotLicensed(), 1: ..NotLicensed())
         quit {}
     }
     if '$MATCH(name, "[A-Za-z][A-Za-z0-9]{0,29}") {

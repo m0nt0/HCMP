@@ -76,8 +76,45 @@ The product's messages use the message domain `HSFHIRErr`, which is loaded in HS
 - The default endpoint URL the form proposes gets a suffix (`r4a`, `r4b`) when the product still holds a finished job record for the plain URL.
 - Resource memory: a fresh FHIR namespace plus endpoint grows a database by about 650 MB in seconds; on a Docker host with little memory use a small global buffer (the lab instance had `globals=0,0,300,0,0,0`).
 
-## Phase 7 (HealthShare Hub / registries): not built
+## Phase 7: HealthShare registries (`HS.UI.Hub.*`, `HS.UI.Registry.*`, `HS.UI.OIDRegistry*`)
 
-The `HS.UI.Hub.*`, `HS.UI.Registry.*`, `HS.UI.OIDRegistry*` pages belong to the HealthShare product and need license feature `healthShare` (bit 5).
-On the IRIS for Health **Enterprise** key used for development bit 5 = 0 (`$SYSTEM.License.GetFeature(5)`), so the instance would not allow them, although
-the HSLIB classes are installed (13 UI classes under these prefixes, plus `HS.Registry.*`); on Community the bit is 1 (not tried). Decision: not built; revisit only for a customer with a HealthShare key.
+Licence feature `healthShare` (bit 5) and the HSLIB namespace (`%ZHCMP.Portal.HS:Licensed`; `GET /hs/info`; SPA `isEnabled(license, 'healthShare')`). The bit is 0 on the lab's Enterprise key (routes answer 403 "not licensed", the menu entries are hidden) and 1 on IRIS for Health **Community**, where `fhir` (bit 24) is 0 instead: each set of pages has its own gate, neither implies the other. Built and tested on a throwaway Community 2026.3 instance.
+
+### Inventory (read from the 2026.3 class source)
+
+The 12 page classes are ZEN pages whose server methods are *instance* methods with `&js<>` output, so they cannot be called from REST. Every one of them works on persistent product classes in the **foundation namespace** (HSLIB `HS_Util_Installer.ConfigItem`, the same namespaces as the FHIR servers); HCMP does what the page does underneath (same classes, same list queries, same helpers). No Hub namespace is needed for these registries: the product's Hub/Registry installer kits (`HS.Util.Installer.Kit.*`) are not part of IRIS for Health, only `HS.Util.Installer.Foundation` is, and HCMP offers its creation like Health -> Foundation (background job).
+
+| Page class | Functions | Product API used |
+|---|---|---|
+| `HS.UI.Hub.Facilities` | list, create, edit (code is the key), delete, time zone / edge gateway / IP list / OID | `HS.Facility.Config`, `HS.Data.OIDMap:CreateOrUpdateOID`, `HS.UI.BaseUtil:CheckFormatting`, `HS.Timezone.API.Service`, `HS_Gateway.Config` (type E) |
+| `HS.UI.Hub.AssigningAuthorities` (extends `HS.HC.UI.AssigningAuthorities`) | per identifier type: list, create, edit, delete | local variant: `HS.AssignAuth.Config`, query `ListAssigningAuthorities`, `HS.AssignAuth.IdentifierType:ListIdentifierTypes`. **The Hub variant** (`UpdateDetails`/`SaveData` through `HS.Util.HubServices:InvokeHubService` -> `HS.Hub.HSWS.WebServices`) needs a HealthShare Hub: that service class is not in IRIS for Health, so HCMP uses the local variant the base page has |
+| `HS.UI.Hub.AuditExclusion` | list, add, delete excluded audit event types | `HS.IHE.ATNA.Repository.Exclusion`; event-type suggestions from `HS.Util.AuditServices:InvokeAuditService` (a Hub/Audit web service: empty list without one, any text can be typed) |
+| `HS.UI.OIDRegistry` | filter by type + search, list, create, edit, delete (refused while an XUA configuration uses it) | `HS.Data.OIDMap` (query `OIDItems`), `HS.Data.OIDType` (`DistinctTypes`), `HS.IHE.XUA.Config:OrganizationOIDIndexExists` |
+| `HS.UI.OIDRegistry.Export` / `.Import` | export all/selected to an XML file; import a file (background) | `HS.Data.OIDMap:ExportToFile`, `:ImportFromFile` (counts in `^ISC.HS.OIDRegistry(<user>)`) |
+| `HS.UI.Registry.CodedEntry` | filter by code type + search, list, create (unique code/scheme/type), edit, delete | `HS.IHE.CodedEntry` (query `Items`) |
+| `HS.UI.Registry.Configuration` | list, create, edit, delete key/value | `HS.Registry.Config` (query `ConfigItems`) |
+| `HS.UI.Registry.FHIRCSPConfig` (deprecated by the product) | list, create, edit, delete | `HS.Registry.FHIRCSPConfig` |
+| `HS.UI.Registry.RSAConfig` | list, create, edit, delete trusted RSA keys (Base64) | `HS.Registry.RSAKey` |
+| `HS.UI.Registry.Services` | list by type + search, create/edit/delete/copy File, FTP, HTTP, SOAP, TCP, UDP services, parse a web service URL, OID-registry codes, device function | `HS.Registry.Service.<type>` (query `Services`), `IDForNameType`, `HS.Registry.Service.SOAP:ParseURL`, `HS.UI.Registry.Services:GetSSL/GetUsernameTokenProfile/GetX509Configs/GetDeviceFunction` |
+| `HS.UI.Registry.XUAConfig` | list, create, edit, delete (refused while a SOAP service uses it) | `HS.IHE.XUA.Config` (query `Items`, `HS.Data.OIDMap:OrganizationItems`) |
+
+### API (`/hs/...`, reads HCMP_View, writes HCMP_Config, one audit line per write: category `healthshare`, `METHOD <path> id=<id>`, no body)
+
+| Route | What |
+|---|---|
+| `GET /hs/info` | gating facts |
+| `GET/POST /hs/namespaces` | foundation namespaces / create `{name}` (background job, 202) |
+| `GET /hs/:ns/:kind[?type=&q=]`, `POST` | list / create; kinds: `facilities`, `oids`, `coded-entries`, `configuration`, `rsa-keys`, `xua`, `services`, `fhir-csp`, `assigning-authorities` (`type` = identifier type), `audit-exclusions` |
+| `GET/PUT/DELETE /hs/:ns/:kind/:id` | one record (the page's UpdateDetails fields) / partial edit / delete |
+| `GET /hs/:ns/options/:what` | the pages' combo lists: `oid-types`, `identifier-types`, `number-types`, `code-types`, `gateways`, `timezone-regions`, `timezones?q=<region>`, `roles`, `device-functions`, `ssl-configs`, `credentials`, `x509`, `xua-configs`, `organization-oids`, `audit-event-types` |
+| `POST /hs/:ns/services/parse-url` | `{url}` -> host, port, path |
+| `POST /hs/:ns/oids/export` | `{path?, ids[]}` -> XML file on the server (never overwrites; default `<mgr>/export/hcmp-hs/`) |
+| `POST /hs/:ns/oids/import` `{path}`, `.../import/upload` (multipart), `GET .../import` | import job (202) and its state (`total`, `errors`) |
+
+Notes: facility code and assigning-authority code are keys (add a new record instead of renaming); a facility create with an existing code needs `overwrite: true`; the facility "assigning authority" box creates an `HS.AssignAuth.Config` row (product behaviour, it stays when the facility is deleted). Lists return the product query's columns in camelCase.
+
+### Not built / limits
+
+- Hub web-service variants (`HS.UI.Hub.AssigningAuthorities` through `HS.Hub.HSWS.WebServices`, the audit event-type list): need a HealthShare Hub / audit service, absent on IRIS for Health.
+- The Facility "Roles" tab is hidden in the product page ("until facility based roles become supported"): accepted by the API (`roles`), no UI.
+- Editing a key (facility code, assigning authority code) in place; coded entries / services keep the product's own checks only.

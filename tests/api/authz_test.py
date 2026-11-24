@@ -101,6 +101,17 @@ WRITES = [
     ("POST", "/fhir/ZTNONE/endpoints/1/searchparams", {}, "HCMP_Config"),
     ("DELETE", "/fhir/ZTNONE/endpoints/1/searchparams/hcmp-patient-x", None, "HCMP_Config"),
     ("DELETE", "/fhir/ZTNONE/endpoints/1/transfers/1", None, "HCMP_Config"),
+    # --- M18 phase 7: HealthShare registries (unknown namespace -> 404 / licence -> 403, nothing really runs)
+    ("POST", "/hs/namespaces", {"name": "1bad"}, "HCMP_Config"),
+    ("POST", "/hs/ZTNONE/facilities", {}, "HCMP_Config"),
+    ("PUT", "/hs/ZTNONE/facilities/X", {}, "HCMP_Config"),
+    ("DELETE", "/hs/ZTNONE/facilities/X", None, "HCMP_Config"),
+    ("POST", "/hs/ZTNONE/oids", {}, "HCMP_Config"),
+    ("POST", "/hs/ZTNONE/oids/export", {}, "HCMP_Config"),
+    ("POST", "/hs/ZTNONE/oids/import", {"path": "/nonexistent"}, "HCMP_Config"),
+    ("POST", "/hs/ZTNONE/services", {}, "HCMP_Config"),
+    ("POST", "/hs/ZTNONE/services/parse-url", {"url": "http://x"}, "HCMP_Config"),
+    ("DELETE", "/hs/ZTNONE/xua/1", None, "HCMP_Config"),
     # --- M18 phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log)
     ("POST", "/interop/ZTNONE/schemas/HL7/import", {"xml": "<Category name=\"ZT\"/>"}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/schemas/HL7/ZT", None, "HCMP_Config"),
@@ -147,7 +158,7 @@ WRITES = [
 GETS_OPEN = ["/health", "/me", "/license/features"]
 GETS_VIEW = ["/processes", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
              "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs",
-             "/fhir/info", "/fhir/namespaces"]  # M18 phase 6 (Health/FHIR reads need HCMP_View)
+             "/fhir/info", "/fhir/namespaces", "/hs/info", "/hs/namespaces"]  # M18 phase 6 (Health/FHIR reads need HCMP_View)
 def NEEDS(p):
     return "HCMP_Security" if p.startswith("/encryption") else "HCMP_Mirror"
 

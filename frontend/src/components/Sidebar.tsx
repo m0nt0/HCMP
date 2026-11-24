@@ -23,6 +23,7 @@ export interface Leaf {
   requires?: FeatureName // license feature (GET /license/features); unlicensed = disabled + route guarded. Add it here for new entries.
   sub?: string // small sub-heading shown above the first leaf of each run (Interoperability groups its entries)
   needs?: Permission // HCMP resource (GET /me) needed to open the page; default HCMP_View. Missing = disabled + "Requires <resource>" tooltip
+  hideUnlicensed?: boolean // not licensed: the entry disappears (instead of being greyed out); the route stays guarded
 }
 
 /// The leaf that owns a route, for AppShell's route guard.
@@ -147,17 +148,29 @@ export const groups: Group[] = [
       { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability', sub: 'Tools' },
     ],
   },
-  // M18 phase 6: Health / FHIR. Shown when feature `fhir` is on AND the HSLIB namespace exists (isEnabled('fhir') checks both); never gated on healthShare.
+  // M18 phase 6/7: Health. The FHIR entries need feature `fhir` AND the HSLIB namespace, the "HealthShare" registries `healthShare` AND HSLIB
+  // (isEnabled checks both); each entry disappears when its feature is off, the section when none is left.
   {
     key: 'health',
     label: 'Health',
     icon: <ShieldIcon />,
     hideUnlicensed: true,
     leaves: [
-      { label: 'FHIR Servers', to: '/health/endpoints', requires: 'fhir' },
-      { label: 'FHIR Packages', to: '/health/packages', requires: 'fhir' },
-      { label: 'Repository Data', to: '/health/data', requires: 'fhir' },
-      { label: 'Maintenance', to: '/health/maintenance', requires: 'fhir' },
+      { label: 'FHIR Servers', to: '/health/endpoints', requires: 'fhir', hideUnlicensed: true },
+      { label: 'FHIR Packages', to: '/health/packages', requires: 'fhir', hideUnlicensed: true },
+      { label: 'Repository Data', to: '/health/data', requires: 'fhir', hideUnlicensed: true },
+      { label: 'Maintenance', to: '/health/maintenance', requires: 'fhir', hideUnlicensed: true },
+      { label: 'Foundation Namespaces', to: '/health/hs/namespaces', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Facility Registry', to: '/health/hs/facilities', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'OID Registry', to: '/health/hs/oids', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Assigning Authorities', to: '/health/hs/assigning-authorities', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Coded Entry Registry', to: '/health/hs/coded-entries', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Configuration Registry', to: '/health/hs/configuration', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Service Registry', to: '/health/hs/services', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'XUA Registry', to: '/health/hs/xua', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Trusted RSA Keys', to: '/health/hs/rsa-keys', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'FHIR CSP Configuration', to: '/health/hs/fhir-csp', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
+      { label: 'Audit Exclusions', to: '/health/hs/audit-exclusions', requires: 'healthShare', hideUnlicensed: true, sub: 'HealthShare' },
     ],
   },
   {
@@ -222,7 +235,7 @@ export function Sidebar({ drawerOpen, onClose, children }: { drawerOpen: boolean
         <span>Home</span>
       </Link>
 
-      {groups.filter((g) => !g.hideUnlicensed || isEnabled(license, g.leaves[0]?.requires)).map((group) => (
+      {groups.map((g) => ({ ...g, leaves: g.leaves.filter((l) => !l.hideUnlicensed || isEnabled(license, l.requires)) })).filter((g) => !g.hideUnlicensed || g.leaves.length > 0).map((group) => (
         <div key={group.key}>
           <button
             className={`groupbtn${group.key === current ? ' current' : ''}`}
