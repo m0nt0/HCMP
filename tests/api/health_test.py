@@ -512,8 +512,9 @@ try:
             dirs = [DB_DIR + "/" + db["resource"] + "/", db["versionPath"].rstrip("/") + "/" + db["version"] + "/"]
             mounted = safe_rm(DB_DIR, *dirs)
             check("own databases: dismounted before their folders were removed", mounted == [], mounted)
-            left = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\nwhile rs.Next() { if rs.Get("Directory")["' + DB_DIR + '" write "LEFT ",rs.Get("Directory"),! }\n')
-            check("own databases: dismounted and removed from the server", "LEFT" not in left, left[-300:])
+            left = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\nwhile rs.Next() { set d=rs.Get("Directory") if d["' + DB_DIR + '" { set o=##class(SYS.Database).%OpenId(d) write:($isobject(o)&&o.Mounted) "LEFT mounted ",d,! write:##class(%File).DirectoryExists(d) "LEFT folder ",d,! } }\n')
+            # a dismounted database stays in IRIS's in-memory list until the next restart: only mounted ones or folders count
+            check("own databases: dismounted and removed from the server", "LEFT" not in left, [x for x in left.splitlines() if x.startswith("LEFT")][:5])
 
     # =================================================================================== authorization of the new routes
     for m, p, bd in (("POST", "/endpoints/%s/export" % ID, {}), ("POST", "/endpoints/%s/import" % ID, {"path": "/x"}), ("POST", "/endpoints/%s/searchparams" % ID, {}),
