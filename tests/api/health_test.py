@@ -99,6 +99,25 @@ def iris(ns, script):
     return p.stdout
 
 
+def safe_rm(*paths):
+    """Delete folders only when no database under them is still mounted. Removing the files of a MOUNTED database makes the
+    write daemon die on its next flush (it froze NODE1 once): dismount first, re-check, and leave anything still mounted.
+    Returns the directories that are still mounted (so nothing under them was removed)."""
+    still = []
+    for p in paths:
+        p = p.rstrip("/") + "/"
+        out = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\n'
+                   'while rs.Next() { set d=rs.Get("Directory") continue:$e(d,1,' + str(len(p)) + ')\'="' + p + '"  '
+                   'set o=##class(SYS.Database).%OpenId(d) if $isobject(o),o.Mounted { do o.Dismount() set o=##class(SYS.Database).%OpenId(d) } '
+                   'write:($isobject(o)&&o.Mounted) "MOUNTED ",d,! }\n')
+        m = [x[8:] for x in out.splitlines() if x.startswith("MOUNTED ")]
+        if m:
+            still += m
+        else:
+            sh("rm -rf '%s'" % p.rstrip("/"))
+    return still
+
+
 def xfer_done(eid, key):
     """Poll one export/import transfer until it is not running."""
     def f():
@@ -117,7 +136,9 @@ def cleanup():
             job_done(r["job"]["job_key"])
     ct = os.environ.get("HCMP_CONTAINER")
     if ct:
-        sh("rm -rf %s %s-obs %s" % (EXPORT_DIR, EXPORT_DIR, DB_DIR))
+        sh("rm -rf %s %s-obs" % (EXPORT_DIR, EXPORT_DIR))  # export files only, never a database folder
+        left_mounted = safe_rm(DB_DIR)
+        if left_mounted: print("WARNING: databases still mounted under %s, folder kept: %s" % (DB_DIR, left_mounted))
         for _ in range(3):  # the product's UnInstall needs a second pass before the namespace is gone (and %SYS.Namespace:Exists is unreliable in HSLIB)
             subprocess.run(["docker", "exec", "-i", ct, "iris", "session", "iris", "-U", "HSLIB"], text=True, capture_output=True,
                            input='set sc=##class(HS.Util.Installer.ConfigItem).UnInstall("%s",1)\nhalt\n' % NS)
@@ -127,7 +148,9 @@ def cleanup():
         print("cleanup foundation namespace:", "ok" if not any(x["name"] == NS for x in call("GET", "/namespaces")[1]) else "NAMESPACE %s STILL THERE" % NS)
         # the product renames the namespace database's IRIS.DAT (650 MB and more) instead of deleting it: remove the folder
         if not any(x["name"] == NS for x in call("GET", "/namespaces")[1]):
-            sh("rm -rf /usr/irissys/mgr/%s /usr/irissys/mgr/HS.Util.Installer.%s-*.log" % (NS, NS))
+            left_mounted = safe_rm("/usr/irissys/mgr/%s" % NS)
+            if left_mounted: print("WARNING: databases still mounted under /usr/irissys/mgr/%s, folder kept: %s" % (NS, left_mounted))
+            sh("rm -f /usr/irissys/mgr/HS.Util.Installer.%s-*.log" % NS)
 
 try:
     # =================================================================================== licensing / gating
@@ -487,8 +510,8 @@ try:
             # the product removes the databases from the configuration but leaves them mounted with their files: dismount, then delete the folders
             # (deleting files of a mounted database leaves a stale mount behind until the next restart)
             dirs = [DB_DIR + "/" + db["resource"] + "/", db["versionPath"].rstrip("/") + "/" + db["version"] + "/"]
-            iris("%SYS", 'do $system.Security.Login("_SYSTEM","sys")\n' + "".join('set d=##class(SYS.Database).%%OpenId("%s",,.sc) if $isobject(d) { do d.Dismount() do d.Delete() }\n' % x for x in dirs))
-            sh("rm -rf %s %s" % (DB_DIR, " ".join("'%s'" % x for x in dirs)))
+            mounted = safe_rm(DB_DIR, *dirs)
+            check("own databases: dismounted before their folders were removed", mounted == [], mounted)
             left = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\nwhile rs.Next() { if rs.Get("Directory")["' + DB_DIR + '" write "LEFT ",rs.Get("Directory"),! }\n')
             check("own databases: dismounted and removed from the server", "LEFT" not in left, left[-300:])
 
