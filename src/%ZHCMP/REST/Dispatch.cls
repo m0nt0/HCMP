@@ -682,7 +682,7 @@ ClassMethod NamespacesModify(name As %String) As %Status
 
 ClassMethod NamespacesDelete(name As %String) As %Status
 {
-    set result = ##class(%ZHCMP.Portal.Namespaces).Delete(name, .sc)
+    set result = ##class(%ZHCMP.Portal.Namespaces).Delete(name, .sc, +..Body().%Get("removeDependents"))
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

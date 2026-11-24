@@ -52,18 +52,18 @@ for t in ("interoperability%20enabled", "POST%20productions"):
     msgs += " ".join(str(x.get("message")) for x in (a.get("rows", []) if isinstance(a, dict) else a))
 check("audited", "interoperability enabled in namespace " + NS in msgs and "POST productions" in msgs, msgs[:300])
 
-c, r = call("DELETE", "/namespaces/" + NS); check("cleanup namespace", c == 200, r)
-c, r = call("DELETE", "/databases/%s?deleteFile=1" % NS); check("cleanup database", c == 200, r)
-# enabling created the namespace's web apps (/csp/healthshare/<ns>...), which deleting the namespace does not remove; with
-# mirror config sync on, namespace and apps reached the members too, and sync never deletes there: clean all three nodes
+# delete with removeDependents: the namespace plus what IRIS leaves behind (the web apps the enable created, %EnsRole_*_<NS>)
 import api, urllib.parse
-for base in (api.BASE, "http://localhost:52774/api/hcmp", "http://localhost:52775/api/hcmp"):
+c, r = call("DELETE", "/namespaces/" + NS, {"removeDependents": True})
+gone = " ".join(r.get("removed", [])) if isinstance(r, dict) else ""
+check("delete with dependents: web apps and role removed", c == 200 and r.get("ok") and "web application /csp/healthshare/" + NS.lower() in gone.lower()
+      and "role %EnsRole_" in gone and not r.get("failed"), (c, r))
+left = [w["name"] for w in call("GET", "/applications")[1] if str(w.get("namespace", "")).upper() == NS]
+check("no web application of the namespace left", left == [], left)
+check("no %EnsRole_*_<NS> left", [x["name"] for x in call("GET", "/roles")[1] if x["name"].startswith("%EnsRole_") and x["name"].upper().endswith("_" + NS)] == [], "")
+c, r = call("DELETE", "/databases/%s?deleteFile=1" % NS); check("cleanup database", c == 200, r)
+# with mirror config sync on, namespace and apps reached the members too (sync never deletes there): same delete there
+for base in ("http://localhost:52774/api/hcmp", "http://localhost:52775/api/hcmp"):
     api.BASE = base
-    for w in call("GET", "/applications")[1] or []:
-        if str(w.get("name", "")).lower().startswith("/csp/healthshare/" + NS.lower()):
-            call("DELETE", "/applications/detail?name=" + urllib.parse.quote(w["name"], safe=""))
-    for r in call("GET", "/roles")[1] or []:  # %EnsRole_*_<NS>, also created by the enable
-        if r["name"].startswith("%EnsRole_") and r["name"].endswith("_" + NS):
-            call("DELETE", "/roles/" + urllib.parse.quote(r["name"], safe=""))
-    call("DELETE", "/namespaces/" + NS); call("DELETE", "/databases/%s?deleteFile=1" % NS)
+    call("DELETE", "/namespaces/" + NS, {"removeDependents": True}); call("DELETE", "/databases/%s?deleteFile=1" % NS)
 print("%d/%d passed" % (passed, passed + failed))

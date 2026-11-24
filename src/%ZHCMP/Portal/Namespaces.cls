@@ -73,10 +73,43 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
 
-ClassMethod Delete(name As %String, Output sc As %Status) As %DynamicObject
+/// removeDependents: also delete what IRIS leaves behind when a namespace goes - the web applications whose namespace it
+/// is (e.g. /csp/healthshare/<ns>... created when interoperability was enabled) and the %EnsRole_<kind>_<NS> roles.
+/// Done only after the namespace itself was deleted; what was removed (or failed) is returned.
+ClassMethod Delete(name As %String, Output sc As %Status, removeDependents As %Boolean = 0) As %DynamicObject
 {
+    set ns = $ZCONVERT(name, "U"), apps = [], roles = []
+    if removeDependents {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Applications WHERE UPPER(NameSpace) = ?", ns)
+        while rs.%Next() { do apps.%Push(rs.%Get("Name")) }
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Roles WHERE Name %STARTSWITH '%EnsRole_'")
+        // the part after %EnsRole_<kind>_ must be exactly this namespace (not one ending like it)
+        while rs.%Next() { do:($ZCONVERT($PIECE(rs.%Get("Name"), "_", 3, *), "U") = ns) roles.%Push(rs.%Get("Name")) }
+    }
     set sc = ##class(Config.Namespaces).Delete(name)
-    quit {"name": (name), "ok": ($$$ISOK(sc))}
+    set result = {"name": (name), "ok": ($$$ISOK(sc))}
+    quit:('removeDependents || $$$ISERR(sc)) result
+    set removed = [], failed = []
+    set it = apps.%GetIterator()
+    while it.%GetNext(, .a) {
+        set dsc = ##class(Security.Applications).Delete(a)
+        if $$$ISOK(dsc) { do removed.%Push("web application " _ a) } else { do failed.%Push("web application " _ a _ ": " _ $SYSTEM.Status.GetErrorText(dsc)) }
+    }
+    set it = roles.%GetIterator()
+    while it.%GetNext(, .r) {
+        set dsc = ##class(Security.Roles).Delete(r)
+        if $$$ISOK(dsc) { do removed.%Push("role " _ r) } else { do failed.%Push("role " _ r _ ": " _ $SYSTEM.Status.GetErrorText(dsc)) }
+    }
+    if removed.%Size() do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "config", "namespace " _ name _ " deleted, with " _ removed.%Size() _ " dependent object(s): " _ $EXTRACT(..Join(removed), 1, 900), "")
+    do result.%Set("removed", removed), result.%Set("failed", failed)
+    quit result
+}
+
+ClassMethod Join(arr As %DynamicArray) As %String [ Private ]
+{
+    set s = "", it = arr.%GetIterator()
+    while it.%GetNext(, .v) { set s = s _ $SELECT(s '= "": ", ", 1: "") _ v }
+    quit s
 }
 
 }

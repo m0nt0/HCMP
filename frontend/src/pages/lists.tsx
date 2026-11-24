@@ -377,7 +377,18 @@ export function NamespacesPage() {
       breadcrumb="System Administration / Configuration / Namespaces"
       title="Namespaces"
       description="Logical groupings of globals and routines. Built-in namespaces are protected."
-      api={restCrud<Namespace>('/namespaces')}
+      api={{
+        ...restCrud<Namespace>('/namespaces'),
+        remove: (key, removeDependents) =>
+          apiFetch(`/namespaces/${encodeURIComponent(key)}`, {
+            method: 'DELETE',
+            body: removeDependents ? JSON.stringify({ removeDependents: true }) : undefined,
+          }),
+      }}
+      deleteOption={{
+        label:
+          'Also remove what IRIS leaves behind: the web applications that use this namespace (e.g. /csp/healthshare/<namespace>…, created when interoperability was enabled) and its %EnsRole_…_<namespace> roles. Its databases are not touched.',
+      }}
       rowKey={(r) => r.name}
       isProtected={(r) => r.name.startsWith('%') || SYSTEM_NAMESPACES.has(r.name.toUpperCase())}
       columns={[
