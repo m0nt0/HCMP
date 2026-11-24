@@ -376,6 +376,15 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/fhir/:ns/endpoints/:id/search" Method="GET" Call="HlSearch"/>
 <Route Url="/fhir/:ns/endpoints/:id/reindex" Method="POST" Call="HlReindex"/>
 <Route Url="/fhir/:ns/endpoints/:id/reindex" Method="DELETE" Call="HlReindexStop"/>
+<Route Url="/fhir/:ns/endpoints/:id/searchparams" Method="GET" Call="HlSearchParams"/>
+<Route Url="/fhir/:ns/endpoints/:id/searchparams" Method="POST" Call="HlSearchParamAdd"/>
+<Route Url="/fhir/:ns/endpoints/:id/searchparams/:spid" Method="DELETE" Call="HlSearchParamDelete"/>
+<Route Url="/fhir/:ns/endpoints/:id/transfers" Method="GET" Call="HlTransfers"/>
+<Route Url="/fhir/:ns/endpoints/:id/transfers/:key" Method="GET" Call="HlTransfer"/>
+<Route Url="/fhir/:ns/endpoints/:id/transfers/:key" Method="DELETE" Call="HlTransferCancel"/>
+<Route Url="/fhir/:ns/endpoints/:id/export" Method="POST" Call="HlExport"/>
+<Route Url="/fhir/:ns/endpoints/:id/import" Method="POST" Call="HlImport"/>
+<Route Url="/fhir/:ns/endpoints/:id/import/upload" Method="POST" Call="HlImportUpload"/>
 <Route Url="/fhir/:ns/jobs" Method="GET" Call="HlJobs"/>
 <Route Url="/fhir/:ns/jobs/:key" Method="GET" Call="HlJob"/>
 <Route Url="/fhir/:ns/packages" Method="GET" Call="HlPackages"/>
@@ -2573,7 +2582,7 @@ ClassMethod InteropDTLs(ns As %String) As %Status
 ClassMethod HealthReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
 {
     if $$$ISERR(sc) {
-        set text = $SYSTEM.Status.GetErrorText(sc)
+        set text = ##class(%ZHCMP.Portal.Health).ErrorText(sc)
         set %response.Status = $SELECT(text [ "not licensed": "403 Forbidden", text [ "not found": "404 Not Found", 1: "400 Bad Request")
         write {"error": (text)}.%ToJSON()
         quit $$$OK
@@ -2593,6 +2602,7 @@ ClassMethod HealthAudit(result) [ Private ]
     set ns = $PIECE(tail, "/", 1), msg = %request.Method _ " " _ tail
     if ns = "namespaces" set ns = $SELECT($ISOBJECT(result): result.%Get("name"), 1: "")
     if $ISOBJECT(result) && (result.%Get("url") '= "") set msg = msg _ " url=" _ result.%Get("url")
+    if $ISOBJECT(result) && (result.%Get("path") '= "") set msg = msg _ " path=" _ result.%Get("path")
     if %request.Get("action") '= "" set msg = msg _ " action=" _ %request.Get("action")
     do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "health", $EXTRACT(msg, 1, 1000), ns)
 }
@@ -2667,6 +2677,56 @@ ClassMethod HlReindex(ns As %String, id As %String) As %Status
 ClassMethod HlReindexStop(ns As %String, id As %String) As %Status
 {
     quit ..HealthReply(##class(%ZHCMP.Portal.Health).StopReindex(ns, id, .sc), sc)
+}
+
+ClassMethod HlSearchParams(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).SearchParams(ns, id, %request.Get("type"), .sc), sc)
+}
+
+ClassMethod HlSearchParamAdd(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).AddSearchParam(ns, id, ..Body(), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlSearchParamDelete(ns As %String, id As %String, spid As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).RemoveSearchParam(ns, id, spid, .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlTransfers(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).Transfers(ns, id, .sc), sc)
+}
+
+ClassMethod HlTransfer(ns As %String, id As %String, key As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).Transfer(ns, id, key, .sc), sc)
+}
+
+ClassMethod HlTransferCancel(ns As %String, id As %String, key As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).CancelTransfer(ns, id, key, .sc), sc)
+}
+
+ClassMethod HlExport(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).StartExport(ns, id, ..Body(), .sc), sc, "202 Accepted")
+}
+
+ClassMethod HlImport(ns As %String, id As %String) As %Status
+{
+    quit ..HealthReply(##class(%ZHCMP.Portal.Health).StartImport(ns, id, ..Body().%Get("path"), .sc), sc, "202 Accepted")
+}
+
+/// Multipart field `file`: one FHIR file (resource, Bundle, .ndjson, .xml); read by the product's DataLoader from a staged copy.
+ClassMethod HlImportUpload(ns As %String, id As %String) As %Status
+{
+    set up = ##class(%ZHCMP.Portal.Certificates).Upload(.sc)
+    if $$$ISERR(sc) quit ..HealthReply({}, sc)
+    set result = ##class(%ZHCMP.Portal.Health).StartImport(ns, id, up.path, .sc)
+    do ##class(%File).Delete(up.path)
+    quit ..HealthReply(result, sc, "202 Accepted")
 }
 
 ClassMethod HlJobs(ns As %String) As %Status

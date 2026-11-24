@@ -29,10 +29,35 @@ Handlers do `new $NAMESPACE` + `%ZHCMP.Portal.Health:Enter` (licence, namespace 
 | `GET .../endpoints/:id/counts` | resources per type (`rsrc_count`, `table_stats`) |
 | `GET .../endpoints/:id/search?type=&query=` | search tester: one GET through `HS.FHIRServer.Service:DispatchRequest` (server side, no HTTP); `{status, resource}` |
 | `POST/DELETE .../endpoints/:id/reindex` | start (`{types:[]}` or empty = changed tables) / stop a reindex (`^HS.Reindex`, `Index:upgradeRepoMDVersionEx` in a job) |
+| `GET .../endpoints/:id/searchparams?type=` | resource types of the endpoint, the search parameters of `type` and all custom ones (`custom: true`, `package`), from the endpoint's own schema (`HS.FHIRServer.Service:EnsureInstance(id).Schema`, `HS.FHIRMeta.API:NextSearchParam*`) |
+| `POST .../endpoints/:id/searchparams`, `DELETE .../searchparams/:id` | add `{code, resourceType, type, expression, description}` / remove a custom search parameter (job, 202; see "Search parameters") |
+| `POST .../endpoints/:id/export` `{types[], path}` | bulk export to NDJSON files in a server folder (background job, 202, `{key, path}`) |
+| `POST .../endpoints/:id/import` `{path}`, `POST .../import/upload` (multipart `file`) | bulk import from a server file/folder or an uploaded file (background job, 202) |
+| `GET .../endpoints/:id/transfers[/:key]`, `DELETE .../transfers/:key` | export/import state and progress (poll) / cancel |
 | `GET .../jobs[/:key]` | endpoint jobs / one job (`status` pending, running, complete, error) |
 | `GET/DELETE .../packages[/:id]`, `POST .../packages/import`, `POST .../packages/upload` | installed packages; delete (refused while in use / depended on); import `{path}` of a server `.tgz` or unpacked folder; multipart upload of a `.tgz` (unpacked with `tar`, copied to `<globals db>/fhir_packages/<id>/` like the product's own upload, then `NpmLoader:importPackages`) |
 
 Authorization and audit: doc/authorization.md ("Health / FHIR").
+
+## Bulk export and import
+
+Both are background jobs (never a blocked request); their records live in `^IRIS.Temp.HCMPHealth("xfer", ns, serviceId, key)` (cleared at restart, newest 30 kept per endpoint), the SPA (Repository Data) polls every 2 s. One transfer at a time per endpoint.
+
+- **Export** reads the endpoint through the server's own API (`HS.FHIRServer.Service:DispatchRequest`, `_count=500` and the bundle's `next` links, exactly what the search tester does) and writes one `<ResourceType>.ndjson` per type (default: every type holding data, from the product's `EndpointMetrics`) to a server folder (`path`, default `<mgr>/export/hcmp-fhir/<ns>-<id>-<key>/`). Current versions only, no history. **The product's Bulk FHIR Coordinator (`HS.BulkFHIR.*`, `$export`) was investigated and not used**: the FHIR endpoint itself answers `$export` with "operation not supported"; the coordinator is a separate service with its own web applications, which fetches from the endpoint over HTTP (`PureFHIR` adapter -> `HS.BulkFHIR.Fetch.Util.RestClient`) with its own credentials, so it needs an HTTP route from the server to itself that a locked-down instance does not have. Cancel sets a flag the worker checks after each page.
+- **Import** is `HS.FHIRServer.Tools.DataLoader:Job` (resources, Bundles, NDJSON, XML from a folder; status/cancel through `DataLoader:Status`/`Cancel`; resources with an id are created or replaced). A single file (upload or server path) is copied to a temp folder `<mgr>/temp/hcmpfhir-in<guid>` that the loader deletes itself (`pCleanUp`). The loader's per-file errors (`<file>||<line>`, message with the `<HSFHIRErr>` tag stripped) are listed in the transfer; the job is `complete` with `errorCount` > 0 when only some resources failed.
+- Server paths: absolute, no `..`, no control characters or `"<>|?*;` (`Health:ServerPath`); the same trust as the package import by path, i.e. HCMP_Config. Audit lines carry `path=`.
+
+## Search parameters
+
+A custom search parameter is a `SearchParameter` resource in a one-file NPM package `hcmp.sp.<id>@1.0.0` (`id` = `hcmp-<resourcetype>-<code>`, canonical url `http://hcmp.local/SearchParameter/<id>`, which is how the list tells custom ones from package ones), the product's own extension mechanism: HCMP builds the folder, imports it with `NpmLoader:importPackages` (the package import code) and adds it to the endpoint's metadata set (`AddPackages` -> `Utils:UpdateEndpoint` job). Then the resource type must be reindexed (`POST .../reindex {types:[type]}`, HCMP_Operate; the SPA does it when the job is done). Remove = metadata set without the package (job), then `DELETE /fhir/:ns/packages/hcmp.sp.<id>@1.0.0` (refused while the job runs; the SPA chains both). Checks: code `[a-z][a-z0-9-]{0,39}`, type string/token/date/number/reference/quantity/uri, resource type known to the endpoint, code not yet used on that type, FHIRPath expression starts with `<ResourceType>.`. Not covered: reference targets, composite parameters, validating the FHIRPath expression (the product indexes what it can evaluate).
+
+## Own databases for an endpoint
+
+The create form's resource and version database fields (`rsrcDb`, `verDb`) take a **local database name** (the new databases are created in that database's parent directory) or a **full directory path**; they are passed as `rsrc_db_location` / `ver_db_location` of `Utils:AddEndpoint`. The product (`HS.FHIRServer.API.RepoManager:CreateRepo` -> `createFHIRDatabase`) always creates NEW databases `<NS><key>R` / `<NS><key>V` in a folder of that name inside the given directory, maps the repo's search/resource globals to the first and the version globals to the second, and creates them mirrored when the namespace's globals database is. Empty = the namespace's default database. The detail page and `GET .../endpoints/:id` (`databases`) show the names. **Deleting the endpoint removes the databases from the configuration, but the database files and folder stay on disk** (product behaviour) - remove them by hand.
+
+## Readable product errors
+
+The product's messages use the message domain `HSFHIRErr`, which is loaded in HSLIB and the foundation namespaces but not in `%SYS`, where HCMP runs: `GetErrorText` there gives "Unknown status code: <HSFHIRErr>Name (args)". `Health:ErrorText(sc)` formats the status in HSLIB and strips the `<HSFHIRErr>` tag, and `Dispatch:HealthReply` uses it for every error of `/fhir/*`.
 
 ## What delete removes
 
@@ -43,9 +68,11 @@ Authorization and audit: doc/authorization.md ("Health / FHIR").
 ## Not built / limits
 
 - Package download from a registry (Simplifier.net etc.) needs internet: not offered (the product route exists: `Utils:InstallPackagesAndDependencies`). Import is `.tgz` upload or a server path.
-- Bulk FHIR export/import (`HS.FHIRServer.Tools.DataLoader`) and the endpoint-level search-parameter editor are not covered; only reindex (maintenance) is.
-- Own databases for an endpoint (`rsrc_db_location`/`ver_db_location`) are not offered in the create form: data go to the namespace's default database.
-- Product error texts from the message domain `HSFHIRErr` come out as "Unknown status code: <HSFHIRErr>Name (args)" (the domain is not loaded in %SYS).
+- Bulk export is HCMP's own reader over the endpoint's server API (current versions as NDJSON), not the product's Bulk FHIR Coordinator (see "Bulk export and import"); no `$export` filters (`_since`, `_typeFilter`), no history, no Binary/attachment handling. A transfer record does not survive an instance restart (the files do).
+- Custom search parameters: no reference targets / composites, no editing in place (remove and add again), the removed parameter's columns stay in the search tables until the next full reindex.
+- Own databases: files stay on disk after the endpoint is deleted; no choice of an existing database (the product only creates new ones).
+- Job records of the product (`Jobs`, the `error` of a failed job) are shown as the product stored them (the job runs in the foundation namespace, where the message domain is loaded; not verified with an `HSFHIRErr` failure); only the direct REST errors are re-formatted by HCMP.
+- Resource and version databases need different locations (same directory: the product's AddEndpoint job failed with "No such directory" in the lab).
 - The default endpoint URL the form proposes gets a suffix (`r4a`, `r4b`) when the product still holds a finished job record for the plain URL.
 - Resource memory: a fresh FHIR namespace plus endpoint grows a database by about 650 MB in seconds; on a Docker host with little memory use a small global buffer (the lab instance had `globals=0,0,300,0,0,0`).
 

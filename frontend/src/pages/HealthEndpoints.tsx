@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { RefInput } from '../components/RefInput'
 import { DataTable } from '../components/DataTable'
 import { notify } from '../components/Notice'
 import { ChipList, PageHeader, RowMenu, StatusPill } from '../components/ui'
@@ -226,7 +227,7 @@ interface Setup {
 
 function CreateDialog({ ns, onClose, onDone }: { ns: string; onClose: () => void; onDone: () => void }) {
   const setup = useApi<Setup>(`/fhir/${enc(ns)}/setup`)
-  const [f, setF] = useState({ name: '', core: '', url: '', strategy: '', oauth: '' })
+  const [f, setF] = useState({ name: '', core: '', url: '', strategy: '', oauth: '', rsrcDb: '', verDb: '' })
   const [extra, setExtra] = useState<string[]>([])
   const d = setup.data
   const cores = Object.keys(d?.defaults.urls ?? {})
@@ -245,7 +246,7 @@ function CreateDialog({ ns, onClose, onDone }: { ns: string; onClose: () => void
       save={async () => {
         const r = await apiFetch<{ url: string }>(`/fhir/${enc(ns)}/endpoints`, {
           method: 'POST',
-          body: JSON.stringify({ name, url, strategy, metadataSet: [core, ...extra.filter((x) => customs.includes(x))], oauthClientName: f.oauth }),
+          body: JSON.stringify({ name, url, strategy, metadataSet: [core, ...extra.filter((x) => customs.includes(x))], oauthClientName: f.oauth, rsrcDb: f.rsrcDb.trim(), verDb: f.verDb.trim() }),
         })
         notify(`Creating ${r.url}: it runs as a background job (about 20 seconds).`)
         onDone()
@@ -298,8 +299,14 @@ function CreateDialog({ ns, onClose, onDone }: { ns: string; onClose: () => void
               ))}
             </datalist>
           </Field>
+          <Field label="Resource database (optional)" id="fe-rdb">
+            <RefInput id="fe-rdb" kind="localDatabase" create="location" className="input mono" value={f.rsrcDb} placeholder="default: namespace database" onChange={(v) => setF({ ...f, rsrcDb: v })} />
+          </Field>
+          <Field label="Version database (optional)" id="fe-vdb">
+            <RefInput id="fe-vdb" kind="localDatabase" create="location" className="input mono" value={f.verDb} placeholder="default: namespace database" onChange={(v) => setF({ ...f, verDb: v })} />
+          </Field>
           <p className="dim" style={{ margin: 0, fontSize: 13 }}>
-            The endpoint is created in the foundation namespace {ns} by a background job; its data go to that namespace's default database.
+            The endpoint is created in the foundation namespace {ns} by a background job. With a resource and/or version database chosen the product creates new databases for them next to the chosen database (or in the directory you type, a full path); empty = the data go to the namespace's default database.
           </p>
         </>
       )}
@@ -375,6 +382,7 @@ interface Detail {
   metricsError?: string
   jobs: Job[]
   reindexTables: string[]
+  databases?: { resource: string; version: string; resourcePath: string; versionPath: string }
 }
 
 const NUMERIC = /^-?\d+$/
@@ -445,8 +453,9 @@ export function HealthEndpointDetailPage() {
               <dd style={{ margin: 0 }}><ChipList items={set} max={6} /></dd>
               <dt className="dim">Databases</dt>
               <dd className="mono" style={{ margin: 0, overflowWrap: 'anywhere' }}>
-                {e.rsrc_db_location || 'namespace default database'}
-                {e.ver_db_location ? ` / ${e.ver_db_location}` : ''}
+                {api.data.databases?.resource || api.data.databases?.version
+                  ? `${api.data.databases.resource || 'namespace default'} (resources) / ${api.data.databases.version || 'namespace default'} (versions)`
+                  : 'namespace default database'}
               </dd>
               <dt className="dim">Resources</dt>
               <dd style={{ margin: 0 }}>
