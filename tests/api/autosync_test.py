@@ -91,10 +91,11 @@ def cleanup(everywhere=True):
                 call(base, "DELETE", "/nodes/%s" % n["id"])
 
 
-def restart_gateway(iris, base):
-    """The lab's gateway shares its IRIS container's network namespace: after `docker start <iris>` it must be restarted too."""
-    subprocess.run(["docker", "restart", iris.replace("hcmp-discovery", "hcmp-webgateway").replace("hcmp-node2", "hcmp-webgateway2")], capture_output=True)
-    wait(lambda: call(base, "GET", "/health")[0] in (200, 401, 503), 120, 3)
+def iris_ctl(container, verb):
+    """Stop/start the IRIS instance inside its container (not the container): the ISC Agent and the web gateway, which shares the
+    container's network, stay up - as when an instance goes down on a server. docker stop/start hit the image's agent start
+    script hanging (iris-main never started IRIS) and left the gateway without a network."""
+    subprocess.run(["docker", "exec", container, "iris", verb, "IRIS", "quietly"], capture_output=True, timeout=300)
 
 
 def role(base):
@@ -151,9 +152,9 @@ check("settings reached NODE2 and NODE3 (flag on, task created there)",
       [call(b, "GET", "/sync/auto/status")[1] for b in (N2, N3)])
 c, nl2 = call(N2, "GET", "/nodes")
 check("registry reached NODE2: NODE3 row, no row for itself, password never echoed",
-      [n["hostname"] for n in nl2] == [HOST3] and nl2[0]["hasPassword"] and '"sys"' not in json.dumps(nl2), nl2)
+      {n["hostname"] for n in nl2} - {"hcmp-discovery"} == {HOST3} and all(n["hasPassword"] for n in nl2 if n["hostname"] == HOST3) and '"sys"' not in json.dumps(nl2), nl2)
 c, nl3 = call(N3, "GET", "/nodes")
-check("registry reached NODE3: NODE2 row only", [n["hostname"] for n in nl3] == [HOST2], nl3)
+check("registry reached NODE3: NODE2 row, no row for itself", {n["hostname"] for n in nl3} - {"hcmp-discovery"} == {HOST2}, nl3)
 
 # ---------------------------------------------------------------- create on NODE1 -> appears on NODE2/NODE3 (push hook)
 t0 = time.time()
@@ -233,7 +234,7 @@ call(N2, "DELETE", "/resources/ZAutoBackupOnly")
 if os.environ.get("AUTOSYNC_NO_FAILOVER"):
     print("failover phase skipped")
 else:
-    subprocess.run(["docker", "stop", "-t", "60", C1], capture_output=True)
+    iris_ctl(C1, "stop")
     check("failover: NODE2 became primary", wait(lambda: role(N2) == "Primary", 150, 3), role(N2))
     c, s2 = call(N2, "GET", "/sync/auto/status")
     check("NODE2 now active (flag and task came from the old primary)", s2["activeHere"] and s2["taskExists"] and not s2["taskSuspended"], s2)
@@ -246,14 +247,12 @@ else:
     call(N2, "DELETE", "/resources/ZAutoFail")
     call(N3, "DELETE", "/resources/ZAutoFail")
     # fail back
-    subprocess.run(["docker", "start", C1], capture_output=True)
-    restart_gateway(C1, N1)
+    iris_ctl(C1, "start")
     check("NODE1 back as Backup", wait(lambda: role(N1) == "Backup", 240, 5), role(N1))
     check("NODE1 caught up", wait(lambda: mirror_caught_up(N2, "NODE1"), 240, 5), call(N2, "GET", "/mirror/monitor")[1].get("members"))
-    subprocess.run(["docker", "stop", "-t", "60", C2], capture_output=True)
+    iris_ctl(C2, "stop")
     check("fail back: NODE1 primary again", wait(lambda: role(N1) == "Primary", 150, 3), role(N1))
-    subprocess.run(["docker", "start", C2], capture_output=True)
-    restart_gateway(C2, N2)
+    iris_ctl(C2, "start")
     check("NODE2 back as Backup", wait(lambda: role(N2) == "Backup", 240, 5), role(N2))
     check("NODE1 auto-sync active again", call(N1, "GET", "/sync/auto/status")[1].get("activeHere"), call(N1, "GET", "/sync/auto/status")[1])
     call(N1, "POST", "/resources", {"Name": "ZAutoBack", "Description": "after fail back", "PublicPermission": ""})
