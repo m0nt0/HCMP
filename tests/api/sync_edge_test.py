@@ -8,8 +8,8 @@ import api
 N1 = os.environ.get("HCMP_BASE", "http://localhost:52773/api/hcmp")
 N2 = os.environ.get("HCMP_BACKUP", "http://localhost:52774/api/hcmp")
 N3 = os.environ.get("HCMP_ASYNC", "http://localhost:52775/api/hcmp")
-HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-webgateway2")
-HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-webgateway3")
+HOST2 = os.environ.get("HCMP_NODE2_HOST", "hcmp-node2")
+HOST3 = os.environ.get("HCMP_NODE3_HOST", "hcmp-node3")
 C1, C2, C3 = (os.environ.get("HCMP_C1", "hcmp-discovery"), os.environ.get("HCMP_C2", "hcmp-node2"), os.environ.get("HCMP_C3", "hcmp-node3"))
 MGR = "/usr/irissys/mgr/"
 q = urllib.parse.quote

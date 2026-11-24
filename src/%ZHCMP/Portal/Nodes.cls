@@ -207,10 +207,23 @@ ClassMethod Test(id As %String, Output sc As %Status, quiet As %Boolean = 0) As 
         set info = ..Call(node, "GET", "/sync/settings", , .isc, .icode)
         if $$$ISOK(isc) {
             set node.MirrorRole = $SELECT(info.role = "": "Unknown", 1: info.role)
-            set:(info.memberName '= "") node.MirrorMemberName = info.memberName
+            if info.memberName '= "" {
+                // a mirror member is registered once: another row (e.g. a gateway alias of the same instance) already carries this name
+                set member = info.memberName, other = ""
+                &sql(SELECT TOP 1 Hostname || ':' || WebServerPort INTO :other FROM %ZHCMP_Data.Node WHERE MirrorMemberName = :member AND ID <> :id)
+                if $GET(other) '= "" {
+                    set hsc = $$$ERROR($$$GeneralError, "this is mirror member " _ member _ ", already registered as " _ other)
+                } else {
+                    set node.MirrorMemberName = member
+                }
+            }
         }
         // node-to-node calls (/sync/*, /install/*) need HCMP_Mirror on the node's account (doc/authorization.md)
-        set node.LastSyncStatus = $SELECT($GET(icode) = 403: "Connection OK, but the node's account lacks HCMP_Mirror (needed for sync)", 1: "Connection OK")
+        if $$$ISERR($GET(hsc, $$$OK)) {
+            set node.HCMPInstalled = 0, node.LastSyncStatus = "Connection failed"
+        } else {
+            set node.LastSyncStatus = $SELECT($GET(icode) = 403: "Connection OK, but the node's account lacks HCMP_Mirror (needed for sync)", 1: "Connection OK")
+        }
     } else {
         set node.HCMPInstalled = 0
         // gateway answered but no HCMP app (404) = needs install; transport error/401 = nothing learned
@@ -271,7 +284,12 @@ ClassMethod AutoRegister(enc As %String = "", service As %Boolean = 0, actor As 
     lock +^%ZHCMP.AutoReg("run"):0
     quit:'$TEST added
     try {
-        set now = $ZDATETIME($HOROLOG, -2), it = ..Suggestions().%GetIterator()
+        // registered nodes without a member name yet: learn it first, so a member is never registered again under another host name
+        &sql(DECLARE c CURSOR FOR SELECT ID INTO :nid FROM %ZHCMP_Data.Node WHERE MirrorMemberName IS NULL OR MirrorMemberName = '')
+        &sql(OPEN c)
+        for { &sql(FETCH c) quit:SQLCODE  do ..Test(nid, .tsc, 1) }
+        &sql(CLOSE c)
+        set now = $ZDATETIME($HOROLOG, -2), it =..Suggestions().%GetIterator()
         while it.%GetNext(, .s) {
             continue:(s.registered || (s.address = ""))
             continue:((now - $GET(^%ZHCMP.AutoReg(s.memberName))) < 600)
