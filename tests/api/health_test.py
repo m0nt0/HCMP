@@ -85,6 +85,28 @@ def upload(path, name, data):
         return e.code, json.loads(e.read() or "null")
 
 
+CT = os.environ.get("HCMP_CONTAINER")
+EXPORT_DIR, DB_DIR = "/tmp/hcmp-ztfhir-export", "/tmp/hcmp-ztfhir-own"
+
+
+def sh(cmd):
+    """A shell command inside the lab container (server side files)."""
+    return subprocess.run(["docker", "exec", CT, "bash", "-c", cmd], text=True, capture_output=True).stdout
+
+
+def iris(ns, script):
+    p = subprocess.run(["docker", "exec", "-i", CT, "iris", "session", "iris", "-U", ns], text=True, capture_output=True, input=script + "halt\n")
+    return p.stdout
+
+
+def xfer_done(eid, key):
+    """Poll one export/import transfer until it is not running."""
+    def f():
+        c, t = call("GET", "%s/endpoints/%s/transfers/%s" % (B, eid, key))
+        return t if c == 200 and t["state"] != "running" else None
+    return wait("transfer %s" % key, f, 300, 1)
+
+
 def cleanup():
     for u in ("zt_hv", "zt_ho"):
         call("DELETE", "/users/" + u)
@@ -95,11 +117,17 @@ def cleanup():
             job_done(r["job"]["job_key"])
     ct = os.environ.get("HCMP_CONTAINER")
     if ct:
-        p = subprocess.run(["docker", "exec", "-i", ct, "iris", "session", "iris", "-U", "HSLIB"], text=True, capture_output=True,
-                           input='if ##class(%%SYS.Namespace).Exists("%s") set sc=##class(HS.Util.Installer.ConfigItem).UnInstall("%s",1) write "uninstall ",##class(%%SYS.Namespace).Exists("%s"),!\nhalt\n' % (NS, NS, NS))
-        # (HS.Util.Installer.Foundation:UnInstall is an empty override: the ConfigItem one does the work)
-        print("cleanup foundation namespace:", "ok" if "uninstall 0" in p.stdout or "uninstall" not in p.stdout else p.stdout[-300:])
-
+        sh("rm -rf %s %s-obs %s" % (EXPORT_DIR, EXPORT_DIR, DB_DIR))
+        for _ in range(3):  # the product's UnInstall needs a second pass before the namespace is gone (and %SYS.Namespace:Exists is unreliable in HSLIB)
+            subprocess.run(["docker", "exec", "-i", ct, "iris", "session", "iris", "-U", "HSLIB"], text=True, capture_output=True,
+                           input='set sc=##class(HS.Util.Installer.ConfigItem).UnInstall("%s",1)\nhalt\n' % NS)
+            # (HS.Util.Installer.Foundation:UnInstall is an empty override: the ConfigItem one does the work)
+            if not any(x["name"] == NS for x in call("GET", "/namespaces")[1]):
+                break
+        print("cleanup foundation namespace:", "ok" if not any(x["name"] == NS for x in call("GET", "/namespaces")[1]) else "NAMESPACE %s STILL THERE" % NS)
+        # the product renames the namespace database's IRIS.DAT (650 MB and more) instead of deleting it: remove the folder
+        if not any(x["name"] == NS for x in call("GET", "/namespaces")[1]):
+            sh("rm -rf /usr/irissys/mgr/%s /usr/irissys/mgr/HS.Util.Installer.%s-*.log" % (NS, NS))
 
 try:
     # =================================================================================== licensing / gating
@@ -111,13 +139,15 @@ try:
 
     # =================================================================================== foundation namespace
     cleanup()
+    if CT:
+        time.sleep(20)  # a namespace created right after the uninstall of the same name can fail ("Resource %DB_ZTFHIR does not exist")
     c, r = call("GET", "/fhir/namespaces")
     check("namespaces list", c == 200 and isinstance(r, list) and all({"name", "endpoints", "job"} <= set(x) for x in r), (c, r))
     c, r = call("POST", "/fhir/namespaces", {"name": "1bad name"})
     check("create namespace: invalid name -> 400", c == 400 and "Invalid" in r["error"], (c, r))
     c, r = call("POST", "/fhir/namespaces", {"name": "USER"})
     check("create namespace: existing one -> 400", c == 400 and "already exists" in r["error"], (c, r))
-    if any(x["name"] == NS for x in call("GET", "/fhir/namespaces")[1]):
+    if any(x["name"] == NS and x["job"].get("state") != "error" for x in call("GET", "/fhir/namespaces")[1]):
         check("foundation namespace %s already there (reused)" % NS, True)
     else:
         c, r = call("POST", "/fhir/namespaces", {"name": NS})
@@ -136,6 +166,10 @@ try:
 
     # =================================================================================== setup + create endpoint
     c, s = call("GET", B + "/setup")
+    if c != 200:
+        time.sleep(15)  # right after the namespace job the product may still be settling
+        c, s = call("GET", B + "/setup")
+    assert c == 200, (c, s)
     vs = s["settings"]["service_config_data"]
     check("setup offers packages, strategies and defaults", c == 200 and "hl7.fhir.r4.core@4.0.1" in vs["fhir_metadata_set"]["valueset"]
           and any("JsonAdvSQL" in x for x in vs["interactions_strategy_class"]["valueset"]) and s["defaults"]["urls"]["hl7.fhir.r4.core@4.0.1"].startswith("/csp/healthshare/ztfhir/fhir/r4"), (c, str(s)[:300]))  # r4a/r4b... when job records of an earlier run remain
@@ -287,6 +321,186 @@ try:
     c, r = call("POST", "/fhir/ZTNONE/endpoints/1/reindex", {})
     check("reindex: unknown namespace -> 404", c == 404, (c, r))
 
+    # =================================================================================== bulk import (upload + server path), bulk export
+    base_count = call("GET", "%s/endpoints/%s/counts" % (B, ID))[1]["rsrc_count"]
+    bundle = {"resourceType": "Bundle", "type": "transaction", "entry": [
+        {"resource": {"resourceType": "Patient", "id": "ztimp1", "name": [{"family": "Zimport", "text": "Nicky Zt"}]}, "request": {"method": "PUT", "url": "Patient/ztimp1"}},
+        {"resource": {"resourceType": "Patient", "id": "ztimp2", "name": [{"family": "Zimport", "given": ["Bea"]}]}, "request": {"method": "PUT", "url": "Patient/ztimp2"}},
+        {"resource": {"resourceType": "Observation", "id": "ztimpo", "status": "final", "code": {"text": "imported obs"}}, "request": {"method": "PUT", "url": "Observation/ztimpo"}}]}
+    c, r = upload(B + "/endpoints/%s/import/upload" % ID, "bundle.json", json.dumps(bundle).encode())
+    check("import: upload a Bundle -> 202 + key (background job)", c == 202 and r.get("key"), (c, r))
+    t = xfer_done(ID, r.get("key"))
+    check("import: finishes complete, 3 resources, no errors", t and t["state"] == "complete" and t["resources"] == 3 and t["errorCount"] == 0, t)
+    c, r = fhir("GET", "/Patient?family=Zimport")
+    check("import: the imported patients are readable through the endpoint", c == 200 and json.loads(r)["total"] == 2, (c, r[:200]))
+    c, r = fhir("GET", "/Observation/ztimpo")
+    check("import: the imported Observation is readable", c == 200 and "imported obs" in r, (c, r[:200]))
+    c, k = call("GET", "%s/endpoints/%s/counts" % (B, ID))
+    check("import: counts grew by 3", k["rsrc_count"] == base_count + 3, (k["rsrc_count"], base_count))
+    nd = b'{"resourceType":"Patient","id":"ztimp3","name":[{"family":"Zimport"}]}\n{"resourceType":"Patient","name":[{"family":"Noid"}]}\n'
+    c, r = upload(B + "/endpoints/%s/import/upload" % ID, "two.ndjson", nd)
+    t = xfer_done(ID, r.get("key"))
+    check("import: an NDJSON file with one bad resource reports the error readably", t and t["state"] == "complete" and t["errorCount"] == 1 and t["resources"] == 1
+          and "<HSFHIRErr>" not in json.dumps(t["errors"]) and "id" in t["errors"][0]["message"], t)
+    c, r = fhir("GET", "/Patient/ztimp3")
+    check("import: the good line of the NDJSON file was imported", c == 200, (c, r[:100]))
+    c, r = call("POST", "%s/endpoints/%s/import" % (B, ID), {"path": "/nonexistent/fhir-files"})
+    check("import by server path: missing -> 404", c == 404, (c, r))
+    c, r = call("POST", "%s/endpoints/%s/import" % (B, ID), {"path": "relative/dir"})
+    check("import by server path: relative path -> 400", c == 400 and "absolute" in r["error"], (c, r))
+    c, r = call("POST", "%s/endpoints/%s/import" % (B, ID), {"path": "/tmp/../etc"})
+    check("import by server path: .. refused -> 400", c == 400, (c, r))
+    c, r = upload(B + "/endpoints/%s/import/upload" % ID, "x.json", b"")
+    check("import: an empty file is refused or harmless (no crash)", c in (202, 400, 404), (c, r))
+    if c == 202:
+        xfer_done(ID, r.get("key"))
+    c, l = call("GET", "%s/endpoints/%s/transfers" % (B, ID))
+    check("transfers listed newest first", c == 200 and len(l) >= 2 and l[0]["key"] > l[1]["key"] and all(x["kind"] == "import" for x in l[:2]), (c, str(l)[:200]))
+    c, r = call("GET", "%s/endpoints/%s/transfers/999" % (B, ID))
+    check("transfer: unknown key -> 404", c == 404, (c, r))
+
+    total_now = call("GET", "%s/endpoints/%s/counts" % (B, ID))[1]["rsrc_count"]
+    c, r = call("POST", "%s/endpoints/%s/export" % (B, ID), {"types": ["Pat ient"]})
+    check("export: invalid resource type -> 400", c == 400, (c, r))
+    c, r = call("POST", "%s/endpoints/%s/export" % (B, ID), {"path": "tmp/relative"})
+    check("export: relative path -> 400", c == 400, (c, r))
+    c, r = call("POST", "%s/endpoints/%s/export" % (B, ID), {"path": EXPORT_DIR})
+    check("export -> 202 + key + path", c == 202 and r["accepted"] == 1 and r["path"].rstrip("/") == EXPORT_DIR, (c, r))
+    c2, r2 = call("POST", "%s/endpoints/%s/export" % (B, ID), {"path": EXPORT_DIR})
+    check("a second transfer while one is running -> 400 (or the first one was already done)", c2 in (400, 202), (c2, r2))
+    t = xfer_done(ID, r["key"])
+    if c2 == 202:
+        xfer_done(ID, r2["key"])
+    names = {f["name"]: f["size"] for f in (t or {}).get("files", [])}
+    check("export: job complete, one NDJSON file per type with data", t and t["state"] == "complete" and set(names) == {"Patient.ndjson", "Observation.ndjson"} and all(names.values()), t)
+    check("export: every resource written", t and t["resources"] == total_now, (t and t["resources"], total_now))
+    pat = next(x["count"] for x in call("GET", "%s/endpoints/%s/counts" % (B, ID))[1]["table_stats"] if x["resourceType"] == "Patient")
+    lines = sh("cat %s/Patient.ndjson | wc -l" % EXPORT_DIR) if CT else None
+    if lines is not None:
+        check("export: Patient.ndjson holds one resource per line (server file)", int(lines.strip()) == pat, (lines, pat))
+    c, r = call("POST", "%s/endpoints/%s/export" % (B, ID), {"types": ["Observation"], "path": EXPORT_DIR + "-obs"})
+    t2 = xfer_done(ID, r["key"])
+    check("export of one resource type only", t2 and t2["state"] == "complete" and [f["name"] for f in t2["files"]] == ["Observation.ndjson"], t2)
+    # round trip: delete the data, load the export again from its server folder
+    c, r = call("DELETE", "%s/endpoints/%s?action=reset" % (B, ID))
+    job_done(r["job"]["job_key"])
+    check("round trip: data reset to 0", call("GET", "%s/endpoints/%s/counts" % (B, ID))[1]["rsrc_count"] == 0)
+    c, r = call("POST", "%s/endpoints/%s/import" % (B, ID), {"path": EXPORT_DIR})
+    check("import from the exported server folder -> 202", c == 202, (c, r))
+    t = xfer_done(ID, r.get("key"))
+    c, k = call("GET", "%s/endpoints/%s/counts" % (B, ID))
+    check("round trip: all resources are back", t and t["state"] == "complete" and t["errorCount"] == 0 and k["rsrc_count"] == total_now, (t, k["rsrc_count"], total_now))
+    c, r = fhir("GET", "/Patient?family=Zimport")
+    check("round trip: search works on the re-imported data", c == 200 and json.loads(r)["total"] == 3, (c, r[:200]))
+
+    # =================================================================================== search parameters
+    c, r = call("GET", "%s/endpoints/%s/searchparams?type=Patient" % (B, ID))
+    codes = [p["code"] for p in r["params"]]
+    check("search parameters: types and the parameters of Patient (family, name ...), no custom one yet", c == 200 and "Patient" in r["types"] and len(r["types"]) > 100
+          and {"family", "name", "birthdate"} <= set(codes) and r["custom"] == [] and all(p["custom"] is False for p in r["params"]), (c, str(r)[:200]))
+    for label, patch in (("bad code", {"code": "Bad Code"}), ("existing code", {"code": "family"}), ("bad type", {"type": "nope"}), ("bad resource type", {"resourceType": "Nope"}),
+                         ("expression not on the resource type", {"expression": "Observation.code"}), ("empty expression", {"expression": ""})):
+        sp = dict({"code": "zt-nick", "resourceType": "Patient", "type": "string", "expression": "Patient.name.text"}, **patch)
+        c, r = call("POST", "%s/endpoints/%s/searchparams" % (B, ID), sp)
+        check("add search parameter: %s -> 400" % label, c == 400 and r.get("error"), (c, r))
+    c, r = fhir("GET", "/Patient?zt-nick=Nicky")
+    check("before: the custom parameter does not filter (lenient handling ignores it)", c == 200 and json.loads(r)["total"] != 1, (c, r[:150]))
+    c, r = call("POST", "%s/endpoints/%s/searchparams" % (B, ID), {"code": "zt-nick", "resourceType": "Patient", "type": "string", "expression": "Patient.name.text", "description": "test"})
+    check("add custom search parameter -> 202 + job + package", c == 202 and r["job"]["job_key"] and r["package"] == "hcmp.sp.hcmp-patient-zt-nick@1.0.0", (c, r))
+    j = job_done(r["job"]["job_key"])
+    check("search parameter job completes", j and j["status"] == "complete" and not j.get("error"), j)
+    c, r = call("GET", "%s/endpoints/%s/searchparams?type=Patient" % (B, ID))
+    mine = [p for p in r["custom"] if p["code"] == "zt-nick"]
+    check("custom search parameter listed (custom=true, expression, package)", len(mine) == 1 and mine[0]["custom"] is True and mine[0]["expression"] == "Patient.name.text"
+          and mine[0]["type"] == "string" and mine[0]["resourceType"] == "Patient" and mine[0]["package"].startswith("hcmp.sp.") and any(p["code"] == "zt-nick" for p in r["params"]), (c, str(r["custom"])[:300]))
+    c, r = call("POST", "%s/endpoints/%s/searchparams" % (B, ID), {"code": "zt-nick", "resourceType": "Patient", "type": "string", "expression": "Patient.name.text"})
+    check("add the same search parameter again -> 400", c == 400 and "already exists" in r["error"], (c, r))
+    c, r = call("POST", "%s/endpoints/%s/reindex" % (B, ID), {"types": ["Patient"]})
+    check("reindex of Patient after the change -> 202", c == 202, (c, r))
+    d = wait("reindex for the custom parameter", lambda: (lambda x: x if not x["reindexTables"] and not x["endpoint"]["reindexing"] else None)(call("GET", "%s/endpoints/%s" % (B, ID))[1]), 120, 2)
+    c, r = fhir("GET", "/Patient?zt-nick=Nicky")
+    b = json.loads(r)
+    check("search with the custom parameter finds the patient (after reindex)", c == 200 and b["total"] == 1 and b["entry"][0]["resource"]["id"] == "ztimp1", (c, r[:300]))
+    c, r = call("DELETE", "%s/endpoints/%s/searchparams/hcmp-patient-nope" % (B, ID))
+    check("remove an unknown custom parameter -> 404", c == 404, (c, r))
+    c, r = call("DELETE", "%s/endpoints/%s/searchparams/hcmp-patient-zt-nick" % (B, ID))
+    check("remove the custom parameter -> 202 + job", c == 202 and r["job"]["job_key"], (c, r))
+    j = job_done(r["job"]["job_key"])
+    check("removal job completes", j and j["status"] == "complete" and not j.get("error"), j)
+    c, r = call("DELETE", B + "/packages/" + r["package"])
+    check("its package can be deleted afterwards", c == 200, (c, r))
+    c, r = call("GET", "%s/endpoints/%s/searchparams?type=Patient" % (B, ID))
+    check("custom parameter gone from the list", c == 200 and r["custom"] == [] and not any(p["code"] == "zt-nick" for p in r["params"]), (c, str(r["custom"])))
+    c, r = fhir("GET", "/Patient?zt-nick=Nicky")
+    check("and no longer filters", c == 200 and json.loads(r)["total"] != 1, (c, r[:150]))
+
+    # =================================================================================== readable product errors (message domain HSFHIRErr)
+    c, r = call("POST", B + "/endpoints", good)
+    check("product error: duplicate URL is readable (no 'Unknown status code', no raw <HSFHIRErr>)", c == 400 and "already exists" in r["error"] and "Unknown status code" not in r["error"] and "<HSFHIRErr>" not in r["error"], (c, r))
+    c, r = call("POST", B + "/endpoints", dict(good, url="/csp/healthshare/ztfhir/fhir/zt-bad", metadataSet=["no.such@1.0.0"]))
+    check("product error: invalid property is readable", c == 400 and "no.such@1.0.0" in r["error"] and "Unknown status code" not in r["error"], (c, r))
+    c, r = call("PUT", "%s/endpoints/%s" % (B, ID), {"serviceConfig": {"fhir_version": "9.9"}})
+    check("product error: setting that may not change is readable", c == 400 and "fhir_version" in r["error"] and "Unknown status code" not in r["error"] and "not" in r["error"].lower(), (c, r))
+
+    # =================================================================================== own databases for an endpoint
+    URL2 = "/csp/healthshare/ztfhir/fhir/own"
+    c, r = call("POST", B + "/endpoints", dict(good, url=URL2, rsrcDb="NOSUCHDB"))
+    check("own databases: unknown database name -> 400", c == 400 and "does not exist" in r["error"], (c, r))
+    c, r = call("POST", B + "/endpoints", dict(good, url=URL2, rsrcDb="../x"))
+    check("own databases: invalid location -> 400", c == 400, (c, r))
+    c, r = call("POST", B + "/endpoints", dict(good, url=URL2, rsrcDb=DB_DIR, verDb=DB_DIR))
+    check("own databases: the same location for both -> 400", c == 400 and "different" in r["error"], (c, r))
+    c, r = call("POST", B + "/endpoints", dict(good, url=URL2, rsrcDb=DB_DIR, verDb="USER"))
+    check("create an endpoint with its own resource (directory) and version (next to database USER) databases -> 202", c == 202, (c, r))
+    j = job_done(r["job"]["job_key"]) if c == 202 else None
+    check("own databases: job completes", j and j["status"] == "complete" and not j.get("error"), j)
+    e2 = next((e for e in call("GET", B + "/endpoints")[1]["endpoints"] if e["url"] == URL2), None)
+    c, d2 = call("GET", "%s/endpoints/%s" % (B, e2["serviceId"])) if e2 else (0, {})
+    db = d2.get("databases", {})
+    check("own databases: the detail names them", c == 200 and db.get("resource", "").startswith("ZTFHIR") and db["resource"].endswith("R") and db["version"].endswith("V")
+          and db["resourcePath"].rstrip("/") == DB_DIR and db["versionPath"].rstrip("/").endswith("/mgr"), d2.get("databases"))
+    names = [x["name"] for x in call("GET", "/databases")[1]]
+    check("own databases: both exist as databases", db.get("resource") in names and db.get("version") in names, (db, names[:20]))
+    check("the default endpoint has none", call("GET", "%s/endpoints/%s" % (B, ID))[1]["databases"]["resource"] == "")
+    if e2:
+        sent = []
+        for u in (URL2,):
+            rq = urllib.request.Request(ROOT + u + "/Patient", data=json.dumps({"resourceType": "Patient", "name": [{"family": "Ztown"}]}).encode(), method="POST",
+                                        headers={"Authorization": api.AUTH, "Content-Type": "application/fhir+json"})
+            try:
+                with urllib.request.urlopen(rq, timeout=60) as x:
+                    sent.append(x.status)
+            except urllib.error.HTTPError as ex:
+                sent.append(ex.code)
+        check("own databases: POST Patient through the new endpoint -> 201", sent == [201], sent)
+        if CT:
+            out = iris("%SYS", 'set rs=##class(%%ResultSet).%%New("%%SYS.GlobalQuery:NameSpaceList")\ndo rs.Execute("%s","HSF*",1)\nwhile rs.Next() { write "G ",rs.Get("Name")," ",rs.Get("Location"),! }\n' % NS)
+            locs = [l.split(" ", 2) for l in out.splitlines() if l.startswith("G ")]
+            own = [x for x in locs if x[1].startswith("HSF") and DB_DIR + "/" + db["resource"] in x[2]]
+            check("own databases: the endpoint's resource globals are stored in the chosen directory's new database, the default endpoint's are not",
+                  any(".RsrcD" in x[1] for x in own) and all(DB_DIR not in x[2] for x in locs if x not in own), (own[:3], locs[:5]))
+        c, r = call("DELETE", "%s/endpoints/%s?action=delete" % (B, e2["serviceId"]))
+        job_done(r["job"]["job_key"])
+        names = [x["name"] for x in call("GET", "/databases")[1]]
+        check("own databases: deleting the endpoint removes its databases from the configuration", db["resource"] not in names and db["version"] not in names, names[:30])
+        if CT:
+            # the product removes the databases from the configuration but leaves them mounted with their files: dismount, then delete the folders
+            # (deleting files of a mounted database leaves a stale mount behind until the next restart)
+            dirs = [DB_DIR + "/" + db["resource"] + "/", db["versionPath"].rstrip("/") + "/" + db["version"] + "/"]
+            iris("%SYS", 'do $system.Security.Login("_SYSTEM","sys")\n' + "".join('set d=##class(SYS.Database).%%OpenId("%s",,.sc) if $isobject(d) { do d.Dismount() do d.Delete() }\n' % x for x in dirs))
+            sh("rm -rf %s %s" % (DB_DIR, " ".join("'%s'" % x for x in dirs)))
+            left = iris("%SYS", 'set rs=##class(%ResultSet).%New("SYS.Database:List")\ndo rs.Execute("*")\nwhile rs.Next() { if rs.Get("Directory")["' + DB_DIR + '" write "LEFT ",rs.Get("Directory"),! }\n')
+            check("own databases: dismounted and removed from the server", "LEFT" not in left, left[-300:])
+
+    # =================================================================================== authorization of the new routes
+    for m, p, bd in (("POST", "/endpoints/%s/export" % ID, {}), ("POST", "/endpoints/%s/import" % ID, {"path": "/x"}), ("POST", "/endpoints/%s/searchparams" % ID, {}),
+                     ("DELETE", "/endpoints/%s/searchparams/hcmp-patient-x" % ID, None), ("DELETE", "/endpoints/%s/transfers/1" % ID, None)):
+        for who, label in ((V, "viewer"), (O, "operator")):
+            c, r = call(m, B + p, bd, user=who)
+            check("%s %s %s -> 403 HCMP_Config" % (label, m, p), c == 403 and "HCMP_Config" in r["error"], (c, r))
+    for p in ("/endpoints/%s/searchparams?type=Patient" % ID, "/endpoints/%s/transfers" % ID):
+        c, r = call("GET", B + p, user=V)
+        check("viewer GET %s -> 200 (HCMP_View)" % p, c == 200, (c, str(r)[:100]))
     # =================================================================================== delete: reset (data), then the endpoint
     c, r = call("DELETE", "%s/endpoints/%s?action=bogus" % (B, ID))
     check("delete with an unknown action -> 400", c == 400, (c, r))
@@ -316,7 +530,10 @@ try:
     check("audit: category health lines with user and namespace", len(lines) >= 8 and all(a["actor"] and a["message"] for a in lines), (c, len(lines)))
     for needle, label in (("POST namespaces", "create namespace"), ("POST ZTFHIR/endpoints url=" + URL, "create endpoint"), ("PUT ZTFHIR/endpoints/%s" % ID, "edit/enable/disable"),
                           ("POST ZTFHIR/packages/upload", "package upload"), ("DELETE ZTFHIR/packages/hcmp.test.pkg@0.1.0", "package delete"), ("POST ZTFHIR/endpoints/%s/reindex" % ID, "reindex"),
-                          ("DELETE ZTFHIR/endpoints/%s action=reset" % ID, "reset"), ("DELETE ZTFHIR/endpoints/%s" % ID, "delete")):
+                          ("DELETE ZTFHIR/endpoints/%s action=reset" % ID, "reset"), ("DELETE ZTFHIR/endpoints/%s" % ID, "delete"),
+                          ("POST ZTFHIR/endpoints/%s/export path=%s" % (ID, EXPORT_DIR), "export"), ("POST ZTFHIR/endpoints/%s/import/upload" % ID, "import upload"),
+                          ("POST ZTFHIR/endpoints/%s/import path=%s" % (ID, EXPORT_DIR), "import by path"), ("POST ZTFHIR/endpoints/%s/searchparams" % ID, "add search parameter"),
+                          ("DELETE ZTFHIR/endpoints/%s/searchparams/hcmp-patient-zt-nick" % ID, "remove search parameter")):
         check("audit has a line for: " + label, needle in msgs, needle)
     check("reads and refused writes are not audited", not any(m.startswith("GET ") for m in (a["message"] for a in lines)) and "bogus" not in msgs.lower(), "")
     check("audit holds no patient data or secrets", "Zthealth" not in json.dumps(au) and PW not in json.dumps(au), "")

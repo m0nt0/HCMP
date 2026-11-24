@@ -96,6 +96,11 @@ WRITES = [
     ("POST", "/fhir/ZTNONE/endpoints/1/reindex", {}, "HCMP_Operate"),
     ("DELETE", "/fhir/ZTNONE/endpoints/1/reindex", None, "HCMP_Operate"),
     ("GET", "/fhir/ZTNONE/endpoints/1/search?type=Patient&query=", None, "HCMP_Messages"),  # the tester returns patient data
+    ("POST", "/fhir/ZTNONE/endpoints/1/export", {}, "HCMP_Config"),
+    ("POST", "/fhir/ZTNONE/endpoints/1/import", {"path": "/nonexistent"}, "HCMP_Config"),
+    ("POST", "/fhir/ZTNONE/endpoints/1/searchparams", {}, "HCMP_Config"),
+    ("DELETE", "/fhir/ZTNONE/endpoints/1/searchparams/hcmp-patient-x", None, "HCMP_Config"),
+    ("DELETE", "/fhir/ZTNONE/endpoints/1/transfers/1", None, "HCMP_Config"),
     # --- M18 phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log)
     ("POST", "/interop/ZTNONE/schemas/HL7/import", {"xml": "<Category name=\"ZT\"/>"}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/schemas/HL7/ZT", None, "HCMP_Config"),

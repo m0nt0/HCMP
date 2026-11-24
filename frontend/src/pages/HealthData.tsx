@@ -12,6 +12,7 @@ import { errText } from './pageUtil'
 import { useApi } from './interopBits'
 import { FormDialog } from './InteropAdmin'
 import { pre, Section } from './interopDefs'
+import { SearchParamSection, TransferSection } from './HealthTransfer'
 import { enc, JobTable, NsSelect, useFhirNs, WithEndpoint, running, type Job, type Metrics } from './healthBits'
 
 /// Health -> FHIR Packages, Repository Data and Maintenance (M18 phase 6; %ZHCMP.Portal.Health).
@@ -278,6 +279,7 @@ function DataBody({ ns, id, picker }: { ns: string; id: number; picker: ReactNod
           </>
         )}
       </Section>
+      <TransferSection ns={ns} id={id} />
     </div>
   )
 }
@@ -382,6 +384,7 @@ function Maintenance({ ns, id, picker }: { ns: string; id: number; picker: React
               </button>
             </div>
           </Section>
+          <SearchParamSection ns={ns} id={id} />
           <Section title="Endpoint jobs">
             <JobTable jobs={api.data.jobs} />
           </Section>

@@ -131,9 +131,9 @@ FHIR administration of the foundation namespaces (`%ZHCMP.Portal.Health`, detail
 |---|---|
 | `GET .../endpoints/:id/search` (the search tester: a GET through the server's own API, returns **patient data**) | `HCMP_Messages` (reused as "clinical data"; same resource as Interoperability message bodies) |
 | `POST/DELETE .../endpoints/:id/reindex` (start / stop a reindex job) | `HCMP_Operate` |
-| every other write: `POST /fhir/namespaces` (new foundation namespace), `POST/PUT/DELETE .../endpoints*` (create, edit/enable/disable, add packages, delete/reset/decommission), `POST .../packages/import`, `POST .../packages/upload`, `DELETE .../packages/:id` | `HCMP_Config` |
-| every GET else (info, namespaces, setup, endpoints, detail with counts, counts, jobs, packages) | `HCMP_View` |
-| **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `%ZHCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
+| every other write: `POST /fhir/namespaces` (new foundation namespace), `POST/PUT/DELETE .../endpoints*` (create, edit/enable/disable, add packages, delete/reset/decommission), `POST .../packages/import`, `POST .../packages/upload`, `DELETE .../packages/:id`, bulk `POST .../export`, `POST .../import`, `POST .../import/upload`, `DELETE .../transfers/:key` (cancel), custom search parameters `POST/DELETE .../searchparams*` | `HCMP_Config` |
+| every GET else (info, namespaces, setup, endpoints, detail with counts, counts, jobs, packages, `.../searchparams`, `.../transfers[/:key]`) | `HCMP_View` |
+| **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `%ZHCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint, `path=` of an export/import and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
 
 `GET /me` is unchanged (no new resource).
 ## Interoperability phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry) and the HCMP audit log
