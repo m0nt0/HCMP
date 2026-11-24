@@ -86,8 +86,9 @@ def cleanup():
             call(base, "DELETE", "/roles/" + q(r))
         for r in ("ZDelRes", "ZDelManRes", "%DB_ZDELIX"):
             call(base, "DELETE", "/resources/" + q(r))
-    for c in (C1, C2, C3):
-        dx(c, "rm -rf /usr/irissys/mgr/zdel*")
+    for c in (C1, C2, C3):  # through IRIS (off the mirror, dismount, DeleteDatabase): never rm -rf a database IRIS still has
+        kept = api.drop_databases(c, "/usr/irissys/mgr/zdel")
+        if kept: print("WARNING %s: test databases kept (still mounted/mirrored): %s" % (c, kept))
     c, nodes = call(N1, "GET", "/nodes")
     for n in nodes if isinstance(nodes, list) else []:
         if n["hostname"] in (HOST2, HOST3):
