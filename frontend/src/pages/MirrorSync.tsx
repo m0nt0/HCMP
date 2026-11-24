@@ -8,7 +8,12 @@ import { apiFetch } from '../lib/apiClient'
 // PRIMARY is the source and every registered member is a target. Nothing is written until the
 // admin ticks items and confirms; "missing" items start ticked, "different" ones (an overwrite) do not.
 
-type Status = 'missing' | 'different' | 'identical'
+type Status = 'missing' | 'different' | 'identical' | 'deleted' | 'pending'
+interface PendingItem {
+  category: string
+  key: string
+  reason: string
+}
 interface AutoNode {
   id: string
   hostname: string
@@ -19,6 +24,8 @@ interface AutoNode {
   failed: number
   extra: number
   extraItems?: { category: string; key: string }[]
+  pending?: PendingItem[]
+  pendingCount?: number
   errors: string[]
 }
 interface AutoRun {
@@ -42,6 +49,7 @@ interface AutoStatus {
   taskSuspended: boolean | ''
   running: boolean
   lastRun: AutoRun
+  pending?: { nodeId: string; hostname: string; memberName: string; count: number; items: PendingItem[] }[]
   nextRunUTC: string
 }
 interface SyncSettings {
@@ -62,12 +70,14 @@ interface PreviewNode {
   error?: string
   extra: number
   extraItems?: { category: string; key: string }[]
+  pending?: number
 }
 interface PreviewItem {
   category: string
   key: string
   nodes: Record<string, Status>
   warnings: Record<string, string>
+  pending?: Record<string, string>
   actions?: Record<string, string>
 }
 interface Preview {
@@ -82,6 +92,7 @@ interface ApplyResult {
   category: string
   key: string
   ok: number
+  pending?: boolean
   error?: string
   warning?: string
   info?: string
@@ -140,7 +151,7 @@ export function MirrorSyncPage() {
   const [scanning, setScanning] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [category, setCategory] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'' | 'missing' | 'different' | 'identical'>('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'missing' | 'different' | 'identical' | 'deleted' | 'pending'>('')
   const [search, setSearch] = useState('')
   const [confirmApply, setConfirmApply] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -248,15 +259,15 @@ export function MirrorSyncPage() {
 
   const counts = useMemo(() => {
     const c: Record<string, Record<Status, number>> = {}
-    for (const n of nodes) c[n.id] = { missing: 0, different: 0, identical: 0 }
-    for (const it of preview?.items ?? []) for (const n of nodes) c[n.id][it.nodes[n.id]]++
+    for (const n of nodes) c[n.id] = { missing: 0, different: 0, identical: 0, deleted: 0, pending: 0 }
+    for (const it of preview?.items ?? []) for (const n of nodes) if (it.nodes[n.id]) c[n.id][it.nodes[n.id]]++
     return c
   }, [preview, nodes])
 
   const selection = useMemo(() => {
     const sel: { nodeId: string; category: string; key: string; status: Status }[] = []
     for (const it of preview?.items ?? [])
-      for (const n of nodes) if (checked.has(keyOf(n.id, it))) sel.push({ nodeId: n.id, category: it.category, key: it.key, status: it.nodes[n.id] })
+      for (const n of nodes) if (it.nodes[n.id] && it.nodes[n.id] !== 'pending' && checked.has(keyOf(n.id, it))) sel.push({ nodeId: n.id, category: it.category, key: it.key, status: it.nodes[n.id] })
     return sel
   }, [preview, nodes, checked])
 
@@ -272,7 +283,7 @@ export function MirrorSyncPage() {
     setChecked((s) => {
       const next = new Set(s)
       for (const it of visible) {
-        if (it.category !== cat || !it.nodes[nodeId] || it.nodes[nodeId] === 'identical') continue
+        if (it.category !== cat || !it.nodes[nodeId] || it.nodes[nodeId] === 'identical' || it.nodes[nodeId] === 'pending') continue
         if (on) next.add(keyOf(nodeId, it))
         else next.delete(keyOf(nodeId, it))
       }
@@ -302,13 +313,14 @@ export function MirrorSyncPage() {
     <PageHeader
       breadcrumb="Mirror / Config Sync"
       title="Mirror Config Sync"
-      description="Copy users, roles, web applications, SSL configurations and more from the primary to the other members. Nothing is written until you confirm, and nothing is ever deleted on a member."
+      description="Copy users, roles, web applications, SSL configurations and more from the primary to the other members. Nothing is written until you confirm. What was synced from this primary and has since been deleted here is deleted on the members too; objects only a member has are never touched."
     />
   )
   if (!settings) return <>{header}{error ? <Err>{error}</Err> : <div className="card" style={{ padding: 18, fontSize: 13 }}>Loading…</div>}</>
 
   const isPrimary = Boolean(settings.isPrimary)
   const overwrites = selection.filter((s) => s.status === 'different').length
+  const deletions = selection.filter((s) => s.status === 'deleted').length
   const perNode = (id: string) => selection.filter((s) => s.nodeId === id)
   const shown = visible.slice(0, 500)
   const groups = [...new Set(shown.map((i) => i.category))]
@@ -386,6 +398,7 @@ export function MirrorSyncPage() {
                       <th style={{ padding: '4px 8px' }}>Member</th>
                       <th style={{ padding: '4px 8px' }}>Last result</th>
                       <th style={{ padding: '4px 8px' }}>Extra on member (not deleted)</th>
+                      <th style={{ padding: '4px 8px' }}>Waiting for a database</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -406,6 +419,15 @@ export function MirrorSyncPage() {
                           {(n.extraItems ?? []).length === 0
                             ? '-'
                             : (n.extraItems ?? []).slice(0, 30).map((x) => `${CATEGORY[x.category] ?? x.category}: ${x.key.replace('|', ' › ')}`).join('; ') + ((n.extraItems ?? []).length > 30 ? ` … (+${(n.extraItems ?? []).length - 30})` : '')}
+                        </td>
+                        <td className="mono" style={{ padding: '5px 8px', wordBreak: 'break-all' }}>
+                          {(n.pending ?? []).length === 0
+                            ? '-'
+                            : (n.pending ?? []).slice(0, 20).map((x, i) => (
+                                <div key={i}>
+                                  {CATEGORY[x.category] ?? x.category}: {x.key.replace('|', ' › ')} <span style={{ color: 'var(--text-dim)' }}>({x.reason})</span>
+                                </div>
+                              ))}
                         </td>
                       </tr>
                     ))}
@@ -446,6 +468,8 @@ export function MirrorSyncPage() {
                     <StatusPill pill tone="success">{counts[n.id].missing} new</StatusPill>
                     <StatusPill pill tone="warning">{counts[n.id].different} different</StatusPill>
                     <StatusPill pill tone="neutral">{counts[n.id].identical} identical</StatusPill>
+                    {counts[n.id].deleted > 0 && <StatusPill pill tone="danger">{counts[n.id].deleted} deleted on primary</StatusPill>}
+                    {counts[n.id].pending > 0 && <StatusPill pill tone="neutral">{counts[n.id].pending} waiting for a database</StatusPill>}
                     {n.extra > 0 && <StatusPill pill tone="neutral">{n.extra} extra on target</StatusPill>}
                     <span>{perNode(n.id).length} selected</span>
                   </>
@@ -469,6 +493,8 @@ export function MirrorSyncPage() {
               <option value="">Missing and different</option>
               <option value="missing">Missing only</option>
               <option value="different">Different only</option>
+              <option value="deleted">Deleted on primary only</option>
+              <option value="pending">Waiting for a database only</option>
               <option value="identical">Include identical</option>
             </select>
             <input placeholder="Filter by name…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ ...select, minWidth: 200 }} />
@@ -511,7 +537,7 @@ export function MirrorSyncPage() {
                           {CATEGORY[cat] ?? cat} <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}>({rows.length})</span>
                         </td>
                         {nodes.map((n) => {
-                          const sel = rows.filter((r) => r.nodes[n.id] && r.nodes[n.id] !== 'identical')
+                          const sel = rows.filter((r) => r.nodes[n.id] && r.nodes[n.id] !== 'identical' && r.nodes[n.id] !== 'pending')
                           const all = sel.length > 0 && sel.every((r) => checked.has(keyOf(n.id, r)))
                           return (
                             <td key={n.id} style={{ padding: '8px 14px' }}>
@@ -535,17 +561,22 @@ export function MirrorSyncPage() {
                             const k = keyOf(n.id, it)
                             return (
                               <td key={n.id} style={{ padding: '8px 14px' }}>
-                                {st === 'identical' ? (
+                                {!st ? null : st === 'identical' ? (
                                   <StatusPill tone="neutral">identical</StatusPill>
+                                ) : st === 'pending' ? (
+                                  <div title={it.pending?.[n.id]}>
+                                    <StatusPill tone="neutral">waiting: not applied yet</StatusPill>
+                                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{it.pending?.[n.id]}</div>
+                                  </div>
                                 ) : (
                                   <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                     <input
                                       type="checkbox"
                                       checked={checked.has(k)}
                                       onChange={(e) => toggle(k, e.target.checked)}
-                                      aria-label={`${st === 'missing' ? 'Create' : 'Overwrite'} ${it.key} on ${n.memberName || n.hostname}`}
+                                      aria-label={`${st === 'missing' ? 'Create' : st === 'deleted' ? 'Delete' : 'Overwrite'} ${it.key} on ${n.memberName || n.hostname}`}
                                     />
-                                    {st === 'missing' ? <StatusPill tone="success">new: will be created</StatusPill> : <StatusPill tone="warning">different: will be overwritten</StatusPill>}
+                                    {st === 'missing' ? <StatusPill tone="success">new: will be created</StatusPill> : st === 'deleted' ? <StatusPill tone="danger">deleted on primary: will be deleted here</StatusPill> : <StatusPill tone="warning">different: will be overwritten</StatusPill>}
                                   </label>
                                 )}
                                 {it.actions?.[n.id] && (
@@ -576,6 +607,7 @@ export function MirrorSyncPage() {
               {selection.length} selected
               {nodes.map((n) => ` · ${n.memberName || n.hostname}: ${perNode(n.id).length}`)}
               {overwrites > 0 && <b style={{ color: 'var(--danger)' }}> · {overwrites} overwrite existing configuration</b>}
+              {deletions > 0 && <b style={{ color: 'var(--danger)' }}> · {deletions} deleted on the members</b>}
             </span>
             <span style={{ flex: 1 }} />
             <button className="btn btn-primary" disabled={selection.length === 0} onClick={() => setConfirmApply(true)}>
@@ -588,13 +620,14 @@ export function MirrorSyncPage() {
       {results && (
         <div className="card" style={{ padding: 18 }}>
           <div style={{ fontSize: 13.5, fontWeight: 500, marginBottom: 8 }}>
-            Result: {results.filter((r) => r.ok).length} applied, {results.filter((r) => !r.ok).length} failed
+            Result: {results.filter((r) => r.ok).length} applied, {results.filter((r) => !r.ok && !r.pending).length} failed
+            {results.some((r) => r.pending) && `, ${results.filter((r) => r.pending).length} waiting for a database`}
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <tbody>
               {results.map((r) => (
                 <tr key={r.nodeId + r.category + r.key} style={{ borderTop: '1px solid var(--border)' }}>
-                  <td style={{ padding: '5px 8px', color: r.ok ? 'var(--accent-text)' : 'var(--danger)' }}>{r.ok ? 'OK' : 'ERROR'}</td>
+                  <td style={{ padding: '5px 8px', color: r.ok ? 'var(--accent-text)' : r.pending ? 'var(--text-dim)' : 'var(--danger)' }}>{r.ok ? 'OK' : r.pending ? 'WAITING' : 'ERROR'}</td>
                   <td style={{ padding: '5px 8px' }}>{r.hostname}</td>
                   <td style={{ padding: '5px 8px' }}>{CATEGORY[r.category] ?? r.category}</td>
                   <td className="mono" style={{ padding: '5px 8px' }}>{r.key}</td>
@@ -657,10 +690,14 @@ export function MirrorSyncPage() {
                   {mine.some((s) => s.status === 'different') && (
                     <b style={{ color: 'var(--danger)' }}>, {mine.filter((s) => s.status === 'different').length} overwritten</b>
                   )}
+                  {mine.some((s) => s.status === 'deleted') && (
+                    <b style={{ color: 'var(--danger)' }}>, {mine.filter((s) => s.status === 'deleted').length} deleted</b>
+                  )}
                 </div>
               )
             })}
             {overwrites > 0 && <span style={{ color: 'var(--danger)' }}>Overwritten objects lose their current settings on that member.</span>}
+            {deletions > 0 && <span style={{ color: 'var(--danger)' }}>Deleted objects are removed from that member (a database only loses its configuration entry; its file stays; a namespace goes with its web applications).</span>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button className="btn" onClick={() => setConfirmApply(false)}>
                 Cancel

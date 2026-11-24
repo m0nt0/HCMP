@@ -202,24 +202,16 @@ check("changed cert/key files replicated by the poll (content hash includes the 
       [(sha(c_, CERTS + "zautocert.pem"), h_cert2) for c_ in (C2, C3)])
 check("SSL config hash identical on all nodes after the file change", wait(lambda: all(inv(b).get(("sslconfig", "ZAutoSSL")) == inv(N1).get(("sslconfig", "ZAutoSSL")) for b in (N2, N3)), 60, 3), "")
 
-# ---------------------------------------------------------------- delete on NODE1 -> kept on members, listed as extra
+# ---------------------------------------------------------------- delete on NODE1 -> deleted on the members (synced from here before)
 call(N1, "DELETE", "/users/zautouser")
 call(N1, "DELETE", "/applications/detail?name=" + q("/zautoapp"))
 c, r = call(N1, "POST", "/sync/auto/run")
 check("Sync now accepted", c == 202, (c, r))
-
-
-def extras():
-    c, s = call(N1, "GET", "/sync/auto/status")
-    lr_ = s["lastRun"]
-    if s["running"] or not lr_.get("nodes"):
-        return None
-    return all({"category": "user", "key": "zautouser"} in (n.get("extraItems") or []) and {"category": "webapp", "key": "/zautoapp"} in (n.get("extraItems") or []) for n in lr_["nodes"]) and lr_
-
-
-ex = wait(extras, 90, 3)
-check("deleted objects reported as 'extra on member' for both nodes", ex, call(N1, "GET", "/sync/auto/status")[1]["lastRun"])
-check("deleted objects NOT deleted on the members", all(exists(b, "/users/zautouser") for b in (N2, N3)) and all(call(b, "GET", "/applications/detail?name=" + q("/zautoapp"))[0] == 200 for b in (N2, N3)), "")
+gone = wait(lambda: all(not exists(b, "/users/zautouser") and call(b, "GET", "/applications/detail?name=" + q("/zautoapp"))[0] != 200 for b in (N2, N3)), 120, 3)
+check("objects deleted on the primary are deleted on NODE2 and NODE3 (they were synced from here)", gone, "")
+c, s_ = call(N1, "GET", "/sync/auto/status")
+check("last run: no failures, nothing left over as 'extra' for the deleted objects", s_["lastRun"].get("failed") == 0
+      and not [x for n in s_["lastRun"]["nodes"] for x in (n.get("extraItems") or []) if x["key"] in ("zautouser", "/zautoapp")], s_["lastRun"])
 
 # ---------------------------------------------------------------- backup / async do nothing
 c, s2 = call(N2, "GET", "/sync/auto/status")

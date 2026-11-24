@@ -159,7 +159,7 @@ ClassMethod Inventory(withPayload As %Boolean = 1) As %DynamicObject
 /// One item (or "" if it does not exist or is deliberately out of scope). Throws on export errors.
 ClassMethod Item(category As %String, key As %String, withPayload As %Boolean = 1) As %DynamicObject
 {
-    set files = "", taskId = ""
+    set files = "", taskId = "", interop = ""
     if $LISTFIND($LISTBUILD("resource", "role", "user", "webapp", "sslconfig", "x509", "task", "interop"), category) {
         set payload = ..ExportXML(category, key)
         quit:(payload = "") ""
@@ -179,10 +179,13 @@ ClassMethod Item(category As %String, key As %String, withPayload As %Boolean = 
         set payload = props.%ToJSON()
         set text = "", it = props.%GetIterator()
         while it.%GetNext(.pk, .pv) { set:'$LISTFIND($LISTFROMSTRING(..ExcludedProps(category)), pk) text = text _ pk _ "=" _ pv _ $CHAR(10) }
+        // an interoperability-enabled namespace is enabled on the members too (EnableNamespace is not part of Config.Namespaces): part of the hash
+        if category = "namespace" { set interop = ''##class(%Library.EnsembleMgr).IsEnsembleNamespace(key), text = text _ "interop=" _ interop _ $CHAR(10) }
         set hash = ..Sha(text)
     }
     set item = {"category": (category), "key": (key), "hash": (hash)}
     do:(taskId '= "") item.%Set("taskId", taskId)
+    do:(interop '= "") item.%Set("interop", interop, "boolean")
     if category = "database" { do item.%Set("directory", props.Directory), item.%Set("usedBy", ..UsedBy(key)) }
     do:withPayload item.%Set("payload", payload)
     if $ISOBJECT(files) {
@@ -207,7 +210,7 @@ ClassMethod Sha(text As %String) As %String
 ClassMethod DropFields(category As %String) As %String
 {
     quit "Version" _ $CASE(category,
-        "user": "|CreateDateTime|LastModifiedDateTime|LastModifiedInfo|LastModifiedUsername|PasswordChangedDateTime|Password|Salt|HOTPKey|PasswordHashAlgorithm|PasswordHashWorkFactor",
+        "user": "|CreateDateTime|CreateUsername|LastModifiedDateTime|LastModifiedInfo|LastModifiedUsername|PasswordChangedDateTime|Password|Salt|HOTPKey|PasswordHashAlgorithm|PasswordHashWorkFactor",
         "webapp": "|Path",
         "task": "|JobGUID|LastSchedule|LastStarted|LastFinished|Suspended",
         : "")
@@ -376,6 +379,119 @@ ClassMethod FilesSig(files As %DynamicArray) As %String [ Private ]
     quit sig
 }
 
+// ---- dependencies, deletion rules -----------------------------------------------------------
+
+/// What an item needs on the member before it can be applied: [{"type": "database"|"namespace", "name"}].
+/// namespace -> its globals/routines/temp databases; mapping -> its database and namespace; web app / task / interop -> namespace.
+ClassMethod Deps(category As %String, key As %String) As %DynamicArray
+{
+    set deps = [], names = ""
+    try {
+        if (category = "namespace") || (..MapClass(category) '= "") {
+            set props = ..Props(category, key)
+            if $ISOBJECT(props) {
+                for f = "Globals", "Routines", "TempGlobals", "Database" {
+                    set v = props.%Get(f)
+                    if (v '= ""), '$LISTFIND(names, "d" _ $ZCONVERT(v, "U")) { set names = names _ $LISTBUILD("d" _ $ZCONVERT(v, "U")) do deps.%Push({"type": "database", "name": (v)}) }
+                }
+            }
+            if category '= "namespace" do deps.%Push({"type": "namespace", "name": ($PIECE(key, "|"))})
+        } elseif category = "webapp" {
+            if ##class(Security.Applications).Get(key, .p) = 1, $GET(p("NameSpace")) '= "", $EXTRACT(p("NameSpace")) '= "%" do deps.%Push({"type": "namespace", "name": (p("NameSpace"))})
+        } elseif category = "task" {
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT NameSpace FROM %SYS.Task WHERE ID > 999 AND Name = ?", key)
+            if rs.%Next(), rs.%Get("NameSpace") '= "", $EXTRACT(rs.%Get("NameSpace")) '= "%" do deps.%Push({"type": "namespace", "name": (rs.%Get("NameSpace"))})
+        } elseif category = "interop" {
+            do deps.%Push({"type": "namespace", "name": (key)})
+        }
+    } catch {}
+    quit deps
+}
+
+/// The key exists in this node's inventory scope (Keys), compared the way IRIS compares names.
+ClassMethod Present(category As %String, key As %String) As %Boolean [ Private ]
+{
+    set keys = ..Keys(category), want = ..Ck(category, key), pos = 0, found = 0
+    while $LISTNEXT(keys, pos, k) { if ..Ck(category, k) = want { set found = 1 quit } }
+    quit found
+}
+
+/// Objects sync never deletes: system (%) objects, IRIS-supplied accounts/databases/namespaces and web apps, HCMP's own.
+/// (%EnsRole_* roles are created per interoperability namespace and go with it.) Checked on the primary AND on the member.
+ClassMethod Protected(category As %String, key As %String) As %Boolean
+{
+    set u = $ZCONVERT(key, "U")
+    quit:(($EXTRACT(key) = "%") && ($EXTRACT(key, 1, 9) '= "%EnsRole_")) 1
+    quit $CASE(category,
+        "database": ((u = "HCMP") || ($EXTRACT(u, 1, 4) = "IRIS") || ##class(%ZHCMP.Portal.Databases).IsSystem(key, ##class(Config.Databases).GetDirectory(key))),
+        "namespace": $LISTFIND($LISTBUILD("HCMP", "USER", "HSLIB", "HSSYS", "HSCUSTOM", "HSSYSLOCALTEMP", "ENSEMBLE", "DOCBOOK", "SAMPLES"), u),
+        "user": $LISTFIND($LISTBUILD("_SYSTEM", "ADMIN", "SUPERUSER", "UNKNOWNUSER", "CSPSYSTEM", "IRISSYSTEM", "_ENSEMBLE", "HCMP_SERVICE"), u),
+        "webapp": (($EXTRACT(u, 1, 8) = "/CSP/SYS") || ($EXTRACT(u, 1, 9) = "/API/HCMP") || (u = "/CSP/BROKER")),
+        : 0)
+}
+
+/// Member side: "" or the reason this item has to wait (a database / namespace it needs is not here yet).
+ClassMethod Waiting(item As %DynamicObject) As %String [ Private ]
+{
+    set reason = ""
+    quit:'$ISOBJECT(item.deps) reason
+    set it = item.deps.%GetIterator()
+    while it.%GetNext(, .d) {
+        if ((d.type = "database") && '##class(Config.Databases).Exists(d.name)) || ((d.type = "namespace") && '##class(Config.Namespaces).Exists(d.name)) {
+            set reason = "waiting for " _ d.type _ " " _ d.name _ " on " _ ..LocalMemberName()
+            quit
+        }
+    }
+    quit reason
+}
+
+/// Member side of a deletion ("gone from the primary"): removes the object with its normal delete. Throws when refused.
+/// database = configuration entry only (IRIS.DAT stays); namespace = with its dependents (web apps of the namespace, %EnsRole_*_<NS>).
+ClassMethod DeleteItem(item As %DynamicObject, Output info As %String) As %String [ Private ]
+{
+    set category = item.category, key = item.key, info = "deleted (gone from the primary)", sc = $$$OK
+    if '$LISTFIND($LISTFROMSTRING(..#ORDER), category) throw ##class(%Exception.General).%New("Import", 5001, , "unknown category " _ category)
+    if ..Protected(category, key) throw ##class(%Exception.General).%New("Import", 5001, , category _ " " _ key _ " is protected: never deleted by sync")
+    if '..Present(category, key) { set info = "already gone" quit "" }
+    if category = "database" {
+        set cur = ..Item("database", key, 0)
+        if $ISOBJECT(cur), cur.mirrored throw ##class(%Exception.General).%New("Import", 5001, , "mirrored database: managed by the mirror, not deleted")
+        do ##class(Config.Namespaces).NamespacesByDB(key, .nsp)
+        if $GET(nsp) '= "" throw ##class(%Exception.General).%New("Import", 5001, , "database " _ key _ " is still used by namespace(s) " _ nsp _ ": not removed")
+    }
+    set io = $IO, null = "/dev/null"
+    open null:"WNS":1
+    use null
+    try {
+        if category = "resource" { set sc = ##class(Security.Resources).Delete(key) }
+        elseif category = "role" { set sc = ##class(Security.Roles).Delete(key) }
+        elseif category = "user" { set sc = ##class(Security.Users).Delete(key) }
+        elseif category = "webapp" { set sc = ##class(Security.Applications).Delete(key) }
+        elseif category = "sslconfig" { set sc = ##class(Security.SSLConfigs).Delete(key) }
+        elseif category = "x509" { set sc = ##class(%SYS.X509Credentials).Delete(key) }
+        elseif category = "task" { set sc = ##class(%SYS.Task).%DeleteId(..TaskId(key)) }
+        elseif category = "database" { set sc = ##class(Config.Databases).Delete(key) }
+        elseif category = "namespace" {
+            set r = ##class(%ZHCMP.Portal.Namespaces).Delete(key, .sc, 1)
+            if $ISOBJECT(r.removed), r.removed.%Size() { set info = info _ "; with " _ r.removed.%Size() _ " dependent object(s)" }
+            if $ISOBJECT(r.failed), r.failed.%Size() { set info = info _ "; could not remove: " _ r.failed.%ToJSON() }
+        } elseif category = "interop" {
+            new $NAMESPACE
+            set $NAMESPACE = key
+            set sc = ##class(Ens.Config.DefaultSettings).%KillExtent()
+        } else { set sc = $CLASSMETHOD(..MapClass(category), "Delete", $PIECE(key, "|"), $PIECE(key, "|", 2, *)) }
+    } catch ex {
+        use io
+        close null
+        throw ex
+    }
+    use io
+    close null
+    if $$$ISERR(sc) throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+    if ..Present(category, key) throw ##class(%Exception.General).%New("Import", 5001, , "deleted, but the object is still present afterwards")
+    quit ""
+}
+
 // ---- preview (primary) ----------------------------------------------------------------------
 
 ClassMethod RequirePrimary() As %Status [ Private ]
@@ -395,7 +511,7 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
     kill remote
     while rs.%Next() {
         set node = ##class(%ZHCMP.Data.Node).%OpenId(rs.%Get("ID")), id = node.%Id()
-        set info = {"id": (id), "hostname": (node.Hostname), "memberName": (node.MirrorMemberName), "role": (node.MirrorRole), "ok": false, "extra": 0}
+        set info = {"id": (id), "hostname": (node.Hostname), "memberName": (node.MirrorMemberName), "role": (node.MirrorRole), "ok": false, "extra": 0, "pending": 0, "pendingItems": []}
         if 'node.HCMPInstalled {
             set info.error = "HCMP not confirmed on this node - run Test connection first"
         } else {
@@ -419,11 +535,15 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
         }
         do nodes.%Push(info)
     }
-    set items = [], it = local.items.%GetIterator()
+    // the primary's databases (a mirrored one is not copied by config sync: items that need it wait until the mirror has put it on the member)
+    kill ldb, lmir
+    set it = local.items.%GetIterator()
+    while it.%GetNext(, .li) { if li.category = "database" { set ldb(..Ck("database", li.key)) = 1 set:li.mirrored lmir(..Ck("database", li.key)) = 1 } }
+    set items = [], it = local.items.%GetIterator(), order = $LISTFROMSTRING(..#ORDER)
     while it.%GetNext(, .li) {
         continue:li.mirrored // the primary's own mirrored databases: the mirror carries them, config sync never does
-        set row ={"category": (li.category), "key": (li.key), "hash": (li.hash), "nodes": {}, "warnings": {}, "actions": {}}
-        set ck = ..Ck(li.category, li.key), lsig = ..FilesSig(li.files)
+        set row ={"category": (li.category), "key": (li.key), "hash": (li.hash), "nodes": {}, "warnings": {}, "actions": {}, "pending": {}}
+        set ck = ..Ck(li.category, li.key), lsig = ..FilesSig(li.files), deps = ..Deps(li.category, li.key)
         for n = 0:1:nodes.%Size() - 1 {
             set info = nodes.%Get(n)
             continue:'info.ok
@@ -431,6 +551,22 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
             set st = $SELECT('$DATA(remote(id, ck)): "missing", remote(id, ck) = li.hash: "identical", 1: "different")
             // mirrored on that member: owned by the mirror, nothing for config sync to do there
             if ($GET(remote(id, ck)) = "mirrored") { set st = "identical" do row.warnings.%Set(id, "mirrored on this member: managed by the mirror") }
+            elseif st = "identical" { set:($GET(^%ZHCMP.Sync("synced", id, ck)) '= li.hash) ^%ZHCMP.Sync("synced", id, ck) = li.hash } // found identical = synced: a later removal on the primary is propagated
+            // pending: needs a primary-mirrored database that is not on the member yet, or a namespace that is itself waiting
+            set reason = ""
+            if st '= "identical" {
+                set di = deps.%GetIterator()
+                while di.%GetNext(, .d) {
+                    set dck = ..Ck(d.type, d.name)
+                    if (d.type = "database") && $DATA(lmir(dck)) && '$DATA(remote(id, dck)) { set reason = "waiting for database " _ d.name _ " on " _ $SELECT(info.memberName '= "": info.memberName, 1: info.hostname) _ " (mirrored: the mirror's initial copy brings it)" quit }
+                    if (d.type = "namespace") && '$DATA(remote(id, dck)) && $DATA(pend(id, dck)) { set reason = "waiting for namespace " _ d.name _ " on " _ $SELECT(info.memberName '= "": info.memberName, 1: info.hostname) _ " (" _ pend(id, dck) _ ")" quit }
+                }
+            }
+            if reason '= "" {
+                set st = "pending", pend(id, ck) = reason
+                do row.pending.%Set(id, reason), info.pendingItems.%Push({"category": (li.category), "key": (li.key), "reason": (reason)})
+                set info.pending = info.pending + 1
+            }
             do row.nodes.%Set(id, st)
             // explicit actions the apply will take on the member (also written to the audit log at apply time)
             set act = ""
@@ -455,16 +591,37 @@ ClassMethod Preview(Output sc As %Status) As %DynamicObject
         }
         do items.%Push(row)
     }
-    // "extra on member": present there, gone from the primary. Never deleted by sync, only reported.
+    // present on a member, not in the primary's inventory:
+    //  - "deleted on primary": this primary synced it to that member earlier (^%ZHCMP.Sync("synced")) and it is really gone from the
+    //    primary (checked against the key lists, not the exports: a failed export must never delete anything) -> removed on the member;
+    //  - otherwise "extra on member" (never synced from here): only reported.
+    for i = 1:1:$LISTLENGTH(order) { set cat = $LISTGET(order, i), lk = ..Keys(cat), pos = 0  while $LISTNEXT(lk, pos, k) { set lkeys(..Ck(cat, k)) = 1 } }
+    kill delrow
     for n = 0:1:nodes.%Size() - 1 {
         set info = nodes.%Get(n), extras = []
         continue:'info.ok
         set k = ""
         for {
             set k = $ORDER(remote(info.id, k)) quit:(k = "")
-            do:'$DATA(seen(info.id, k)) extras.%Push({"category": ($PIECE(k, "|")), "key": (remote(info.id, k, "key"))})
+            continue:$DATA(seen(info.id, k))
+            set cat = $PIECE(k, "|"), rkey = remote(info.id, k, "key")
+            if $DATA(^%ZHCMP.Sync("synced", info.id, k)), '$DATA(lkeys(k)), '..Protected(cat, rkey) {
+                set o = +$LISTFIND(order, cat)
+                if '$DATA(delrow(o, k)) { set delrow(o, k) = {"category": (cat), "key": (rkey), "hash": "", "nodes": {}, "warnings": {}, "actions": {}, "pending": {}} }
+                do delrow(o, k).nodes.%Set(info.id, "deleted")
+                set info.extra = info.extra - 1
+                continue
+            }
+            do extras.%Push({"category": (cat), "key": (rkey)})
         }
         set info.extraItems = extras
+    }
+    // deletions last, in reverse dependency order (web apps / mappings / tasks before namespaces, namespaces before databases)
+    set o = ""
+    for {
+        set o = $ORDER(delrow(o), -1) quit:(o = "")
+        set k = ""
+        for { set k = $ORDER(delrow(o, k)) quit:(k = "")  do items.%Push(delrow(o, k)) }
     }
     set settings = ##class(%ZHCMP.Data.Settings).Get()
     set settings.LastFullScanUTC = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
@@ -488,7 +645,7 @@ ClassMethod Apply(body As %DynamicObject, Output sc As %Status) As %DynamicObjec
     while it.%GetNext(, .s) {
         set sel(s.nodeId, +$LISTFIND(order, s.category), $INCREMENT(seq)) = $LISTBUILD(s.category, s.key)
     }
-    set results = [], okCount = 0, failCount = 0, nodeId = ""
+    set results = [], okCount = 0, failCount = 0, pendCount = 0, nodeId = ""
     for {
         set nodeId = $ORDER(sel(nodeId)) quit:(nodeId = "")
         set node = ##class(%ZHCMP.Data.Node).%OpenId(nodeId)
@@ -502,6 +659,7 @@ ClassMethod Apply(body As %DynamicObject, Output sc As %Status) As %DynamicObjec
             continue
         }
         set send = [], pending = [], okBefore = okCount, failBefore = failCount
+        kill dels
         set o = ""
         for {
             set o = $ORDER(sel(nodeId, o)) quit:(o = "")
@@ -511,10 +669,23 @@ ClassMethod Apply(body As %DynamicObject, Output sc As %Status) As %DynamicObjec
                 set category = $LISTGET(pair, 1), key = $LISTGET(pair, 2)
                 try { set item = ..Item(category, key, 1), err = "" } catch ex { set item = "", err = $SYSTEM.Status.GetErrorText(ex.AsStatus()) }
                 if $ISOBJECT(item) {
-                    do send.%Push(item), pending.%Push({"category": (category), "key": (key)})
+                    do item.%Set("deps", ..Deps(category, key))
+                    do send.%Push(item), pending.%Push({"category": (category), "key": (key), "hash": (item.hash)})
+                } elseif (err = ""), $DATA(^%ZHCMP.Sync("synced", nodeId, ..Ck(category, key))), '..Protected(category, key), '..Present(category, key) {
+                    set dels(o, q) = pair // synced from here earlier and gone from the primary: delete on the member
                 } else {
                     do ..Result(results, node, category, key, 0, $SELECT(err '= "": "export failed on the primary: " _ err, 1: "no longer exists (or is out of scope) on the primary"), "", from, .okCount, .failCount)
                 }
+            }
+        }
+        // deletions after the applies, in REVERSE dependency order
+        set o = ""
+        for {
+            set o = $ORDER(dels(o), -1) quit:(o = "")
+            set q = ""
+            for {
+                set q = $ORDER(dels(o, q), 1, pair) quit:(q = "")
+                do send.%Push({"category": ($LISTGET(pair, 1)), "key": ($LISTGET(pair, 2)), "delete": true}), pending.%Push({"category": ($LISTGET(pair, 1)), "key": ($LISTGET(pair, 2)), "delete": true})
             }
         }
         if '$ISOBJECT(node) {
@@ -532,24 +703,37 @@ ClassMethod Apply(body As %DynamicObject, Output sc As %Status) As %DynamicObjec
         set remoteResults = $SELECT($$$ISOK(csc) && $ISOBJECT(reply.results): reply.results, 1: "")
         for i = 0:1:pending.%Size() - 1 {
             set p = pending.%Get(i), r = $SELECT($ISOBJECT(remoteResults): remoteResults.%Get(i), 1: "")
-            if $ISOBJECT(r) { do ..Result(results, node, p.category, p.key, r.ok = 1, r.error, r.warning, from, .okCount, .failCount, r.info) }
+            if $ISOBJECT(r) {
+                do ..Result(results, node, p.category, p.key, r.ok = 1, r.error, r.warning, from, .okCount, .failCount, r.info, (r.pending = 1), .pendCount)
+                if r.ok = 1 {  // remember what was synced to this member; a deletion forgets it
+                    set pck = ..Ck(p.category, p.key)
+                    if p.delete { kill ^%ZHCMP.Sync("synced", nodeId, pck) } else { set ^%ZHCMP.Sync("synced", nodeId, pck) = p.hash }
+                }
+            }
             else { do ..Result(results, node, p.category, p.key, 0, $SYSTEM.Status.GetErrorText($GET(csc)), "", from, .okCount, .failCount) }
         }
         set node.LastSyncStatus = "Applied " _ (okCount - okBefore) _ " ok / " _ (failCount - failBefore) _ " failed @ " _ $ZDATETIME($ZTIMESTAMP, 3, 1, 3) _ " UTC"
         do node.%Save()
     }
     set sc = $$$OK
-    quit {"ok": (okCount), "failed": (failCount), "results": (results)}
+    quit {"ok": (okCount), "failed": (failCount), "pending": (pendCount), "results": (results)}
 }
 
 /// Records one applied item: in the response and in the audit log (no payloads, no secrets).
-ClassMethod Result(results As %DynamicArray, node, category, key, ok, error, warning, from, ByRef okCount, ByRef failCount, info As %String = "") [ Private ]
+/// pend = the member says it has to wait (database/namespace not there yet): neither ok nor failed, not audited (retried every cycle).
+ClassMethod Result(results As %DynamicArray, node, category, key, ok, error, warning, from, ByRef okCount, ByRef failCount, info As %String = "", pend As %Boolean = 0, ByRef pendCount As %Integer = 0) [ Private ]
 {
     set host = $SELECT($ISOBJECT(node): node.Hostname, 1: "")
     set r = {"nodeId": ($SELECT($ISOBJECT(node): node.%Id(), 1: "")), "hostname": (host), "category": (category), "key": (key), "ok": (ok = 1)}
     do:(error '= "") r.%Set("error", error)
     do:(warning '= "") r.%Set("warning", warning)
     do:(info '= "") r.%Set("info", info)
+    if pend {
+        do r.%Set("pending", 1, "boolean")
+        do results.%Push(r)
+        set pendCount = pendCount + 1
+        quit
+    }
     do results.%Push(r)
     if ok { set okCount = okCount + 1 } else { set failCount = failCount + 1 }
     set msg = category _ " " _ key _ " from " _ from _ " to " _ host _ ": " _ $SELECT(ok: "ok", 1: "ERROR " _ error) _ $SELECT(warning '= "": " (warning: " _ warning _ ")", 1: "") _ $SELECT(info '= "": " (" _ info _ ")", 1: "")
@@ -570,7 +754,12 @@ ClassMethod Import(body As %DynamicObject, Output sc As %Status) As %DynamicObje
     set results = [], it = body.items.%GetIterator(), from = body.from
     while it.%GetNext(, .item) {
         set err = "", warning = "", info = ""
-        try { set warning = ..ApplyItem(item, .info) } catch ex { set err = $SYSTEM.Status.GetErrorText(ex.AsStatus()) }
+        set wait = $SELECT(item.delete = 1: "", 1: ..Waiting(item))
+        if wait '= "" {  // a database/namespace it needs is not here yet: not applied, not an error, the primary retries every cycle
+            do results.%Push({"category": (item.category), "key": (item.key), "ok": false, "pending": true, "error": (wait)})
+            continue
+        }
+        try { if item.delete = 1 { set warning = ..DeleteItem(item, .info) } else { set warning = ..ApplyItem(item, .info) } } catch ex { set err = $SYSTEM.Status.GetErrorText(ex.AsStatus()) }
         set r = {"category": (item.category), "key": (item.key), "ok": (err = "")}
         do:(err '= "") r.%Set("error", err)
         do:(warning '= "") r.%Set("warning", warning)
@@ -617,6 +806,12 @@ ClassMethod ApplyItem(item As %DynamicObject, Output info As %String) As %String
     use io
     close null
     set info = info _ $SELECT((info '= "") && (moved '= ""): "; ", 1: "") _ moved
+    // the primary's namespace is interoperability-enabled: enable it here too (after the namespace and its databases exist; Enable has its own device redirect)
+    if category = "namespace", item.interop = 1, ##class(%Library.EnsembleMgr).IsEnsembleNamespace(key) = 0 {
+        do ##class(%ZHCMP.Portal.Interop.Util).Enable(key, .esc)
+        if $$$ISERR(esc) throw ##class(%Exception.General).%New("Import", 5001, , "namespace applied, but enabling interoperability failed: " _ $SYSTEM.Status.GetErrorText(esc))
+        set info = info _ $SELECT(info '= "": "; ", 1: "") _ "interoperability enabled"
+    }
     // left alone on purpose (a mirrored database of this member): nothing to verify
     quit:(info [ "managed by the mirror") info
     // The point of a sync: the member must now hash like the primary did.

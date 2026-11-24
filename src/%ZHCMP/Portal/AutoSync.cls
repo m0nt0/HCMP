@@ -3,7 +3,10 @@
 /// different item WITHOUT confirmation (that is the product requirement; the confirmation happens once, when the
 /// flag is switched on). Triggers: the %ZHCMP.Task.AutoSync scheduled task (poll, covers changes made outside HCMP)
 /// and Kick() (push right after an HCMP write, see %ZHCMP.REST.Dispatch:OnPostHTTP).
-/// Objects that exist on a member but no longer on the primary are never deleted: they are reported as "extra on member".
+/// Everything is synchronized, deletions included: an object this primary synced to a member earlier (^%ZHCMP.Sync("synced")) that is
+/// gone from the primary is deleted on the member (reverse dependency order). Objects only the member has are reported as "extra on member".
+/// Items that need a database not on the member yet (typically one mirrored on the primary and not yet copied) are "pending":
+/// not applied, not failed, listed per node, and retried at every cycle.
 /// Node-local state lives in ^%ZHCMP.AutoSync (lock/pending/last start/last-pushed signatures), the last run summary in
 /// %ZHCMP.Data.Settings.LastAutoRun. Nothing here logs file contents or passwords.
 Class %ZHCMP.Portal.AutoSync Extends %RegisteredObject
@@ -171,7 +174,7 @@ ClassMethod DoRun(run As %DynamicObject) [ Private ]
     while n < pv.nodes.%Size() {
         set info = pv.nodes.%Get(n), n = n + 1
         set one = {"id": (info.id), "hostname": (info.hostname), "memberName": (info.memberName), "role": (info.role), "ok": (info.ok = 1),
-            "applied": 0, "failed": 0, "extra": (info.extra), "extraItems": (info.extraItems), "errors": []}
+            "applied": 0, "failed": 0, "extra": (info.extra), "extraItems": (info.extraItems), "pending": ($SELECT($ISOBJECT(info.pendingItems): info.pendingItems, 1: [])), "pendingCount": (info.pending), "errors": []}
         do:(info.ok '= 1) one.errors.%Push(info.error)
         set rec(info.id) = one
     }
@@ -183,7 +186,7 @@ ClassMethod DoRun(run As %DynamicObject) [ Private ]
             set r = rec(id)
             continue:'r.ok
             set st = row.nodes.%Get(id), ck = row.category _ "|" _ row.key
-            continue:((st '= "missing") && (st '= "different"))
+            continue:((st '= "missing") && (st '= "different") && (st '= "deleted")) // "pending" waits for its database: not applied, not failed
             // a "different" item that still differs right after our own apply (host-specific field) is not re-applied every cycle
             continue:((st = "different") && ($GET(^%ZHCMP.AutoSync("noop", id, ck)) = row.hash))
             set hashOf(id, ck) = row.hash
@@ -200,7 +203,10 @@ ClassMethod DoRun(run As %DynamicObject) [ Private ]
                 set ck = r.category _ "|" _ r.key, id = r.nodeId
                 continue:'$DATA(rec(id))
                 set nr = rec(id)
-                if r.ok {
+                if r.pending {  // the member lacks a database/namespace the item needs (a failed apply earlier in this run): waits, retried next cycle
+                    do nr.pending.%Push({"category": (r.category), "key": (r.key), "reason": (r.error)})
+                    set nr.pendingCount = nr.pendingCount + 1
+                } elseif r.ok {
                     set nr.applied = nr.applied + 1
                     if $EXTRACT(r.warning, 1, 20) = "applied, but the loc" { set ^%ZHCMP.AutoSync("noop", id, ck) = $GET(hashOf(id, ck)) } else { kill ^%ZHCMP.AutoSync("noop", id, ck) }
                 } else {
@@ -307,8 +313,21 @@ ClassMethod Status() As %DynamicObject
         "taskSuspended": (suspended),
         "running": (running),
         "lastRun": (last),
+        "pending": (..PendingOf(last)),
         "nextRunUTC": ($SELECT(..Enabled() && (role = "Primary") && start: ..UtcOf(start + ..Interval()), 1: ""))
     }
+}
+
+/// The primary's to-do list from the last run: per node with something waiting, its pending count and items with the reason.
+ClassMethod PendingOf(last As %DynamicObject) As %DynamicArray [ Private ]
+{
+    set out = []
+    quit:'$ISOBJECT(last.nodes) out
+    set it = last.nodes.%GetIterator()
+    while it.%GetNext(, .n) {
+        if +n.pendingCount { do out.%Push({"nodeId": (n.id), "hostname": (n.hostname), "memberName": (n.memberName), "count": (n.pendingCount), "items": (n.pending)}) }
+    }
+    quit out
 }
 
 ClassMethod SetInterval(seconds As %Integer, Output sc As %Status) As %DynamicObject

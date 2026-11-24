@@ -218,7 +218,8 @@ call(N1, "POST", "/applications", {"Name": "/zautobadapp", "NameSpace": "ZAUTOED
 call(N1, "POST", "/resources", {"Name": "ZAutoEdgeRes", "Description": "edge", "PublicPermission": ""})
 res = apply([{"nodeId": I2, "category": "resource", "key": "ZAutoEdgeRes"}, {"nodeId": I2, "category": "webapp", "key": "/zautobadapp"}])
 byk = {r["key"]: r for r in res}
-check("partial failure: item without its namespace fails with a clear reason", not byk["/zautobadapp"]["ok"] and "ZAUTOEDGENS does not exist" in byk["/zautobadapp"]["error"], res)
+check("partial failure: item without its namespace is not applied and says why (waiting for the namespace, not a failure)", not byk["/zautobadapp"]["ok"] and byk["/zautobadapp"].get("pending")
+      and "waiting for namespace ZAUTOEDGENS" in byk["/zautobadapp"]["error"], res)
 check("partial failure: the other item still applied; each reported separately", byk["ZAutoEdgeRes"]["ok"] and call(N2, "GET", "/resources/ZAutoEdgeRes")[0] == 200
       and call(N2, "GET", "/applications/detail?name=" + q("/zautobadapp"))[0] != 200, res)
 
