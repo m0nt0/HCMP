@@ -60,6 +60,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/databases/:name/dismount" Method="POST" Call="DatabasesDismount"/>
 
 <Route Url="/locks" Method="GET" Call="LocksList"/>
+<Route Url="/locks/remove" Method="POST" Call="LocksRemove"/>
 
 <Route Url="/mappings/:namespace/globals" Method="GET" Call="MappingsListGlobals"/>
 <Route Url="/mappings/:namespace/routines" Method="GET" Call="MappingsListRoutines"/>
@@ -762,6 +763,14 @@ ClassMethod DatabasesMount(name As %String) As %Status
 ClassMethod DatabasesDismount(name As %String) As %Status
 {
     set result = ##class(%ZHCMP.Portal.Databases).Dismount(name, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod LocksRemove() As %Status
+{
+    set payload = {}.%FromJSON(%request.Content)
+    set result = ##class(%ZHCMP.Portal.Locks).Remove(payload.delKey, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

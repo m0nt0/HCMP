@@ -1,44 +1,13 @@
 import { CrudListPage } from '../components/CrudListPage'
 import { notifyError } from '../components/Notice'
-import { ListPage } from '../components/ListPage'
 import { ChipList, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
+import { useState } from 'react'
+import { DatabaseMaintenanceDialog, type MaintAction } from './DatabaseMaintenance'
 import { YesNo } from './pageBits'
 import { isYes } from './pageUtil'
 import { applicationsCrud, editOnlyCrud, noCreateCrud, restCrud, serversCrud } from '../lib/crudApis'
-
-// --- Read-only areas (no sensible Create/Edit/Delete semantics — see the areas' Portal
-// classes: Locks are live runtime state, Task Manager per-type CRUD is deferred) ---
-// Processes moved to its own file (pages/Processes.tsx) — needs a detail drill-down + Terminate
-// action, which ListPage doesn't support.
-
-interface LockRow {
-  resource: string
-  owner: string
-  mode: string
-  counts: string
-  namespace: string
-}
-
-export function LocksPage() {
-  return (
-    <ListPage<LockRow>
-      breadcrumb="Monitoring / Locks"
-      title="Locks"
-      description="Locks currently held on this instance (read-only, transient runtime state)."
-      apiPath="/locks"
-      rowKey={(r) => r.resource + r.owner}
-      columns={[
-        { key: 'resource', label: 'Resource', mono: true },
-        { key: 'owner', label: 'Owner (PID)', mono: true },
-        { key: 'mode', label: 'Mode', mono: true },
-        { key: 'counts', label: 'Count', mono: true },
-        { key: 'namespace', label: 'Namespace', mono: true },
-      ]}
-    />
-  )
-}
 
 // Task Manager moved to pages/Tasks.tsx (full CRUD with a per-type dynamic form).
 
@@ -291,12 +260,14 @@ interface Database {
 /// while provisioning a new one lives under Configuration. One page, two doors in the sidebar.
 export function DatabasesPage() {
   const lockOperate = useLock('HCMP_Operate')
+  const [maint, setMaint] = useState<{ action: MaintAction; name: string; directory: string } | null>(null)
   return (
+    <>
     <CrudListPage<Database>
       needs="HCMP_Config"
       breadcrumb="Configuration / Databases"
       title="Databases"
-      description="Local and remote (ECP) databases. Create registers the entry and the database file; mount or dismount from the row menu."
+      description="Local and remote (ECP) databases. Create registers the entry and the database file; mount, dismount, compact, defragment or truncate from the row menu."
       api={{
         ...restCrud<Database>('/databases'),
         remove: (key, deleteFile) =>
@@ -337,14 +308,26 @@ export function DatabasesPage() {
             notifyError(err, mount ? 'Mount failed' : 'Dismount failed')
           }
         }
-        return isYes(row.mounted) ? (
-          <button role="menuitem" onClick={() => setMount(false)} {...lockOperate}>
-            Dismount
+        const maintItem = (action: MaintAction, label: string) => (
+          <button role="menuitem" onClick={() => setMaint({ action, name: row.name, directory: row.directory })} {...lockOperate}>
+            {label}…
           </button>
-        ) : (
-          <button role="menuitem" onClick={() => setMount(true)} {...lockOperate}>
-            Mount
-          </button>
+        )
+        return (
+          <>
+            {isYes(row.mounted) ? (
+              <button role="menuitem" onClick={() => setMount(false)} {...lockOperate}>
+                Dismount
+              </button>
+            ) : (
+              <button role="menuitem" onClick={() => setMount(true)} {...lockOperate}>
+                Mount
+              </button>
+            )}
+            {isYes(row.mounted) && maintItem('compact', 'Compact')}
+            {isYes(row.mounted) && maintItem('defragment', 'Defragment')}
+            {isYes(row.mounted) && maintItem('truncate', 'Truncate')}
+          </>
         )
       }}
       fields={[
@@ -359,6 +342,8 @@ export function DatabasesPage() {
         { key: 'mountAtStartup', label: 'Mount at startup', type: 'checkbox' },
       ]}
     />
+    {maint && <DatabaseMaintenanceDialog {...maint} onClose={() => setMaint(null)} />}
+    </>
   )
 }
 

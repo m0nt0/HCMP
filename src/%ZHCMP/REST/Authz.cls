@@ -86,6 +86,7 @@ W    /hs/*                 HCMP_Config
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
 W    /csp-sessions/*       HCMP_Operate
+W    /locks/*              HCMP_Operate
 W    /tasks*               HCMP_Security
 W    /sql*                 HCMP_Operate
 W    /globals/*            HCMP_Operate
