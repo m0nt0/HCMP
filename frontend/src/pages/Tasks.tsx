@@ -211,9 +211,9 @@ export function TasksPage() {
     try {
       const res = await apiFetch<{ ok: boolean; error?: string }>(`/tasks/${row.id}/run`, { method: 'POST' })
       if (!res.ok) throw new Error(res.error || 'Run failed.')
-      notify(`Task "${row.name}" was started.`, 'Run task')
+      notify(`Task "${row.name}" is queued: the task manager runs it within a minute.`, 'Run task')
       load()
-      setTimeout(load, 3000) // runs in the background: refresh again so Last finished catches up
+      setTimeout(load, 65000) // RunNow only queues it: the task manager picks it up on its next minute tick
     } catch (err) {
       notifyError(err, 'Run task')
     }
