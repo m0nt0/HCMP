@@ -180,6 +180,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/config-list/:area/detail" Method="PUT" Call="ConfigListModify"/>
 <Route Url="/config-list/:area/detail" Method="DELETE" Call="ConfigListDelete"/>
 
+<Route Url="/zen-report-servers" Method="GET" Call="ZenReportServersList"/>
+<Route Url="/zen-report-servers/:name/start" Method="POST" Call="ZenReportServerStart"/>
+<Route Url="/zen-report-servers/:name/stop" Method="POST" Call="ZenReportServerStop"/>
 <Route Url="/report-servers" Method="GET" Call="ReportServersList"/>
 <Route Url="/report-servers" Method="POST" Call="ReportServersCreate"/>
 <Route Url="/report-servers/:name" Method="GET" Call="ReportServersGet"/>
@@ -1442,6 +1445,26 @@ ClassMethod ConfigMetaGet(area As %String) As %Status
     set result = ##class(%ZHCMP.Portal.ConfigMeta).Get(area, .sc)
     set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
     write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ZenReportServersList() As %Status
+{
+    write ##class(%ZHCMP.Portal.ReportServers).ZenList().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ZenReportServerStart(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.ReportServers).ZenControl(name, "start", .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ZenReportServerStop(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.ReportServers).ZenControl(name, "stop", .sc)
+    do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }
 

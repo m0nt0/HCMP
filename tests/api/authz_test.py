@@ -155,6 +155,8 @@ WRITES = [
     ("POST", "/tasks/999999/run", {}, "HCMP_Security"),
     ("POST", "/external-language-servers/ztnone/start", {}, "HCMP_Operate"),
     ("POST", "/external-language-servers/ztnone/stop", {}, "HCMP_Operate"),
+    ("POST", "/zen-report-servers/ztnone/start", {}, "HCMP_Operate"),
+    ("POST", "/zen-report-servers/ztnone/stop", {}, "HCMP_Operate"),
     ("POST", "/locks/remove", {"delKey": "0,0,,"}, "HCMP_Operate"),
     ("GET", "/journals/records?file=ztnone", None, "HCMP_Operate"),  # record values can expose data
     ("POST", "/journals/purge", {}, "HCMP_Operate"),

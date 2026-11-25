@@ -1,11 +1,12 @@
 import { CrudListPage } from '../components/CrudListPage'
-import { notifyError } from '../components/Notice'
-import { ChipList, RelTime, StatusPill } from '../components/ui'
+import { DataTable } from '../components/DataTable'
+import { notify, notifyError } from '../components/Notice'
+import { ChipList, RowMenu, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DatabaseMaintenanceDialog, type MaintAction } from './DatabaseMaintenance'
-import { YesNo } from './pageBits'
+import { ErrorBox, H2, YesNo } from './pageBits'
 import { isYes } from './pageUtil'
 import { applicationsCrud, editOnlyCrud, noCreateCrud, restCrud, serversCrud } from '../lib/crudApis'
 
@@ -568,6 +569,7 @@ interface ReportServer {
 
 export function ReportServersPage() {
   return (
+    <>
     <CrudListPage<ReportServer>
       needs="HCMP_Config"
       breadcrumb="Configuration / Report Servers"
@@ -588,6 +590,64 @@ export function ReportServersPage() {
         { key: 'SSOEnabled', label: 'SSO Enabled', type: 'checkbox' },
       ]}
     />
+    <ZenRenderServers />
+    </>
+  )
+}
+
+interface ZenRenderServer {
+  name: string
+  server: string
+  port: string
+  pingPort: string
+  running: number
+}
+
+/// Zen Report render servers (%ZEN.Report.RenderServer): status + start/stop only; define them in the stock portal.
+function ZenRenderServers() {
+  const lockOperate = useLock('HCMP_Operate')
+  const [rows, setRows] = useState<ZenRenderServer[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => {
+    apiFetch<ZenRenderServer[]>('/zen-report-servers')
+      .then(setRows)
+      .catch((err: Error) => setError(err.message))
+  }
+  useEffect(load, [])
+  const control = async (r: ZenRenderServer, action: 'start' | 'stop') => {
+    try {
+      await apiFetch(`/zen-report-servers/${encodeURIComponent(r.name)}/${action}`, { method: 'POST', body: '{}' })
+      notify(`${r.name} ${action === 'start' ? 'started' : 'stopped'}.`)
+    } catch (err) {
+      notifyError(err, `Cannot ${action}`)
+    }
+    load()
+  }
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-label="Zen Report render servers">
+      <H2>Zen Report render servers</H2>
+      <ErrorBox text={error} />
+      {rows && (
+        <DataTable
+          columns={[
+            { key: 'name', label: 'Name', mono: true },
+            { key: 'server', label: 'Host', mono: true },
+            { key: 'port', label: 'Port', mono: true },
+            { key: 'pingPort', label: 'Ping port', mono: true },
+            { key: 'running', label: 'Status', render: (r) => <StatusPill tone={r.running ? 'success' : 'neutral'}>{r.running ? 'Running' : 'Stopped'}</StatusPill> },
+          ]}
+          rows={rows}
+          rowKey={(r) => r.name}
+          renderActions={(r) => (
+            <RowMenu label={`Actions for ${r.name}`}>
+              <button role="menuitem" onClick={() => control(r, r.running ? 'stop' : 'start')} {...lockOperate}>
+                {r.running ? 'Stop' : 'Start'}
+              </button>
+            </RowMenu>
+          )}
+        />
+      )}
+    </section>
   )
 }
 

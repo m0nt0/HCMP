@@ -42,6 +42,7 @@ W    /x509-credentials*    HCMP_Security
 W    /ldap-configs*        HCMP_Security
 W    /oauth2-clients*      HCMP_Security
 W    /external-language-servers/* HCMP_Operate
+W    /zen-report-servers/* HCMP_Operate
 W    /namespaces*          HCMP_Config
 W    /databases*           HCMP_Config
 W    /mappings*            HCMP_Config
