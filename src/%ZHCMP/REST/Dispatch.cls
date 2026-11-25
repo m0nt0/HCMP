@@ -16,6 +16,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
 <Route Url="/processes" Method="GET" Call="ProcessesList"/>
 <Route Url="/processes/:job" Method="GET" Call="ProcessesGet"/>
+<Route Url="/processes/:job/variables" Method="GET" Call="ProcessesVariables"/>
 <Route Url="/processes/:job/terminate" Method="POST" Call="ProcessesTerminate"/>
 
 <Route Url="/background-tasks" Method="GET" Call="BackgroundTasksList"/>
@@ -525,8 +526,16 @@ ClassMethod ProcessesGet(job As %String) As %Status
 
 ClassMethod ProcessesTerminate(job As %String) As %Status
 {
-    set result = ##class(%ZHCMP.Portal.Processes).Terminate(job, .sc)
+    set payload = ..Body()
+    set result = ##class(%ZHCMP.Portal.Processes).Terminate(job, $S(payload.%IsDefined("resjob"): +payload.resjob, 1: 1), .sc)
     do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+/// Variable values can expose data: HCMP_Operate although it is a GET (Authz).
+ClassMethod ProcessesVariables(job As %String) As %Status
+{
+    write ##class(%ZHCMP.Portal.Processes).Variables(job).%ToJSON()
     quit $$$OK
 }
 

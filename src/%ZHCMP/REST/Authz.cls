@@ -83,6 +83,7 @@ GET  /fhir/*/search        HCMP_Messages
 W    /fhir/*/reindex       HCMP_Operate
 W    /fhir/*               HCMP_Config
 W    /hs/*                 HCMP_Config
+GET  /processes/*/variables HCMP_Operate
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
 W    /csp-sessions/*       HCMP_Operate

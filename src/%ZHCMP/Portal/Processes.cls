@@ -72,11 +72,23 @@ ClassMethod Get(job As %String, Output sc As %Status) As %DynamicObject
     }
 }
 
-ClassMethod Terminate(job As %String, Output sc As %Status) As %DynamicObject
+/// Same call as the stock portal's ProcessTerminate dialog: SYS.Process:Terminate(resjob); resjob=1 makes the
+/// process get a <RESJOB> error (it logs its status as it ends), 0 kills it without one.
+ClassMethod Terminate(job As %String, resjob As %Boolean = 1, Output sc As %Status) As %DynamicObject
 {
-    set ok = $SYSTEM.Process.Terminate(+job, 1)
-    set sc = $S(ok:$$$OK, 1:$$$ERROR($$$GeneralError, "Terminate failed"))
-    quit {"job": (job), "ok": (ok)}
+    set pid = ..Get(job, .sc).pid // SYS.Process is keyed by pid, the API by job number
+    set:$$$ISOK(sc) sc = ##class(SYS.Process).%OpenId(pid).Terminate(resjob)
+    quit {"job": (job), "ok": ($$$ISOK(sc)), "resjob": (resjob)}
+}
+
+/// Local variables of one job (stock portal's Process Details > Variables): %SYS.ProcessQuery:VariableByJobNumber.
+ClassMethod Variables(job As %String) As %DynamicArray
+{
+    set result = []
+    set resultset = ##class(%ResultSet).%New("%SYS.ProcessQuery:VariableByJobNumber")
+    do resultset.Execute(+job, "", 0, 1000, "")
+    while resultset.Next() { do result.%Push({"name": (resultset.GetData(1)), "value": (resultset.GetData(2))}) }
+    quit result
 }
 
 }

@@ -149,6 +149,7 @@ WRITES = [
     ("POST", "/sql/cached-queries/purge", {}, "HCMP_Operate"),
     ("POST", "/databases/ZTNONE/mount", {}, "HCMP_Operate"),
     ("POST", "/processes/1/terminate", {}, "HCMP_Operate"),
+    ("GET", "/processes/1/variables", None, "HCMP_Operate"),  # local variable values can expose data
     ("DELETE", "/csp-sessions/ztnone", None, "HCMP_Operate"),
     ("POST", "/tasks", {"name": "zt"}, "HCMP_Security"),
     ("PUT", "/globals/node", {}, "HCMP_Operate"),
