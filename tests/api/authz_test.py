@@ -152,6 +152,8 @@ WRITES = [
     ("GET", "/processes/1/variables", None, "HCMP_Operate"),  # local variable values can expose data
     ("DELETE", "/csp-sessions/ztnone", None, "HCMP_Operate"),
     ("POST", "/tasks", {"name": "zt"}, "HCMP_Security"),
+    ("POST", "/tasks/999999/run", {}, "HCMP_Security"),
+    ("POST", "/locks/remove", {"delKey": "0,0,,"}, "HCMP_Operate"),
     ("PUT", "/globals/node", {}, "HCMP_Operate"),
     ("POST", "/mirror/create", {}, "HCMP_Mirror"),
     ("POST", "/mirror/members/remove", {}, "HCMP_Mirror"),
