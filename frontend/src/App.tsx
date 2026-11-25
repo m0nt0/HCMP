@@ -11,7 +11,6 @@ import {
   ApplicationsPage,
   DatabasesPage,
   LDAPConfigsPage,
-  LocksPage,
   NamespacesPage,
   OAuth2ClientsPage,
   PhoneProvidersPage,
@@ -35,6 +34,7 @@ import { MappingsPage } from './pages/Mappings'
 import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
 import { MirrorSyncPage } from './pages/MirrorSync'
 import { MonitoringPage } from './pages/Monitoring'
+import { LocksPage } from './pages/Locks'
 import { ProcessesPage } from './pages/Processes'
 import { ShardingPage } from './pages/Sharding'
 import { SqlAdminPage } from './pages/SqlAdmin'
