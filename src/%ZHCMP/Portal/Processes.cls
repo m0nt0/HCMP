@@ -20,6 +20,8 @@ ClassMethod List() As %DynamicArray
             "namespace": (resultset.%Get("Nspace")),
             "routine": (resultset.%Get("Routine")),
             "state": (resultset.%Get("State")),
+            "commands": (resultset.%Get("Commands")),
+            "globals": (resultset.%Get("Globals")),
             "device": (resultset.%Get("Device")),
             "clientIP": (resultset.%Get("IP Address")),
             "cpuTime": (resultset.%Get("CPUTime")),
