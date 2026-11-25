@@ -5,6 +5,7 @@ import { RefInput } from '../components/RefInput'
 import { PageHeader, RelTime, RowMenu, StatusPill } from '../components/ui'
 import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
 import { isYes } from './pageUtil'
+import { notify, notifyError } from '../components/Notice'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
@@ -206,6 +207,18 @@ export function TasksPage() {
     }
   }
 
+  const run = async (row: TaskRow) => {
+    try {
+      const res = await apiFetch<{ ok: boolean; error?: string }>(`/tasks/${row.id}/run`, { method: 'POST' })
+      if (!res.ok) throw new Error(res.error || 'Run failed.')
+      notify(`Task "${row.name}" is queued: the task manager runs it within a minute.`, 'Run task')
+      load()
+      setTimeout(load, 65000) // RunNow only queues it: the task manager picks it up on its next minute tick
+    } catch (err) {
+      notifyError(err, 'Run task')
+    }
+  }
+
   const remove = (row: TaskRow) =>
     setAsk({
       title: `Delete task "${row.name}"?`,
@@ -276,6 +289,9 @@ export function TasksPage() {
             <RowMenu label={`Actions for ${row.name}`}>
               <button role="menuitem" onClick={() => openEdit(row)} {...lockOperate}>
                 Edit
+              </button>
+              <button role="menuitem" onClick={() => run(row)} {...lockOperate}>
+                Run
               </button>
               <button role="menuitem" className="menu-danger" onClick={() => remove(row)} {...lockOperate}>
                 Delete…

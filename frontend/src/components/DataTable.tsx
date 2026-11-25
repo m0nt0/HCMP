@@ -129,7 +129,7 @@ export function DataTable<T extends object>({
           ))}
         </div>
       ) : (
-        <div className="card" style={{ padding: 0, overflow: 'hidden', flex: '1 1 auto', minHeight: 0 }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', flex: '1 0 auto' }}>
           <div className="table-scroll">
             <table>
               <thead>

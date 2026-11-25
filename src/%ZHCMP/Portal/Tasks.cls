@@ -131,6 +131,13 @@ ClassMethod Delete(id As %String, Output sc As %Status) As %DynamicObject
     quit {"id": (id), "ok": ($$$ISOK(sc))}
 }
 
+/// Run now (the portal's "Run"): queues the task for immediate execution by the task manager.
+ClassMethod Run(id As %String, Output sc As %Status) As %DynamicObject
+{
+    set sc = ##class(%SYS.Task).RunNow(id)
+    quit {"id": (id), "ok": ($$$ISOK(sc)), "error": ($SELECT($$$ISERR(sc):$SYSTEM.Status.GetErrorText(sc), 1:""))}
+}
+
 ClassMethod ApplyCommon(task As %SYS.Task, payload As %DynamicObject) As %Status [ Private ]
 {
     set task.Name = payload.name
