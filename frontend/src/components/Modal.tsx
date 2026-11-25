@@ -14,7 +14,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
-    ;(body.current?.querySelector<HTMLElement>(FOCUSABLE) ?? box.current)?.focus()
+    // a combobox (RefInput) opens its suggestion list on focus: not for the initial focus, the dialog box takes it instead
+    const first = body.current?.querySelector<HTMLElement>(FOCUSABLE)
+    ;(first?.getAttribute('role') === 'combobox' ? box.current : (first ?? box.current))?.focus()
     return () => opener?.focus?.()
   }, [])
 

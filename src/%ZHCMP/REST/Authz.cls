@@ -27,6 +27,7 @@ W    /mirror/copy*         HCMP_Mirror
 W    /mirror/*             HCMP_Mirror
 W    /databases/*/mount    HCMP_Operate
 W    /databases/*/dismount HCMP_Operate
+W    /databases/*/encrypt  HCMP_Security
 W    /licensing/key/*      HCMP_Security
 W    /users*               HCMP_Security
 W    /roles*               HCMP_Security

@@ -62,6 +62,7 @@ authenticated user). A GET with no rule needs `HCMP_View`. **A write with no rul
 | * | `/nodes*`, `/sync/*`, `/install/*` | `HCMP_Mirror` |
 | W | `/mirror/*` | `HCMP_Mirror` |
 | W | `/databases/*/mount`, `/databases/*/dismount` | `HCMP_Operate` |
+| W | `/databases/*/encrypt` (encrypt an existing database: dismounts it, then remounts) | `HCMP_Security` |
 | W | `/licensing/key/*`, `/users*`, `/roles*`, `/resources*`, `/applications*`, `/certificates*`, `/ssl-configs*`, `/services*`, `/security-settings*`, `/audit/*`, `/phone-providers*`, `/x509-credentials*`, `/ldap-configs*`, `/oauth2-clients*` | `HCMP_Security` |
 | W | `/namespaces*`, `/databases*`, `/mappings*`, `/config-singleton/*`, `/config-list/*`, `/servers*`, `/report-servers*`, `/mft-connections*`, `/ml-configs*`, `/ml-default` | `HCMP_Config` |
 | W | `/interop/*` | `HCMP_Operate` |

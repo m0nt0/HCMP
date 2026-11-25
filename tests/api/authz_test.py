@@ -148,6 +148,8 @@ WRITES = [
     ("GET", "/audit-log", None, "HCMP_Security"),  # the HCMP audit log (users, targets, message text)
     ("POST", "/sql/cached-queries/purge", {}, "HCMP_Operate"),
     ("POST", "/databases/ZTNONE/mount", {}, "HCMP_Operate"),
+    ("POST", "/databases/ZTNONE/encrypt", {}, "HCMP_Security"),
+    ("DELETE", "/namespaces/ZTNONE?linked=1", None, "HCMP_Config"),
     ("POST", "/processes/1/terminate", {}, "HCMP_Operate"),
     ("GET", "/processes/1/variables", None, "HCMP_Operate"),  # local variable values can expose data
     ("DELETE", "/csp-sessions/ztnone", None, "HCMP_Operate"),
