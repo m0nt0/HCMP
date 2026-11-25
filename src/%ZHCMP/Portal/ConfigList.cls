@@ -24,9 +24,30 @@ ClassMethod List(area As %String) As %DynamicArray
     for {
         do $CLASSMETHOD("Config."_area, "ListFetch", .qh, .row, .atEnd)
         quit:atEnd
-        do result.%Push({"name": ($LIST(row, 1))})
+        set item = {"name": ($LIST(row, 1))}
+        // External Language Servers: running state ($system.external, as the stock portal)
+        if (area = "Gateways") set item.running = ..Running($LIST(row, 1))
+        do result.%Push(item)
     }
     quit result
+}
+
+ClassMethod Running(name As %String) As %Boolean
+{
+    quit ''$system.external.isServerRunning(name)
+}
+
+/// action: "start" | "stop" on an existing External Language Server.
+ClassMethod Control(name As %String, action As %String, Output sc As %Status) As %DynamicObject
+{
+    set sc = $$$OK
+    if '##class(Config.Gateways).Exists(name) {
+        set sc = $$$ERROR($$$GeneralError, "External Language Server not found")
+        quit {"name": (name), "ok": 0}
+    }
+    set ok = $CASE(action, "start": $system.external.startServer(name), : $system.external.stopServer(name))
+    if 'ok set sc = $$$ERROR($$$GeneralError, "Could not " _ action _ " " _ name)
+    quit {"name": (name), "ok": (''ok), "running": (..Running(name))}
 }
 
 ClassMethod Get(area As %String, name As %String, Output sc As %Status) As %DynamicObject

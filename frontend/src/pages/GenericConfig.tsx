@@ -4,7 +4,8 @@ import { DataTable } from '../components/DataTable'
 import { InfoIcon } from '../components/icons'
 import { ConfigForm, HIDDEN, FieldList, changedFields, useConfigMeta, visibleKeys, type Values } from '../components/ConfigForm'
 import { Modal } from '../components/Modal'
-import { PageHeader, RowMenu } from '../components/ui'
+import { PageHeader, RowMenu, StatusPill } from '../components/ui'
+import { notify } from '../components/Notice'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CONFIG_MAPS } from './configMaps'
 import { useLock } from '../lib/authz'
@@ -57,6 +58,7 @@ export function ConfigSingletonPage({ area, title, breadcrumb, description }: { 
 
 interface ConfigListRow {
   name: string
+  running?: boolean // External Language Servers only
 }
 
 /// Generic list editor for the CPF-file-backed `Config.*` keyed areas
@@ -125,6 +127,17 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
     }
   }
 
+  const control = async (row: ConfigListRow, action: 'start' | 'stop') => {
+    try {
+      await apiFetch(`/external-language-servers/${encodeURIComponent(row.name)}/${action}`, { method: 'POST', body: '{}' })
+      notify(`${row.name} ${action === 'start' ? 'started' : 'stopped'}.`)
+    } catch (err) {
+      notifyError(err, `Cannot ${action}`)
+    }
+    load()
+  }
+  const lockOperate = useLock('HCMP_Operate')
+
   const [deleting, setDeleting] = useState<ConfigListRow | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -163,11 +176,21 @@ export function ConfigListPage({ area, title, breadcrumb, description }: { area:
       )}
       {rows && (
         <DataTable
-          columns={[{ key: 'name', label: 'Name', mono: true }]}
+          columns={[
+            { key: 'name', label: 'Name', mono: true },
+            ...(area === 'Gateways'
+              ? [{ key: 'running' as const, label: 'Status', render: (r: ConfigListRow) => <StatusPill tone={r.running ? 'success' : 'neutral'}>{r.running ? 'Running' : 'Stopped'}</StatusPill> }]
+              : []),
+          ]}
           rows={rows}
           rowKey={(r) => r.name}
           renderActions={(row) => (
             <RowMenu label={`Actions for ${row.name}`}>
+              {area === 'Gateways' && (
+                <button role="menuitem" onClick={() => control(row, row.running ? 'stop' : 'start')} {...lockOperate}>
+                  {row.running ? 'Stop' : 'Start'}
+                </button>
+              )}
               <button role="menuitem" onClick={() => openEdit(row)} {...lockConfig}>
                 Edit
               </button>

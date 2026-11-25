@@ -11,6 +11,7 @@ import { errText } from './pageUtil'
 interface MappingRow {
   name: string
   database: string
+  inherited?: boolean
 }
 
 type MapType = 'global' | 'routine' | 'package'
@@ -24,35 +25,36 @@ const SECTIONS: { type: MapType; label: string; endpoint: string; placeholder: s
 /// System Administration / Configuration / Mappings, one namespace at a time
 /// (%ZHCMP.Portal.Mappings — Config.MapGlobals/MapRoutines/MapPackages).
 export function MappingsPage() {
-  const [namespace, setNamespace] = useState('USER')
-  const [appliedNamespace, setAppliedNamespace] = useState('USER')
+  const [namespace, setNamespace] = useState('%ALL')
+  const [namespaces, setNamespaces] = useState<string[]>(['%ALL'])
+  useEffect(() => {
+    apiFetch<{ name: string }[]>('/namespaces')
+      .then((r) => setNamespaces(r.map((n) => n.name)))
+      .catch(() => {})
+  }, [])
 
   return (
     <>
       <PageHeader
         breadcrumb="Configuration / Mappings"
         title="Namespace Mappings"
-        description="Which database serves each global, routine and package of one namespace."
+        description="Which database serves each global, routine and package of one namespace. Mappings of %ALL apply to every namespace."
       />
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          setAppliedNamespace(namespace)
-        }}
-        className="card"
-        style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}
-      >
+      <div className="card" style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <Field label="Namespace" id="mapns">
-          <RefInput id="mapns" kind="namespace" value={namespace} onChange={setNamespace} className="input mono" />
+          <select id="mapns" className="input mono" value={namespace} onChange={(e) => setNamespace(e.target.value)}>
+            {namespaces.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
         </Field>
-        <button type="submit" className="btn btn-primary">
-          Load
-        </button>
-      </form>
+      </div>
 
       {SECTIONS.map((s) => (
-        <MappingSection key={s.type} namespace={appliedNamespace} section={s} />
+        <MappingSection key={s.type} namespace={namespace} section={s} />
       ))}
     </>
   )
@@ -75,8 +77,10 @@ function MappingSection({
 
   const load = () => {
     setError(null)
-    apiFetch<MappingRow[]>(`/mappings/${encodeURIComponent(namespace)}/${section.endpoint}`)
-      .then(setRows)
+    const list = (ns: string) => apiFetch<MappingRow[]>(`/mappings/${encodeURIComponent(ns)}/${section.endpoint}`)
+    // %ALL mappings apply to every namespace: shown here too, read-only (edit them under %ALL)
+    Promise.all([list(namespace), namespace === '%ALL' ? Promise.resolve([]) : list('%ALL')])
+      .then(([own, all]) => setRows([...own, ...all.map((r) => ({ ...r, inherited: true }))]))
       .catch((err: Error) => setError(err.message))
   }
 
@@ -126,16 +130,19 @@ function MappingSection({
           columns={[
             { key: 'name', label: 'Name', mono: true },
             { key: 'database', label: 'Database', mono: true },
+            { key: 'inherited', label: 'Defined in', render: (r) => (r.inherited ? '%ALL (inherited)' : namespace) },
           ]}
           rows={rows}
-          rowKey={(r) => r.name}
-          renderActions={(row) => (
+          rowKey={(r) => `${r.inherited ? 'a' : 'n'}|${r.name}`}
+          renderActions={(row) =>
+            row.inherited ? null : (
             <RowMenu label={`Actions for ${row.name}`}>
               <button role="menuitem" className="menu-danger" onClick={() => remove(row)} {...lockConfig}>
                 Remove…
               </button>
             </RowMenu>
-          )}
+            )
+          }
         />
       )}
       <form onSubmit={add} className="card" style={{ display: 'flex', gap: 12, padding: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>

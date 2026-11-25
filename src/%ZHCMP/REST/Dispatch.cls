@@ -172,6 +172,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/config-singleton/:area" Method="PUT" Call="ConfigSingletonModify"/>
 
 <Route Url="/config-meta/:area" Method="GET" Call="ConfigMetaGet"/>
+<Route Url="/external-language-servers/:name/start" Method="POST" Call="ElsStart"/>
+<Route Url="/external-language-servers/:name/stop" Method="POST" Call="ElsStop"/>
 <Route Url="/config-list/:area" Method="GET" Call="ConfigListList"/>
 <Route Url="/config-list/:area" Method="POST" Call="ConfigListCreate"/>
 <Route Url="/config-list/:area/detail" Method="GET" Call="ConfigListGet"/>
@@ -1440,6 +1442,20 @@ ClassMethod ConfigMetaGet(area As %String) As %Status
     set result = ##class(%ZHCMP.Portal.ConfigMeta).Get(area, .sc)
     set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
     write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ElsStart(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.ConfigList).Control(name, "start", .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod ElsStop(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.ConfigList).Control(name, "stop", .sc)
+    do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }
 
