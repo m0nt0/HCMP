@@ -65,7 +65,7 @@ authenticated user). A GET with no rule needs `HCMP_View`. **A write with no rul
 | W | `/licensing/key/*`, `/users*`, `/roles*`, `/resources*`, `/applications*`, `/certificates*`, `/ssl-configs*`, `/services*`, `/security-settings*`, `/audit/*`, `/phone-providers*`, `/x509-credentials*`, `/ldap-configs*`, `/oauth2-clients*` | `HCMP_Security` |
 | W | `/namespaces*`, `/databases*`, `/mappings*`, `/config-singleton/*`, `/config-list/*`, `/servers*`, `/report-servers*`, `/mft-connections*`, `/ml-configs*`, `/ml-default` | `HCMP_Config` |
 | W | `/interop/*` | `HCMP_Operate` |
-| W | `/processes/*`, `/background-tasks/*`, `/locks/*`, `/csp-sessions/*`, `/sql*`, `/globals/*`, `/classes/*`, `/routines/*`, `/xdbc-errors*` | `HCMP_Operate` |
+| W | `/processes/*` (and GET `/processes/*/variables`), `/background-tasks/*`, `/locks/*`, `/csp-sessions/*`, `/sql*`, `/globals/*`, `/classes/*`, `/routines/*`, `/xdbc-errors*` | `HCMP_Operate` |
 | W | `/tasks*` | `HCMP_Security` |
 
 Reads of the registry/sync/encryption need more than View because they expose node credentials' owners, password

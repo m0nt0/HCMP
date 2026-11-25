@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { Modal } from '../components/Modal'
 import { PageHeader, RowMenu, StatusPill, type Tone } from '../components/ui'
@@ -40,6 +40,8 @@ export function ProcessesPage() {
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<ProcessDetail | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const [vars, setVars] = useState<{ job: string; rows: { name: string; value: string }[] } | null>(null)
+  const resjob = useRef(true)
 
   const load = () => {
     apiFetch<Process[]>('/processes')
@@ -59,19 +61,32 @@ export function ProcessesPage() {
     }
   }
 
+  const showVariables = async (row: Process) => {
+    try {
+      setVars({ job: row.job, rows: await apiFetch(`/processes/${encodeURIComponent(row.job)}/variables`) })
+    } catch (err) {
+      setError(errText(err))
+    }
+  }
+
   const terminate = (row: Process) => {
     setDetail(null)
+    resjob.current = true
     setAsk({
       title: `Terminate job #${row.job}?`,
       body: (
         <>
           Process <span className="mono">{row.pid}</span> ({row.username || 'no user'}, <span className="mono">{row.routine || 'no routine'}</span>) will be stopped
           immediately and any work it is doing is lost. This cannot be undone.
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            <input type="checkbox" defaultChecked onChange={(e) => (resjob.current = e.target.checked)} />
+            Terminate with RESJOB error
+          </label>
         </>
       ),
       label: 'Terminate process',
       run: async () => {
-        await apiFetch(`/processes/${encodeURIComponent(row.job)}/terminate`, { method: 'POST' })
+        await apiFetch(`/processes/${encodeURIComponent(row.job)}/terminate`, { method: 'POST', body: JSON.stringify({ resjob: resjob.current }) })
         load()
       },
     })
@@ -120,6 +135,9 @@ export function ProcessesPage() {
               <button role="menuitem" onClick={() => openDetail(row)}>
                 Details
               </button>
+              <button role="menuitem" onClick={() => showVariables(row)} {...lockOperate}>
+                Variables
+              </button>
               <button role="menuitem" className="menu-danger" onClick={() => terminate(row)} {...lockOperate}>
                 Terminate…
               </button>
@@ -156,11 +174,19 @@ export function ProcessesPage() {
               </div>
             ))}
           </dl>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <button className="btn" onClick={() => showVariables(detail)} {...lockOperate}>
+              Variables
+            </button>
             <button className="btn btn-danger" disabled={detail.canBeTerminated === '0'} onClick={() => terminate(detail)} {...lockOperate}>
               Terminate…
             </button>
           </div>
+        </Modal>
+      )}
+      {vars && (
+        <Modal title={`Variables of job #${vars.job}`} onClose={() => setVars(null)}>
+          <DataTable columns={[{ key: 'name', label: 'Name', mono: true }, { key: 'value', label: 'Value', mono: true }]} rows={vars.rows} rowKey={(r) => r.name} />
         </Modal>
       )}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
