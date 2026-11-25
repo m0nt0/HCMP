@@ -30,7 +30,7 @@ shasum -a 256 HCMP.xml        # Linux: sha256sum HCMP.xml
    %SYS> do $SYSTEM.OBJ.Load("/tmp/HCMP.xml","ck")
    ```
 
-   The load takes about a minute. It ends with `HCMP 0.5.0 setup OK`. Any error is printed in the same session.
+   The load takes a few seconds and ends with `Load finished successfully.` Any error is printed in the same session.
 3. Give the people who will use HCMP one of its roles (they keep their own IRIS password):
 
    ```
@@ -59,10 +59,11 @@ HCMP creates no scheduled task.
 ## 3. Check the install
 
 ```
-curl http://<host>[:<port>]/api/hcmp/health
+curl -u <username> http://<host>[:<port>]/api/hcmp/health
 ```
 
-The answer is JSON with `"status":"ok"` and `"hcmpVersion":"0.5.0"`. If you get 404, the gateway does not forward `/api` to this instance.
+The answer is JSON with `"status":"ok"` and `"hcmpVersion":"0.5.0"`. A 404 means the gateway does not forward `/api` to this instance;
+a 401 means the user or password is wrong.
 
 ## 4. Several instances and mirrors
 

@@ -64,7 +64,7 @@ finally:
 c, r = api.call("POST", "/install/remote", body())
 check("install succeeds with step log", c == 200 and any("is up on" in l for l in r.get("log", [])), (c, r))
 check("log has upload/compile/setup steps",
-      any(l.startswith("Compiled OK") for l in r.get("log", [])) and any(l.startswith("Registering") or "(projection)" in l for l in r.get("log", [])), r)  # 3c: Setup runs from the projection
+      any(l.startswith("Compiled OK") for l in r.get("log", [])) and any("registers the web applications" in l for l in r.get("log", [])), r)  # 3c: Setup runs from the projection
 
 c, r = api.call("POST", "/install/probe", body())
 c2, h = api.call("GET", "/health")
