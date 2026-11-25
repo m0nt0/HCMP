@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
 import { useState } from 'react'
 import { DatabaseMaintenanceDialog, type MaintAction } from './DatabaseMaintenance'
+import { DatabaseEncryptDialog, NamespaceDeleteDialog } from './DbDialogs'
 import { YesNo } from './pageBits'
 import { isYes } from './pageUtil'
 import { applicationsCrud, editOnlyCrud, noCreateCrud, restCrud, serversCrud } from '../lib/crudApis'
@@ -249,6 +250,8 @@ interface Database {
   mountRequired: string
   mountAtStartup: string
   mounted: string
+  encrypted?: string
+  mirrored?: string
   system?: boolean // IRIS system / product database: no Delete button (the backend refuses it too)
 }
 
@@ -260,7 +263,9 @@ interface Database {
 /// while provisioning a new one lives under Configuration. One page, two doors in the sidebar.
 export function DatabasesPage() {
   const lockOperate = useLock('HCMP_Operate')
+  const lockSecurity = useLock('HCMP_Security')
   const [maint, setMaint] = useState<{ action: MaintAction; name: string; directory: string } | null>(null)
+  const [encrypt, setEncrypt] = useState<{ name: string; reload: () => void } | null>(null)
   return (
     <>
     <CrudListPage<Database>
@@ -291,6 +296,12 @@ export function DatabasesPage() {
           label: 'Mounted',
           text: (r) => (isYes(r.mounted) ? 'Mounted' : 'Dismounted'),
           render: (r) => <StatusPill tone={isYes(r.mounted) ? 'success' : 'warning'}>{isYes(r.mounted) ? 'Mounted' : 'Dismounted'}</StatusPill>,
+        },
+        {
+          key: 'encrypted',
+          label: 'Encrypted',
+          text: (r) => (r.server ? '' : isYes(r.encrypted) ? 'Encrypted' : 'No'),
+          render: (r) => (r.server ? null : isYes(r.encrypted) ? <StatusPill tone="success">Encrypted</StatusPill> : <span style={{ color: 'var(--text-faint)' }}>No</span>),
         },
         yesNo<Database>('mountRequired', 'Mount required'),
         yesNo<Database>('mountAtStartup', 'Mount at startup'),
@@ -327,6 +338,11 @@ export function DatabasesPage() {
             {isYes(row.mounted) && maintItem('compact', 'Compact')}
             {isYes(row.mounted) && maintItem('defragment', 'Defragment')}
             {isYes(row.mounted) && maintItem('truncate', 'Truncate')}
+            {isYes(row.mounted) && !isYes(row.encrypted) && !isYes(row.mirrored) && !row.system && (
+              <button role="menuitem" onClick={() => setEncrypt({ name: row.name, reload })} {...lockSecurity}>
+                Encrypt…
+              </button>
+            )}
           </>
         )
       }}
@@ -343,6 +359,7 @@ export function DatabasesPage() {
       ]}
     />
     {maint && <DatabaseMaintenanceDialog {...maint} onClose={() => setMaint(null)} />}
+    {encrypt && <DatabaseEncryptDialog name={encrypt.name} onDone={encrypt.reload} onClose={() => setEncrypt(null)} />}
     </>
   )
 }
@@ -356,26 +373,26 @@ interface Namespace {
 }
 
 export function NamespacesPage() {
+  const lock = useLock('HCMP_Config')
+  const [del, setDel] = useState<{ name: string; reload: () => void } | null>(null)
+  const isSystemNs = (r: Namespace) => r.name.startsWith('%') || SYSTEM_NAMESPACES.has(r.name.toUpperCase())
   return (
+    <>
     <CrudListPage<Namespace>
       needs="HCMP_Config"
       breadcrumb="Configuration / Namespaces"
       title="Namespaces"
       description="Logical groupings of globals and routines. Built-in namespaces are protected."
-      api={{
-        ...restCrud<Namespace>('/namespaces'),
-        remove: (key, removeDependents) =>
-          apiFetch(`/namespaces/${encodeURIComponent(key)}`, {
-            method: 'DELETE',
-            body: removeDependents ? JSON.stringify({ removeDependents: true }) : undefined,
-          }),
-      }}
-      deleteOption={{
-        label:
-          'Also remove what IRIS leaves behind: the web applications that use this namespace (e.g. /csp/healthshare/<namespace>…, created when interoperability was enabled) and its %EnsRole_…_<namespace> roles. Its databases are not touched.',
-      }}
+      api={restCrud<Namespace>('/namespaces')}
+      extraRowActions={(row, reload) =>
+        isSystemNs(row) ? null : (
+          <button role="menuitem" className="menu-danger" onClick={() => setDel({ name: row.name, reload })} {...lock}>
+            Delete…
+          </button>
+        )
+      }
       rowKey={(r) => r.name}
-      isProtected={(r) => r.name.startsWith('%') || SYSTEM_NAMESPACES.has(r.name.toUpperCase())}
+      isProtected={isSystemNs}
       columns={[
         { key: 'name', label: 'Namespace', mono: true },
         { key: 'globalsDatabase', label: 'Globals Database', mono: true },
@@ -388,6 +405,8 @@ export function NamespacesPage() {
         { key: 'routinesDatabase', label: 'Routines Database', placeholder: 'defaults to Globals DB', refKind: 'database' },
       ]}
     />
+    {del && <NamespaceDeleteDialog name={del.name} onDone={del.reload} onClose={() => setDel(null)} />}
+    </>
   )
 }
 

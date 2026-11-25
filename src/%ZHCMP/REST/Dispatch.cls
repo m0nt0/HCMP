@@ -52,6 +52,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/namespaces/:name" Method="GET" Call="NamespacesGet"/>
 <Route Url="/namespaces/:name" Method="PUT" Call="NamespacesModify"/>
 <Route Url="/namespaces/:name" Method="DELETE" Call="NamespacesDelete"/>
+<Route Url="/namespaces/:name/delete-plan" Method="GET" Call="NamespacesDeletePlan"/>
 
 <Route Url="/databases" Method="GET" Call="DatabasesList"/>
 <Route Url="/databases" Method="POST" Call="DatabasesCreate"/>
@@ -60,6 +61,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/databases/:name" Method="DELETE" Call="DatabasesDelete"/>
 <Route Url="/databases/:name/mount" Method="POST" Call="DatabasesMount"/>
 <Route Url="/databases/:name/dismount" Method="POST" Call="DatabasesDismount"/>
+<Route Url="/databases/:name/encrypt" Method="POST" Call="DatabasesEncrypt"/>
 
 <Route Url="/locks" Method="GET" Call="LocksList"/>
 <Route Url="/locks/remove" Method="POST" Call="LocksRemove"/>
@@ -729,7 +731,22 @@ ClassMethod NamespacesModify(name As %String) As %Status
 
 ClassMethod NamespacesDelete(name As %String) As %Status
 {
-    set result = ##class(%ZHCMP.Portal.Namespaces).Delete(name, .sc, +..Body().%Get("removeDependents"))
+    set result = ##class(%ZHCMP.Portal.Namespaces).Delete(name, .sc, +..Body().%Get("removeDependents"), +%request.Get("linked"))
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod NamespacesDeletePlan(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Namespaces).Plan(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write result.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod DatabasesEncrypt(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Databases).Encrypt(name, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

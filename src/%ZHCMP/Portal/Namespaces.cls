@@ -73,28 +73,74 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
 
+/// What "delete the namespace and everything linked" would remove, without touching anything: {"name",
+/// "databases": [{"name","directory","role","action": "delete"|"keep","reason"}], "applications": [...], "roles": [...]}.
+/// A database is kept when it is a system or mirrored one, still used by another namespace (default globals/routines
+/// database or a mapping) or its directory is shared with another database entry.
+ClassMethod Plan(name As %String, Output sc As %Status) As %DynamicObject
+{
+    set ns = $ZCONVERT(name, "U"), apps = [], roles = [], dbs = []
+    set sc = ##class(Config.Namespaces).Get(name, .props)
+    quit:$$$ISERR(sc) {}
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Applications WHERE UPPER(NameSpace) = ?", ns)
+    while rs.%Next() { do apps.%Push(rs.%Get("Name")) }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Roles WHERE Name %STARTSWITH '%EnsRole_'")
+    // the part after %EnsRole_<kind>_ must be exactly this namespace (not one ending like it)
+    while rs.%Next() { do:($ZCONVERT($PIECE(rs.%Get("Name"), "_", 3, *), "U") = ns) roles.%Push(rs.%Get("Name")) }
+    kill seen
+    for role = "globals", "routines" {
+        set db = props($SELECT(role = "globals": "Globals", 1: "Routines"))
+        continue:(db = "")||$DATA(seen(db))
+        set seen(db) = "", dir = ##class(Config.Databases).GetDirectory(db), reason = "", others = ""
+        kill nsp do ##class(Config.Namespaces).NamespacesByDB(db, .nsp)
+        for i = 1:1:$LENGTH($GET(nsp), ",") {
+            set n = $PIECE(nsp, ",", i)
+            set:(n '= "")&&($ZCONVERT(n, "U") '= ns) others = others _ $SELECT(others '= "": ", ", 1: "") _ n
+        }
+        if ##class(%ZHCMP.Portal.Databases).IsSystem(db, dir) {
+            set reason = "system database"
+        } elseif (dir '= "") && ##class(SYS.Database).%ExistsId(dir) && ##class(SYS.Database).%OpenId(dir).Mirrored {
+            set reason = "mirrored database, never deleted from here"
+        } elseif others '= "" {
+            set reason = "still used by namespace(s) " _ others
+        } else {
+            kill syn do ##class(Config.Databases).SynonymDBs(db, .syn)
+            set:($LENGTH($GET(syn), ",") > 1) reason = "its directory is shared with other database entries (" _ syn _ ")"
+        }
+        do dbs.%Push({"name": (db), "directory": (dir), "role": (role), "action": ($SELECT(reason = "": "delete", 1: "keep")), "reason": (reason)})
+    }
+    quit {"name": (name), "databases": (dbs), "applications": (apps), "roles": (roles)}
+}
+
+/// Namespaces IRIS or HCMP itself depend on: never deleted from here.
+ClassMethod IsSystem(name As %String) As %Boolean
+{
+    quit ($EXTRACT(name) = "%") || $LISTFIND($LISTFROMSTRING("HCMP,HSSYSLOCALTEMP,USER,HSLIB,HSCUSTOM,HSSYS,ENSLIB,DOCBOOK,SAMPLES"), $ZCONVERT(name, "U"))
+}
+
 /// removeDependents: also delete what IRIS leaves behind when a namespace goes - the web applications whose namespace it
 /// is (e.g. /csp/healthshare/<ns>... created when interoperability was enabled) and the %EnsRole_<kind>_<NS> roles.
 /// Done only after the namespace itself was deleted; what was removed (or failed) is returned.
-ClassMethod Delete(name As %String, Output sc As %Status, removeDependents As %Boolean = 0) As %DynamicObject
+/// linked (implies removeDependents): also delete the databases Plan lists with action "delete" (definition and file,
+/// through Databases.Delete after a dismount: IRIS APIs only, never removing files).
+ClassMethod Delete(name As %String, Output sc As %Status, removeDependents As %Boolean = 0, linked As %Boolean = 0) As %DynamicObject
 {
-    set ns = $ZCONVERT(name, "U"), apps = [], roles = []
-    // HCMP's own namespace (removed only by its Uninstall) and the %ALL pseudo-namespace that carries its mappings
-    if (ns = "HCMP") || (ns = "%ALL") {
-        set sc = $$$ERROR($$$GeneralError, name _ " belongs to HCMP: it is removed only by uninstalling HCMP")
+    set ns = $ZCONVERT(name, "U")
+    // HCMP's own namespace (removed only by its Uninstall), %ALL (carries its mappings) and the other system ones
+    if ##class(%ZHCMP.Portal.Namespaces).IsSystem(name) {
+        set sc = $$$ERROR($$$GeneralError, name _ " is a system or HCMP namespace and cannot be deleted here")
         quit {"name": (name), "ok": false}
     }
+    set removeDependents = removeDependents || linked
     if removeDependents {
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Applications WHERE UPPER(NameSpace) = ?", ns)
-        while rs.%Next() { do apps.%Push(rs.%Get("Name")) }
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Roles WHERE Name %STARTSWITH '%EnsRole_'")
-        // the part after %EnsRole_<kind>_ must be exactly this namespace (not one ending like it)
-        while rs.%Next() { do:($ZCONVERT($PIECE(rs.%Get("Name"), "_", 3, *), "U") = ns) roles.%Push(rs.%Get("Name")) }
+        set plan = ..Plan(name, .sc)
+        quit:$$$ISERR(sc) {"name": (name), "ok": false}
     }
     set sc = ##class(Config.Namespaces).Delete(name)
     set result = {"name": (name), "ok": ($$$ISOK(sc))}
     quit:('removeDependents || $$$ISERR(sc)) result
     set removed = [], failed = []
+    set apps = plan.applications, roles = plan.roles
     set it = apps.%GetIterator()
     while it.%GetNext(, .a) {
         set dsc = ##class(Security.Applications).Delete(a)
@@ -105,7 +151,17 @@ ClassMethod Delete(name As %String, Output sc As %Status, removeDependents As %B
         set dsc = ##class(Security.Roles).Delete(r)
         if $$$ISOK(dsc) { do removed.%Push("role " _ r) } else { do failed.%Push("role " _ r _ ": " _ $SYSTEM.Status.GetErrorText(dsc)) }
     }
-    if removed.%Size() do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "config", "namespace " _ name _ " deleted, with " _ removed.%Size() _ " dependent object(s): " _ $EXTRACT(..Join(removed), 1, 900), "")
+    if linked {
+        set it = plan.databases.%GetIterator()
+        while it.%GetNext(, .d) {
+            if d.action '= "delete" { do removed.%Push("database " _ d.name _ " kept (" _ d.reason _ ")") continue }
+            // a mounted database cannot be deleted: dismount it through the IRIS API first
+            if d.directory '= "" do ##class(SYS.Database).DismountDatabase(d.directory)
+            do ##class(%ZHCMP.Portal.Databases).Delete(d.name, 1, .dsc)
+            if $$$ISOK(dsc) { do removed.%Push("database " _ d.name _ " (definition and file)") } else { do failed.%Push("database " _ d.name _ ": " _ $SYSTEM.Status.GetErrorText(dsc)) }
+        }
+    }
+    if removed.%Size() do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "config", "namespace " _ name _ " deleted, with " _ removed.%Size() _ " linked object(s): " _ $EXTRACT(..Join(removed), 1, 900), "")
     do result.%Set("removed", removed), result.%Set("failed", failed)
     quit result
 }

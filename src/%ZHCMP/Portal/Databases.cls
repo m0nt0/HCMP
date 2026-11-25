@@ -19,9 +19,10 @@ ClassMethod List() As %DynamicArray
     set resultset = statement.%Execute()
     while resultset.%Next() {
         set directory = resultset.%Get("Directory")
-        set mounted = ""
+        set mounted = "", encrypted = "", mirrored = ""
         if (directory '= "") && (##class(SYS.Database).%ExistsId(directory)) {
-            set mounted = ##class(SYS.Database).%OpenId(directory).Mounted
+            set db = ##class(SYS.Database).%OpenId(directory)
+            set mounted = db.Mounted, encrypted = db.EncryptedDB, mirrored = db.Mirrored
         }
         do result.%Push({
             "name": (resultset.%Get("Name")),
@@ -30,6 +31,8 @@ ClassMethod List() As %DynamicArray
             "mountRequired": (resultset.%Get("MountRequired")),
             "mountAtStartup": (resultset.%Get("MountAtStartup")),
             "mounted": (mounted),
+            "encrypted": (encrypted),
+            "mirrored": (mirrored),
             "system": (..IsSystem(resultset.%Get("Name"), directory))
         })
     }
@@ -107,6 +110,9 @@ ClassMethod Get(name As %String, Output sc As %Status) As %DynamicObject
         do result.%Set("mirrorDBName", db.MirrorDBName)
         do result.%Set("mirrorSetName", db.MirrorSetName)
     }
+    // namespaces using it (default globals/routines database or a mapping), for the Encrypt and Delete dialogs
+    do ##class(Config.Namespaces).NamespacesByDB(name, .nsp)
+    do result.%Set("namespaces", $LISTTOSTRING($LISTFROMSTRING($GET(nsp), ","), ", "))
     quit result
 }
 
@@ -225,6 +231,36 @@ ClassMethod Mount(name As %String, readOnly As %Boolean = 0, Output sc As %Statu
         quit {"name": (name), "ok": 0}
     }
     set sc = ##class(SYS.Database).MountDatabase(directory, readOnly)
+    quit {"name": (name), "ok": ($$$ISOK(sc))}
+}
+
+/// Encrypts an existing local, mounted, unencrypted, non-mirrored database with the default database encryption key
+/// (SYS.Database:EncryptDatabase, what the portal's ^DATABASE/encryption page runs). It needs the database dismounted
+/// and that key activated, and is synchronous: the database is dismounted, encrypted and mounted again before returning.
+ClassMethod Encrypt(name As %String, Output sc As %Status) As %DynamicObject
+{
+    set directory = ##class(Config.Databases).GetDirectory(name), fail = {"name": (name), "ok": 0}
+    if (directory = "") || '##class(SYS.Database).%ExistsId(directory) {
+        set sc = $$$ERROR($$$GeneralError, "Database not found or has no local directory (remote database?)")
+        quit fail
+    }
+    set db = ##class(SYS.Database).%OpenId(directory)
+    set reason = $CASE(1, ..IsSystem(name, directory): "is a system database", db.Mirrored: "is mirrored", db.EncryptedDB: "is already encrypted", 'db.Mounted: "is not mounted", 1: "")
+    if reason '= "" {
+        set sc = $$$ERROR($$$GeneralError, "Database " _ name _ " " _ reason)
+        quit fail
+    }
+    if $SYSTEM.Security.System.GetDBEncKeyID() = "" {
+        set sc = $$$ERROR($$$GeneralError, "No database encryption key is active: activate a key (and make it the default) on the Encryption page first")
+        quit fail
+    }
+    set readOnly = db.ReadOnly
+    set sc = ##class(SYS.Database).DismountDatabase(directory)
+    set:$$$ISOK(sc) sc = ##class(SYS.Database).EncryptDatabase(directory)
+    // always bring it back, also when the encryption failed
+    set msc = ##class(SYS.Database).MountDatabase(directory, readOnly)
+    set:$$$ISOK(sc) sc = msc
+    do:$$$ISOK(sc) ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "config", "database " _ name _ " encrypted", "")
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
 
