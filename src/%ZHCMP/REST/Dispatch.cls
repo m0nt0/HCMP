@@ -42,6 +42,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/tasks/:id" Method="GET" Call="TasksGet"/>
 <Route Url="/tasks/:id" Method="PUT" Call="TasksModify"/>
 <Route Url="/tasks/:id" Method="DELETE" Call="TasksDelete"/>
+<Route Url="/tasks/:id/run" Method="POST" Call="TasksRun"/>
 <Route Url="/task-types" Method="GET" Call="TaskTypesList"/>
 <Route Url="/task-types/:taskClass/schema" Method="GET" Call="TaskTypeSchema"/>
 
@@ -658,6 +659,13 @@ ClassMethod TasksModify(id As %String) As %Status
 ClassMethod TasksDelete(id As %String) As %Status
 {
     set result = ##class(%ZHCMP.Portal.Tasks).Delete(id, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod TasksRun(id As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Tasks).Run(id, .sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }
