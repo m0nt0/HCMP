@@ -36,6 +36,7 @@ import { MirrorSyncPage } from './pages/MirrorSync'
 import { MonitoringPage } from './pages/Monitoring'
 import { LocksPage } from './pages/Locks'
 import { ProcessesPage } from './pages/Processes'
+import { ProcessDetailPage } from './pages/ProcessDetail'
 import { ShardingPage } from './pages/Sharding'
 import { SqlAdminPage } from './pages/SqlAdmin'
 import { SystemLogsPage } from './pages/SystemLogs'
@@ -86,6 +87,7 @@ function App() {
                 <Route path="/mirror/sync" element={<MirrorSyncPage />} />
                 <Route path="/sharding" element={<ShardingPage />} />
                 <Route path="/processes" element={<ProcessesPage />} />
+                <Route path="/processes/:job" element={<ProcessDetailPage />} />
                 <Route path="/locks" element={<LocksPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/background-tasks" element={<BackgroundTasksPage />} />
