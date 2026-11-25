@@ -6,6 +6,7 @@ import { errText } from './pageUtil'
 import { Modal } from '../components/Modal'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { Pager, type Paged } from './interopBits'
 
 interface Item {
   name: string
@@ -31,7 +32,9 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [namespace, setNamespace] = useState('USER')
   const [filter, setFilter] = useState('')
-  const [rows, setRows] = useState<Item[] | null>(null)
+  const [list, setList] = useState<Paged<Item> | null>(null)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [source, setSource] = useState<{ name: string; text: string } | null>(null)
@@ -42,14 +45,16 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
       .catch(() => setNamespaces([]))
   }, [])
 
+  // `applied` is the filter last searched, so typing doesn't reload; Search resets to page 1
+  const [applied, setApplied] = useState('')
   const load = () => {
     setError(null)
-    const params = new URLSearchParams({ namespace, filter })
-    apiFetch<Item[]>(`${apiBase}?${params}`)
-      .then(setRows)
+    const params = new URLSearchParams({ namespace, filter: applied, page: String(page), pageSize: String(pageSize) })
+    apiFetch<Paged<Item>>(`${apiBase}?${params}`)
+      .then(setList)
       .catch((err: Error) => setError(err.message))
   }
-  useEffect(load, [namespace]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [namespace, applied, page, pageSize]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const viewSource = async (row: Item) => {
     try {
@@ -86,11 +91,15 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
         style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}
         onSubmit={(e) => {
           e.preventDefault()
-          load()
+          setPage(1)
+          setApplied(filter)
         }}
       >
         <Field label="Namespace" id={`${area}-ns`}>
-          <select id={`${area}-ns`} className="input mono" value={namespace} onChange={(e) => setNamespace(e.target.value)}>
+          <select id={`${area}-ns`} className="input mono" value={namespace} onChange={(e) => {
+              setNamespace(e.target.value)
+              setPage(1)
+            }}>
             {namespaces.map((ns) => (
               <option key={ns} value={ns}>
                 {ns}
@@ -98,8 +107,22 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
             ))}
           </select>
         </Field>
-        <Field label={namespace === '%SYS' ? 'Filter (required in %SYS: too many to list)' : 'Filter'} id={`${area}-filter`} grow>
+        <Field label="Filter" id={`${area}-filter`} grow>
           <input id={`${area}-filter`} className="input mono" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`e.g. MyApp.${area}`} />
+        </Field>
+        <Field label="Page size" id={`${area}-ps`}>
+          <select
+            id={`${area}-ps`}
+            className="input mono"
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value))
+              setPage(1)
+            }}
+          >
+            <option value={50}>50</option>
+            <option value={100}>100</option>
+          </select>
         </Field>
         <button type="submit" className="btn btn-primary">
           Search
@@ -107,15 +130,16 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
       </form>
 
       <ErrorBox text={error} />
-      {!rows && !error && <Loading />}
-      {rows && (
+      {!list && !error && <Loading />}
+      {list && (
+        <>
         <DataTable
           columns={[
             { key: 'name', label: 'Name', mono: true },
             { key: 'size', label: 'Size (bytes)', mono: true },
             { key: 'date', label: 'Last modified', text: (r) => r.date || 'never', render: (r) => <RelTime value={r.date} /> },
           ]}
-          rows={rows}
+          rows={list.rows}
           rowKey={(r) => r.name}
           renderActions={(row) => (
             <RowMenu label={`Actions for ${row.name}`}>
@@ -128,6 +152,8 @@ function CodeBrowserPage({ area, apiBase, breadcrumb, title, description }: {
             </RowMenu>
           )}
         />
+        <Pager p={list} onPage={setPage} />
+        </>
       )}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
 

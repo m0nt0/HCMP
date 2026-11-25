@@ -3,27 +3,29 @@
 Class %ZHCMP.Portal.Routines Extends %RegisteredObject
 {
 
-Parameter MaxUnfiltered = 300;
-
-ClassMethod List(namespace As %String, filter As %String = "") As %DynamicArray
+ClassMethod List(namespace As %String, filter As %String = "", page As %Integer = 1, pageSize As %Integer = 50) As %DynamicObject
 {
-    set result = []
+    set rows = []
+    set total = 0
+    set page = $select(page < 1: 1, 1: page), pageSize = $select(pageSize < 1: 50, pageSize > 1000: 1000, 1: pageSize)
+    set first = (page - 1) * pageSize
     new $namespace
     set $namespace = namespace
     set stmt = ##class(%SQL.Statement).%New()
     set sc = stmt.%PrepareClassQuery("%Library.RoutineMgr", "StudioOpenDialog")
-    quit:$$$ISERR(sc) result
+    quit:$$$ISERR(sc) {"total": 0, "page": (page), "pageSize": (pageSize), "rows": (rows)}
     set rs = stmt.%Execute("*.mac,*.int,*.inc", 0, 1, 1, 1, 0, 1, "", 0, 1)
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     set needle = $ZCONVERT(filter, "L")
     while rs.%Next() {
         set nm = rs.%GetData(1)
         if (needle = "") || ($ZCONVERT(nm, "L") [ needle) {
-            do result.%Push({"name": (nm), "size": (rs.%GetData(4)), "date": (rs.%GetData(5))})
+            // filter first, then page: the total counts every match
+            if (total >= first) && (rows.%Size() < pageSize) do rows.%Push({"name": (nm), "size": (rs.%GetData(4)), "date": (rs.%GetData(5))})
+            set total = total + 1
         }
-        if (needle = "") && (result.%Size() >= ..#MaxUnfiltered) quit
     }
-    quit result
+    quit {"total": (total), "page": (page), "pageSize": (pageSize), "rows": (rows)}
 }
 
 ClassMethod Get(namespace As %String, name As %String, Output sc As %Status) As %DynamicObject

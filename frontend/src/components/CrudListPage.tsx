@@ -16,7 +16,13 @@ export interface FormField {
   /// 'certFile' uploads to <mgr>/certs (%ZHCMP.Portal.Certificates:Upload) and stores the resulting
   /// server path — the only way any cert/key/CA field gets a value; no typed-in path is ever
   /// accepted (product decision: everything lives in one place, uploaded, not browsed to).
-  type?: 'text' | 'checkbox' | 'number' | 'password' | 'textarea' | 'date' | 'certFile'
+  type?: 'text' | 'checkbox' | 'number' | 'password' | 'textarea' | 'date' | 'certFile' | 'select'
+  /// type 'select': the options as [value, label] pairs
+  choices?: [string, string][]
+  /// Start value of the field when the form opens (arg = the loaded object, or the blank form on create).
+  initial?: (values: Record<string, unknown>) => unknown
+  /// Hide the field while this returns false (re-evaluated as other fields change).
+  show?: (values: Record<string, unknown>) => boolean
   placeholder?: string
   /// Only shown/sent on create (e.g. the identifying Name field, or a password on first creation).
   onlyOnCreate?: boolean
@@ -117,8 +123,14 @@ export function CrudListPage<T extends object>({
 
   useEffect(load, [load])
 
+  const withInitial = (v: Record<string, unknown>) => {
+    const out = { ...v }
+    for (const f of fields) if (f.initial) out[f.key] = f.initial(v)
+    return out
+  }
+
   const openCreate = () => {
-    setFormValues(Object.fromEntries(fields.map((f) => [f.key, f.type === 'checkbox' ? false : ''])))
+    setFormValues(withInitial(Object.fromEntries(fields.map((f) => [f.key, f.type === 'checkbox' ? false : '']))))
     setFormError(null)
     setModal({ mode: 'create' })
   }
@@ -128,12 +140,12 @@ export function CrudListPage<T extends object>({
     setFormError(null)
     if (api.get) {
       try {
-        setFormValues(await api.get(key))
+        setFormValues(withInitial(await api.get(key)))
       } catch {
-        setFormValues(row as Record<string, unknown>)
+        setFormValues(withInitial(row as Record<string, unknown>))
       }
     } else {
-      setFormValues(row as Record<string, unknown>)
+      setFormValues(withInitial(row as Record<string, unknown>))
     }
     setModal({ mode: 'edit', key })
   }
@@ -191,7 +203,7 @@ export function CrudListPage<T extends object>({
 
   const canRemove = (row: T) => (canDelete?.(row) ?? true) && !isProtected?.(row)
 
-  const visibleFields = modal?.mode === 'edit' ? fields.filter((f) => !f.onlyOnCreate) : fields
+  const visibleFields = (modal?.mode === 'edit' ? fields.filter((f) => !f.onlyOnCreate) : fields).filter((f) => !f.show || f.show(formValues))
 
   return (
     <>
@@ -301,6 +313,19 @@ export function CrudListPage<T extends object>({
                         rows={3}
                         style={inputStyle}
                       />
+                    ) : f.type === 'select' ? (
+                      <select
+                        id={f.key}
+                        value={String(formValues[f.key] ?? '')}
+                        onChange={(e) => setFormValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                        style={inputStyle}
+                      >
+                        {f.choices?.map(([v, l]) => (
+                          <option key={v} value={v}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
                     ) : f.type === 'certFile' ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div

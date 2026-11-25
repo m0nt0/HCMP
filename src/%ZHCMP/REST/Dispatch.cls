@@ -1364,7 +1364,7 @@ ClassMethod OAuth2ClientsDelete(name As %String) As %Status
 
 ClassMethod ClassesList() As %Status
 {
-    write ##class(%ZHCMP.Portal.Classes).List(%request.Get("namespace"), %request.Get("filter")).%ToJSON()
+    write ##class(%ZHCMP.Portal.Classes).List(%request.Get("namespace"), %request.Get("filter"), +%request.Get("page"), +%request.Get("pageSize")).%ToJSON()
     quit $$$OK
 }
 
@@ -1385,7 +1385,7 @@ ClassMethod ClassesDelete() As %Status
 
 ClassMethod RoutinesList() As %Status
 {
-    write ##class(%ZHCMP.Portal.Routines).List(%request.Get("namespace"), %request.Get("filter")).%ToJSON()
+    write ##class(%ZHCMP.Portal.Routines).List(%request.Get("namespace"), %request.Get("filter"), +%request.Get("page"), +%request.Get("pageSize")).%ToJSON()
     quit $$$OK
 }
 
