@@ -48,6 +48,7 @@ export const groups: Group[] = [
       { label: 'System Monitor', to: '/monitoring', sub: 'Live' },
       { label: 'Processes', to: '/processes', sub: 'Live' },
       { label: 'Locks', to: '/locks', sub: 'Live' },
+      { label: 'Journals', to: '/journals', sub: 'Live' },
       { label: 'Web Sessions', to: '/csp-sessions', sub: 'Live' },
       { label: 'Background Tasks', to: '/background-tasks', sub: 'Live' },
       { label: 'SQL Activity', to: '/sql-activity', sub: 'Live' },

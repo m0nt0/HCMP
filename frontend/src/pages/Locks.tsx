@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { PageHeader } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
 
 interface LockRow {
@@ -20,6 +21,8 @@ export function LocksPage() {
   const [rows, setRows] = useState<LockRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const askOpen = useRef(false)
+  askOpen.current = !!ask
 
   const load = () => {
     apiFetch<LockRow[]>('/locks')
@@ -30,6 +33,7 @@ export function LocksPage() {
       .catch((err: Error) => setError(err.message))
   }
   useEffect(load, [])
+  useAutoRefresh(load, () => askOpen.current, 10000)
 
   const remove = (row: LockRow) =>
     setAsk({
@@ -52,7 +56,7 @@ export function LocksPage() {
       <PageHeader
         breadcrumb="Monitoring / Locks"
         title="Locks"
-        description="Locks currently held on this instance (transient runtime state). A stuck lock can be removed from its row."
+        description="Locks currently held on this instance (transient runtime state), refreshed every 10 seconds. A stuck lock can be removed from its row."
         actions={
           <button className="btn" onClick={load}>
             Refresh

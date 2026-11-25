@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { PageHeader, RelTime, RowMenu } from '../components/ui'
 import { Confirm, ErrorBox, Field, Loading, Tabs, type Ask } from './pageBits'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 interface RunningStatement {
   processId: string
@@ -42,7 +43,7 @@ export function SqlAdminPage() {
       <PageHeader
         breadcrumb="Monitoring / SQL Activity"
         title="SQL Activity"
-        description="Statements running right now, and the statement cache of each namespace."
+        description="Statements running right now (refreshed every 10 seconds), and the statement cache of each namespace."
         actions={
           <Tabs
             value={tab}
@@ -64,13 +65,19 @@ function RunningTab() {
   const [rows, setRows] = useState<RunningStatement[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const askOpen = useRef(false)
+  askOpen.current = !!ask
 
   const load = () => {
     apiFetch<RunningStatement[]>('/sql/current-statements')
-      .then(setRows)
+      .then((r) => {
+        setRows(r)
+        setError(null)
+      })
       .catch((err: Error) => setError(err.message))
   }
   useEffect(load, [])
+  useAutoRefresh(load, () => askOpen.current, 10000)
 
   const cancel = (row: RunningStatement) =>
     setAsk({

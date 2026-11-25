@@ -5,7 +5,8 @@ import { PageHeader } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { ApiError, apiFetch } from '../lib/apiClient'
 import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
-import { terminateAsk, useAutoRefresh, type ProcessDetail } from './Processes'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
+import { terminateAsk, type ProcessDetail } from './Processes'
 
 /// One process: info, local variables (HCMP_Operate) and Terminate. Auto-refreshed every 5 s without a loading flash.
 export function ProcessDetailPage() {

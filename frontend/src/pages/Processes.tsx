@@ -4,6 +4,7 @@ import { DataTable } from '../components/DataTable'
 import { PageHeader, RowMenu, StatusPill, type Tone } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
 
 interface Process {
@@ -52,16 +53,6 @@ export function terminateAsk(row: { job: string; pid: string; username: string; 
       done()
     },
   }
-}
-
-/// Calls `load` every `ms` unless `paused()`; cleared on unmount.
-export function useAutoRefresh(load: () => void, paused: () => boolean, ms = 5000) {
-  const latest = useRef({ load, paused })
-  latest.current = { load, paused }
-  useEffect(() => {
-    const t = setInterval(() => !latest.current.paused() && latest.current.load(), ms)
-    return () => clearInterval(t)
-  }, [ms])
 }
 
 /// System Operations → Processes. Live runtime state, auto-refreshed; a job opens its own page (ProcessDetail).

@@ -35,6 +35,7 @@ import { MirrorMonitorPage, MirrorSetupPage } from './pages/MirrorManage'
 import { MirrorSyncPage } from './pages/MirrorSync'
 import { MonitoringPage } from './pages/Monitoring'
 import { LocksPage } from './pages/Locks'
+import { JournalRecordsPage, JournalsPage } from './pages/Journals'
 import { ProcessesPage } from './pages/Processes'
 import { ProcessDetailPage } from './pages/ProcessDetail'
 import { ShardingPage } from './pages/Sharding'
@@ -89,6 +90,8 @@ function App() {
                 <Route path="/processes" element={<ProcessesPage />} />
                 <Route path="/processes/:job" element={<ProcessDetailPage />} />
                 <Route path="/locks" element={<LocksPage />} />
+                <Route path="/journals" element={<JournalsPage />} />
+                <Route path="/journals/records" element={<JournalRecordsPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/background-tasks" element={<BackgroundTasksPage />} />
                 <Route path="/csp-sessions" element={<CSPSessionsPage />} />

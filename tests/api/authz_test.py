@@ -154,6 +154,9 @@ WRITES = [
     ("POST", "/tasks", {"name": "zt"}, "HCMP_Security"),
     ("POST", "/tasks/999999/run", {}, "HCMP_Security"),
     ("POST", "/locks/remove", {"delKey": "0,0,,"}, "HCMP_Operate"),
+    ("GET", "/journals/records?file=ztnone", None, "HCMP_Operate"),  # record values can expose data
+    ("POST", "/journals/purge", {}, "HCMP_Operate"),
+    ("POST", "/journals/purge-all", {}, "HCMP_Operate"),
     ("PUT", "/globals/node", {}, "HCMP_Operate"),
     ("POST", "/mirror/create", {}, "HCMP_Mirror"),
     ("POST", "/mirror/members/remove", {}, "HCMP_Mirror"),
@@ -165,7 +168,7 @@ WRITES = [
     ("POST", "/install/remote", {}, "HCMP_Mirror"),
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]
-GETS_VIEW = ["/processes", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
+GETS_VIEW = ["/processes", "/journals", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
              "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs",
              "/fhir/info", "/fhir/namespaces", "/hs/info", "/hs/namespaces"]  # M18 phase 6 (Health/FHIR reads need HCMP_View)
 def NEEDS(p):
