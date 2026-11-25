@@ -1393,17 +1393,18 @@ this table equals the code) check it. Add a row here when you add a field.
 | lists.tsx | Servers: SSL/TLS Configuration | sslConfig |
 | M15.tsx | MFT connections: SSL/TLS configuration | sslConfig |
 | M15.tsx | ML configurations: Owner | user |
-| MirrorNodes.tsx | Node: client SSL/TLS configuration (this instance) | sslConfig |
+| Instances.tsx | Node: client SSL/TLS configuration (this instance) | sslConfig |
 | AddInstance.tsx | Instance: SSL/TLS configuration (this instance) | sslConfig |
 | Tasks.tsx | Task: Namespace | namespace |
 | Tasks.tsx | Task: Run As User | user |
-| Mappings.tsx | Mappings: Namespace | namespace |
 | Mappings.tsx | Mappings: Database | database |
 | InteropAdmin.tsx | Lookup entry: Table (new name creates it) | lookupTable |
 | InteropEdit.tsx | Item setting Credentials | credential |
 | InteropEdit.tsx | Item setting TargetConfigNames (multi) | item |
 | InteropEdit.tsx | Item setting TargetConfigName | item |
 | configMaps.ts | Startup: WebServerSSLConfiguration | sslConfig |
+| HealthEndpoints.tsx | FHIR endpoint: resource repository database | localDatabase |
+| HealthEndpoints.tsx | FHIR endpoint: version history database | localDatabase |
 
 Not converted: item Schedule and AlertGroups (no list endpoint; a new one was not worth it), Application dispatch class (class search needs an
 interoperability namespace), Database ECP server (config-list endpoint, not a kind yet), mirror SSL fields (uploaded file paths, not SSL

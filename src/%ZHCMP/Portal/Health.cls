@@ -122,9 +122,20 @@ ClassMethod Namespaces(Output sc As %Status, hs As %Boolean = 0) As %DynamicArra
     quit result
 }
 
+/// The stored creation state; a "running" one whose worker process is gone (killed, instance restarted) becomes "error".
+ClassMethod NsState(ns As %String) As %List
+{
+    set d = $GET(@..#Temp@("ns", ns)), pid = $LG(d, 4)
+    if ($LG(d, 1) = "running") && (pid '= "") && '$DATA(^$JOB(pid)) {
+        set d = $LB("error", "The background job ended before the namespace was created", ..Now())
+        set @..#Temp@("ns", ns) = d
+    }
+    quit d
+}
+
 ClassMethod NsJob(ns As %String) As %DynamicObject
 {
-    set d = $GET(@..#Temp@("ns", ns))
+    set d = ..NsState(ns)
     quit:(d = "") {}
     quit {"state": ($LG(d, 1)), "message": ($LG(d, 2)), "time": ($LG(d, 3))}
 }
@@ -159,7 +170,7 @@ ClassMethod CreateNamespace(name As %String, Output sc As %Status, hs As %Boolea
         set sc = $$$ERROR($$$GeneralError, "Namespace already exists: " _ name)
         quit {}
     }
-    if $LG($GET(@..#Temp@("ns", name)), 1) = "running" {
+    if $LG(..NsState(name), 1) = "running" {
         set sc = $$$ERROR($$$GeneralError, "Namespace " _ name _ " is already being created")
         quit {}
     }
@@ -171,6 +182,7 @@ ClassMethod CreateNamespace(name As %String, Output sc As %Status, hs As %Boolea
         set sc = $$$ERROR($$$GeneralError, "Could not start the background job")
         quit {}
     }
+    set $LIST(@..#Temp@("ns", name), 4) = $ZCHILD
     quit {"accepted": 1, "name": (name)}
 }
 
