@@ -12,7 +12,7 @@ IRIS accepts `%`-prefixed user names, HCMP uses `HCMP_*` to keep them apart from
 | Resource | Covers |
 |---|---|
 | `HCMP_View` | every read (GET) not listed below |
-| `HCMP_Operate` | processes (terminate), lock removal, background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge, **Interoperability: production start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge, test requests** |
+| `HCMP_Operate` | processes (terminate), lock removal, journal reads and purges, background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge, **Interoperability: production start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge, test requests** |
 | `HCMP_Security` | **Interoperability credentials (also reads)**, users, roles, resources, applications, SSL/TLS, services, security settings, auditing, phone providers, X.509, LDAP, OAuth2, certificate upload, **encryption (also reads)**, licence key validate/upload/activate |
 | `HCMP_Config` | namespaces, databases (create/edit/delete), mappings, `config-singleton`/`config-list` areas (ECP, journal, WQM, NLS, startup, ...), servers, report servers, MFT, IntegratedML, **Interoperability production editing, system default settings, lookup tables** |
 | `HCMP_Mirror` | mirror topology writes (`/mirror/*` POST/PUT), **node registry, config sync and remote install (all methods, also reads)** |
@@ -65,7 +65,7 @@ authenticated user). A GET with no rule needs `HCMP_View`. **A write with no rul
 | W | `/licensing/key/*`, `/users*`, `/roles*`, `/resources*`, `/applications*`, `/certificates*`, `/ssl-configs*`, `/services*`, `/security-settings*`, `/audit/*`, `/phone-providers*`, `/x509-credentials*`, `/ldap-configs*`, `/oauth2-clients*` | `HCMP_Security` |
 | W | `/namespaces*`, `/databases*`, `/mappings*`, `/config-singleton/*`, `/config-list/*`, `/servers*`, `/report-servers*`, `/mft-connections*`, `/ml-configs*`, `/ml-default` | `HCMP_Config` |
 | W | `/interop/*` | `HCMP_Operate` |
-| W | `/processes/*` (and GET `/processes/*/variables`), `/background-tasks/*`, `/locks/*`, `/csp-sessions/*`, `/sql*`, `/globals/*`, `/classes/*`, `/routines/*`, `/xdbc-errors*` | `HCMP_Operate` |
+| W | `/processes/*` (and GET `/processes/*/variables`), `/journals/*` (incl. GET `/journals/records`), `/background-tasks/*`, `/locks/*`, `/csp-sessions/*`, `/sql*`, `/globals/*`, `/classes/*`, `/routines/*`, `/xdbc-errors*` | `HCMP_Operate` |
 | W | `/tasks*` | `HCMP_Security` |
 
 Reads of the registry/sync/encryption need more than View because they expose node credentials' owners, password

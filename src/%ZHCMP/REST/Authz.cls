@@ -84,6 +84,8 @@ W    /fhir/*/reindex       HCMP_Operate
 W    /fhir/*               HCMP_Config
 W    /hs/*                 HCMP_Config
 GET  /processes/*/variables HCMP_Operate
+GET  /journals/records HCMP_Operate
+W    /journals/*           HCMP_Operate
 W    /processes/*          HCMP_Operate
 W    /background-tasks/*   HCMP_Operate
 W    /csp-sessions/*       HCMP_Operate

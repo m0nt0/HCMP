@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DataTable } from '../components/DataTable'
 import { PageHeader, RowMenu } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { Confirm, ErrorBox, Loading, type Ask } from './pageBits'
 
 interface CSPSession {
@@ -24,6 +25,8 @@ export function CSPSessionsPage() {
   const [rows, setRows] = useState<CSPSession[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const askOpen = useRef(false)
+  askOpen.current = !!ask
 
   const load = () => {
     apiFetch<CSPSession[]>('/csp-sessions')
@@ -34,6 +37,7 @@ export function CSPSessionsPage() {
       .catch((err: Error) => setError(err.message))
   }
   useEffect(load, [])
+  useAutoRefresh(load, () => askOpen.current, 10000)
 
   const end = (row: CSPSession) =>
     setAsk({
@@ -51,7 +55,7 @@ export function CSPSessionsPage() {
       <PageHeader
         breadcrumb="Monitoring / Web Sessions"
         title="Web Sessions"
-        description={rows ? `${rows.length} open web sessions. End a session from its row menu.` : 'Open CSP / web application sessions.'}
+        description={rows ? `${rows.length} open web sessions, refreshed every 10 seconds. End a session from its row menu.` : 'Open CSP / web application sessions.'}
         actions={
           <button className="btn" onClick={load}>
             Refresh

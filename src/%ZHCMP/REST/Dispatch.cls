@@ -64,6 +64,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/locks" Method="GET" Call="LocksList"/>
 <Route Url="/locks/remove" Method="POST" Call="LocksRemove"/>
 
+<Route Url="/journals" Method="GET" Call="JournalsList"/>
+<Route Url="/journals/records" Method="GET" Call="JournalsRecords"/>
+<Route Url="/journals/purge" Method="POST" Call="JournalsPurge"/>
+<Route Url="/journals/purge-all" Method="POST" Call="JournalsPurgeAll"/>
+
 <Route Url="/mappings/:namespace/globals" Method="GET" Call="MappingsListGlobals"/>
 <Route Url="/mappings/:namespace/routines" Method="GET" Call="MappingsListRoutines"/>
 <Route Url="/mappings/:namespace/packages" Method="GET" Call="MappingsListPackages"/>
@@ -788,6 +793,34 @@ ClassMethod LocksRemove() As %Status
 {
     set payload = {}.%FromJSON(%request.Content)
     set result = ##class(%ZHCMP.Portal.Locks).Remove(payload.delKey, .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod JournalsList() As %Status
+{
+    write ##class(%ZHCMP.Portal.Journals).List().%ToJSON()
+    quit $$$OK
+}
+
+/// Record values can expose data: HCMP_Operate although it is a GET (Authz).
+ClassMethod JournalsRecords() As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Journals).Records(%request.Get("file"), %request.Get("from"), .sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod JournalsPurge() As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Journals).Purge(.sc)
+    do ..Reply(result, sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod JournalsPurgeAll() As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Journals).PurgeAll(.sc)
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }
