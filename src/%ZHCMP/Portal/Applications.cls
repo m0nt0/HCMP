@@ -37,6 +37,8 @@ ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicO
     do ##class(%ZHCMP.Util.Json).ObjectToArray(payload, .props)
     set name = payload.Name
     kill props("Name")
+    set sc = ..ApplyType(.props)
+    quit:$$$ISERR(sc) {"name": (name), "ok": 0}
     set sc = ##class(Security.Applications).Create(name, .props)
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
@@ -45,8 +47,21 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
 {
     do ##class(%ZHCMP.Util.Json).ObjectToArray(payload, .props)
     kill props("Name")
+    set sc = ..ApplyType(.props)
+    quit:$$$ISERR(sc) {"name": (name), "ok": 0}
     set sc = ##class(Security.Applications).Modify(name, .props)
     quit {"name": (name), "ok": ($$$ISOK(sc))}
+}
+
+/// The stock portal's REST / CSP-ZEN choice (props("AppType")): normal clears DispatchClass,
+/// REST requires one. Absent AppType leaves DispatchClass as sent.
+ClassMethod ApplyType(ByRef props) As %Status [ Private ]
+{
+    set type = $get(props("AppType"))
+    kill props("AppType")
+    if type = "CSP" set props("DispatchClass") = ""
+    if (type = "REST") && ($get(props("DispatchClass")) = "") quit $$$ERROR($$$GeneralError, "A REST application requires a Dispatch Class")
+    quit $$$OK
 }
 
 ClassMethod Delete(name As %String, Output sc As %Status) As %DynamicObject
