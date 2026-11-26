@@ -11,7 +11,7 @@ IRIS accepts `%`-prefixed user names, HCMP uses `HCMP_*` to keep them apart from
 
 | Resource | Covers |
 |---|---|
-| `HCMP_View` | every read (GET) not listed below |
+| `HCMP_View` | every read (GET) not listed below (incl. `/ecp/status`, `/ecp/servers/*/databases`) |
 | `HCMP_Operate` | processes (terminate), lock removal, journal reads and purges, background tasks (compact/defragment/truncate), web sessions, DB mount/dismount, SQL execution/explain/cancel/purge, globals edit/kill, class/routine delete, xDBC error purge, **Interoperability: production start/stop/update/recover, item enable/disable, message resend, suspended resubmit/discard, purge, test requests** |
 | `HCMP_Security` | **Interoperability credentials (also reads)**, users, roles, resources, applications, SSL/TLS, services, security settings, auditing, phone providers, X.509, LDAP, OAuth2, certificate upload, **encryption (also reads)**, licence key validate/upload/activate |
 | `HCMP_Config` | namespaces, databases (create/edit/delete), mappings, `config-singleton`/`config-list` areas (ECP, journal, WQM, NLS, startup, ...), servers, report servers, MFT, IntegratedML, **Interoperability production editing, system default settings, lookup tables** |

@@ -62,6 +62,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/databases/:name/mount" Method="POST" Call="DatabasesMount"/>
 <Route Url="/databases/:name/dismount" Method="POST" Call="DatabasesDismount"/>
 <Route Url="/databases/:name/encrypt" Method="POST" Call="DatabasesEncrypt"/>
+<Route Url="/ecp/status" Method="GET" Call="EcpStatus"/>
+<Route Url="/ecp/servers/:name/databases" Method="GET" Call="EcpRemoteDatabases"/>
 
 <Route Url="/locks" Method="GET" Call="LocksList"/>
 <Route Url="/locks/remove" Method="POST" Call="LocksRemove"/>
@@ -767,6 +769,20 @@ ClassMethod DatabasesCreate() As %Status
     set payload = {}.%FromJSON(%request.Content)
     set result = ##class(%ZHCMP.Portal.Databases).Create(payload, .sc)
     do ..Reply(result, sc, "201 Created")
+    quit $$$OK
+}
+
+ClassMethod EcpStatus() As %Status
+{
+    write ##class(%ZHCMP.Portal.ECP).Status().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod EcpRemoteDatabases(name As %String) As %Status
+{
+    set result = ##class(%ZHCMP.Portal.Databases).RemoteDirectories(name, .sc)
+    set %response.Status = ..StatusCode(sc, "200 OK", "404 Not Found")
+    write $SELECT($$$ISOK(sc): result.%ToJSON(), 1: {"error": ($SYSTEM.Status.GetErrorText(sc))}.%ToJSON())
     quit $$$OK
 }
 

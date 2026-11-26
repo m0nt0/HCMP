@@ -238,6 +238,10 @@ try:
         c0, ref = call("GET", p)
         c1, got = call("GET", p, user=as_("zt_viewer"))
         check("viewer GET %s: %d rows, same as _SYSTEM" % (p, len(ref or [])), c0 == c1 == 200 and ref and len(got) == len(ref), (c1, str(got)[:100]))
+    c1, got = call("GET", "/ecp/status", user=as_("zt_viewer"))  # read-only ECP connection status: HCMP_View
+    check("viewer GET /ecp/status", c1 == 200 and "dataServers" in got, (c1, got))
+    c1, got = call("GET", "/ecp/servers/ztnone/databases", user=as_("zt_nobody"))
+    check("nobody GET /ecp/servers/*/databases denied", denied(c1, got, "HCMP_View"), (c1, got))
     for p in ("/tasks", "/processes"):
         c1, got = call("GET", p, user=as_("zt_viewer"))
         check("viewer GET %s is non-empty" % p, c1 == 200 and isinstance(got, list) and len(got) > 0, (c1, got))

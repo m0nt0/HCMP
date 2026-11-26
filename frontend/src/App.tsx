@@ -28,6 +28,7 @@ import { BackgroundTasksPage } from './pages/BackgroundTasks'
 import { ClassesPage, RoutinesPage } from './pages/CodeBrowser'
 import { CSPSessionsPage } from './pages/CSPSessions'
 import { ConfigListPage, ConfigSingletonPage } from './pages/GenericConfig'
+import { EcpStatus } from './pages/EcpStatus'
 import { GlobalsPage } from './pages/Globals'
 import { LicensingPage } from './pages/Licensing'
 import { MappingsPage } from './pages/Mappings'
@@ -123,7 +124,15 @@ function App() {
                   path="/config/Startup"
                   element={<ConfigSingletonPage area="Startup" title="Memory and Startup" breadcrumb="Configuration / Memory and Startup" />}
                 />
-                <Route path="/config/ECP" element={<ConfigSingletonPage area="ECP" title="ECP" breadcrumb="Configuration / ECP" />} />
+                <Route
+                  path="/config/ECP"
+                  element={
+                    <>
+                      <ConfigSingletonPage area="ECP" title="ECP" breadcrumb="Configuration / ECP" />
+                      <EcpStatus />
+                    </>
+                  }
+                />
                 <Route
                   path="/config-list/ECPServers"
                   element={<ConfigListPage area="ECPServers" title="ECP App/Data Servers" breadcrumb="Configuration / ECP App/Data Servers" />}
