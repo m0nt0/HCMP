@@ -31,6 +31,11 @@ ClassMethod Serve(path As %String = "") As %Status
     set %response.ContentType = $list(manifest(path), 1)
     // hashed build output never changes; the shell (index.html) must always be revalidated
     do %response.SetHeader("Cache-Control", $select(path ["assets/": "public, max-age=31536000, immutable", 1: "no-cache"))
+    // the SPA loads only its own files: no framing (clickjacking), no foreign scripts, no MIME sniffing
+    do %response.SetHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+    do %response.SetHeader("X-Frame-Options", "DENY")
+    do %response.SetHeader("X-Content-Type-Options", "nosniff")
+    do %response.SetHeader("Referrer-Policy", "no-referrer")
     // bytes are written as-is (already UTF-8 for text types)
     set %response.CharSet = ""
     set data = stream.Data

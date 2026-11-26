@@ -98,6 +98,20 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
 - Tests: `tests/api/authz_test.py` (throwaway users per role; optional peer check with `HCMP_PEER`, `HCMP_PEER_HOST`),
   `frontend/scripts/authz-gate.test.mjs`.
 
+## Browser protections
+
+- **CSRF.** IRIS answers a 401 with `WWW-Authenticate: Basic`, so a browser may cache the login and attach it to requests that
+  another site triggers. Every write (anything but GET/HEAD/OPTIONS) must therefore be `application/json` or carry the header
+  `X-HCMP-Request`, otherwise it is answered 415 before authorization. An HTML form can send neither without a CORS preflight,
+  and the API grants no cross-origin access (no `Access-Control-Allow-Origin`). The SPA's multipart uploads send the header.
+- **SPA headers** (`%ZHCMP.REST.Static`):
+  - `Content-Security-Policy`: own files only, `frame-ancestors 'none'`;
+  - `X-Frame-Options: DENY`;
+  - `X-Content-Type-Options: nosniff` (the API sends it too);
+  - `Referrer-Policy: no-referrer`.
+- **Login storage.** The SPA keeps the login in `sessionStorage`: it is gone when the tab closes, and React escapes all output (no
+  `innerHTML`). Use https: Basic authentication sends the password with every request.
+
 ## Interoperability (M18 phases 1 and 2)
 
 Resource `HCMP_Messages` (in HCMP_Operator and HCMP_Administrator) guards message **bodies**, which in a health integration can hold

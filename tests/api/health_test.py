@@ -77,7 +77,7 @@ def make_package(name="hcmp.test.pkg", version="0.1.0"):
 def upload(path, name, data):
     b = "----healthboundary"
     body = ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\nContent-Type: application/octet-stream\r\n\r\n' % (b, name)).encode() + data + ("\r\n--%s--\r\n" % b).encode()
-    rq = urllib.request.Request(api.BASE + path, data=body, method="POST", headers={"Authorization": api.AUTH, "Content-Type": "multipart/form-data; boundary=" + b})
+    rq = urllib.request.Request(api.BASE + path, data=body, method="POST", headers={"Authorization": api.AUTH, "X-HCMP-Request": "1", "Content-Type": "multipart/form-data; boundary=" + b})
     try:
         with urllib.request.urlopen(rq, timeout=120) as x:
             return x.status, json.loads(x.read())

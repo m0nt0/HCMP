@@ -194,7 +194,7 @@ key_bytes = open(KEY_FILE, "rb").read() if KEY_FILE else sh("cat", "/usr/irissys
 def upload(name, data):
     b = "----m15boundary"
     body = ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\nContent-Type: application/octet-stream\r\n\r\n' % (b, name)).encode() + data + ("\r\n--%s--\r\n" % b).encode()
-    rq = urllib.request.Request(BASE + "/licensing/key/upload", data=body, method="POST", headers={"Authorization": AUTH, "Content-Type": "multipart/form-data; boundary=" + b})
+    rq = urllib.request.Request(BASE + "/licensing/key/upload", data=body, method="POST", headers={"Authorization": AUTH, "X-HCMP-Request": "1", "Content-Type": "multipart/form-data; boundary=" + b})
     try:
         with urllib.request.urlopen(rq, timeout=60) as x: return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or "null")

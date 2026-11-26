@@ -134,7 +134,8 @@ export function uploadFile<T>(path: string, file: File): Promise<T> {
     body.append('file', file)
     const res = await fetch(`/api/hcmp${path}`, {
       method: 'POST',
-      headers: authHeader ? { Authorization: authHeader } : {},
+      // multipart cannot be application/json: the custom header is the CSRF proof (Dispatch OnPreDispatch)
+      headers: { 'X-HCMP-Request': '1', ...(authHeader ? { Authorization: authHeader } : {}) },
       body,
     })
     if (res.status === 401) await unauthorized()

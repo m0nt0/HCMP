@@ -368,5 +368,27 @@ finally:
     call("POST", "/sql", {"namespace": "USER", "query": "DROP TABLE ZtAuthz.T"})
     call("DELETE", "/roles/ZtAuthzData")
 
+# ---- CSRF: what a cross-site HTML form can send (text/plain, form-urlencoded, multipart) never reaches a handler, even with valid credentials
+import urllib.request, urllib.error
+import api
+for ctype in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", None):
+    hdr = {"Authorization": api.AUTH}
+    if ctype:
+        hdr["Content-Type"] = ctype
+    rq = urllib.request.Request(api.BASE + "/users", data=b'{"Name":"zt_csrf","Password":"Zt-Csrf-123x"}', method="POST", headers=hdr)
+    try:
+        code = urllib.request.urlopen(rq, timeout=30).status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    check("CSRF: POST /users as %s refused before the handler (415, or 400 for a malformed multipart)" % ctype, code in (415, 400), code)
+c, r = call("GET", "/users/zt_csrf")
+check("CSRF: no user was created", c == 404 or not (isinstance(r, dict) and r.get("Name") == "zt_csrf"), (c, r))
+call("DELETE", "/users/zt_csrf")
+c, r = api.call("POST", "/users", {"Name": "zt_csrf2"}, headers={"Content-Type": "text/plain", "X-HCMP-Request": "1"})
+check("X-HCMP-Request header lets a non-JSON write through to the handler", c != 415, (c, r))
+call("DELETE", "/users/zt_csrf2")
+c, r = call("GET", "/health")
+check("GET unaffected", c == 200, (c, r))
+
 print("\n%d/%d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

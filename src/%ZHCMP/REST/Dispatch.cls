@@ -484,7 +484,17 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
     set %response.Language = "en"
     set %session.Language = "en"
     do ##class(%MessageDictionary).SetSessionLanguage("en")
+    do %response.SetHeader("X-Content-Type-Options", "nosniff")
     quit:(pMethod = "OPTIONS") $$$OK
+    // CSRF: a browser that cached the Basic login (IRIS answers 401 with WWW-Authenticate: Basic) would attach it to a
+    // cross-site form POST. A form can send neither a JSON content type nor a custom header without a CORS preflight,
+    // and HCMP grants no cross-origin access.
+    if (pMethod '= "GET") && (pMethod '= "HEAD") && ($ZCONVERT($PIECE(%request.ContentType, ";"), "L") '= "application/json") && (%request.GetCgiEnv("HTTP_X_HCMP_REQUEST") = "") {
+        set pContinue = 0
+        set %response.Status = "415 Unsupported Media Type"
+        write {"error": "Write requests must be sent as application/json (or with the X-HCMP-Request header)"}.%ToJSON()
+        quit $$$OK
+    }
     if '##class(%ZHCMP.REST.Authz).Check(pMethod, pUrl, .msg) {
         set pContinue = 0
         set %response.Status = "403 Forbidden"
