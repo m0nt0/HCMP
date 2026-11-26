@@ -49,12 +49,16 @@ def join_async():
     if SSL:
         body["ssl"] = SSL
     c, r = call(ASYNC, "POST", "/mirror/join/async", body)
-    if SSL and ok(c, r):  # SSL mirror: the joiner waits in the primary's pending list until its DN is authorized
-        pend = wait(lambda: [p for p in call(PRIMARY, "GET", "/mirror/monitor")[1].get("pendingMembers", []) if p["Name"] == "NODE3"], 90)
+    def member():
+        m = call(PRIMARY, "GET", "/mirror/monitor")[1]
+        # SSL mirror: the joiner waits in the primary's pending list until its DN is authorized. Authorize on every poll:
+        # on a rejoin the first authorize can hit the previous join's stale pending entry and the new request stays pending.
+        pend = [p for p in m.get("pendingMembers", []) if p["Name"] == "NODE3"] if SSL else []
         if pend:
             call(PRIMARY, "POST", "/mirror/members/authorize", {"dns": sorted({p["SSLComputerName"] for p in pend})})
+        return any(x["MemberName"] == "NODE3" for x in m.get("members", []))
     if ok(c, r):  # leave only once NODE3 is really a member (SSL or not), so later suites see a full mirror
-        wait(lambda: any(x["MemberName"] == "NODE3" for x in call(PRIMARY, "GET", "/mirror/monitor")[1].get("members", [])), 60)
+        wait(member, 120)
     return c, r
 
 

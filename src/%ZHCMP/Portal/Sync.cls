@@ -172,7 +172,9 @@ ClassMethod Item(category As %String, key As %String, withPayload As %Boolean = 
         // a mirrored database is reported as such (not as "absent"): the primary then leaves it alone instead of pushing
         // its own, non-mirrored config of the same name at every sync cycle
         if category = "database", ##class(Config.Databases).Get(key, .mp) = 1, ##class(SYS.Database).%ExistsId(mp("Directory")), ##class(SYS.Database).%OpenId(mp("Directory")).Mirrored {
-            quit {"category": "database", "key": (key), "hash": "mirrored", "mirrored": true, "payload": "mirrored database: managed by the mirror", "directory": (mp("Directory"))}
+            set item = {"category": "database", "key": (key), "hash": "mirrored", "mirrored": true, "directory": (mp("Directory"))}
+            do:withPayload item.%Set("payload", "mirrored database: managed by the mirror")
+            quit item
         }
         set props = ..Props(category, key)
         quit:'$ISOBJECT(props) ""
