@@ -268,13 +268,12 @@ ClassMethod Suggestions() As %DynamicArray
     quit result
 }
 
-/// Mirror members are added to the instance registry automatically, and receive HCMP when they have none: for each member not
-/// registered yet, try its mirror address on 443/https, 80 and 52773. Where /api/hcmp/health answers (200, or 401) the member is
-/// registered. Where only the gateway and the Atelier API answer (no HCMP: health 404) the member is registered too and, with
-/// the caller's login (enc, handed over by KickAutoRegister, never stored), HCMP is installed there through Atelier; with
-/// service = 1 (the caller holds HCMP_Security) its service account is set up as well. A rejected login leaves the member
-/// registered as NeedsInstall (the Instances page offers "Install HCMP..."): it is not tried again, as registered members are
-/// skipped. Primary only; once per member per 10 minutes; one run at a time.
+/// Mirror members are added to the instance registry automatically: for each member not registered yet, try its mirror address
+/// on 443/https, 80 and 52773. Where /api/hcmp/health answers (200, or 401) the member is registered and, with service = 1 (the
+/// caller holds HCMP_Security; its login enc is handed over by KickAutoRegister, never stored), its service account is set up.
+/// Where only the gateway and the Atelier API answer (no HCMP: health 404) the member is registered as NeedsInstall and HCMP is
+/// NOT installed: that needs the user's confirmation (rail / Instances page: "Install HCMP..."). Registered members are skipped.
+/// Primary only; once per member per 10 minutes; one run at a time.
 ClassMethod AutoRegister(enc As %String = "", service As %Boolean = 0, actor As %String = "system") As %Integer
 {
     new %HCMPCallerAuth
@@ -304,7 +303,8 @@ ClassMethod AutoRegister(enc As %String = "", service As %Boolean = 0, actor As 
                 set added = added + 1
                 do ##class(%ZHCMP.Data.AuditLog).Record(actor, "nodes", "mirror member " _ s.memberName _ " added automatically at " _ s.address _ ":" _ port _ $SELECT(found = "atelier": ", HCMP not installed there", 1: ""), s.address)
                 if found = "atelier" {
-                    do ..InstallMember(node.id, s.memberName, enc '= "", service, actor)
+                    do ..Test(node.id, .tsc, 1)
+                    do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP not installed on mirror member " _ s.memberName _ ": waiting for a confirmed install (Instances > Install HCMP...)")
                 } elseif service && (enc '= "") {
                     // HCMP already there: its service account (config sync and mirror copy run in the background), then tested
                     set sa = ..ServiceAccount(node.id, .ssc)
@@ -321,22 +321,6 @@ ClassMethod AutoRegister(enc As %String = "", service As %Boolean = 0, actor As 
     }
     lock -^%ZHCMP.AutoReg("run")
     quit added
-}
-
-/// One member without HCMP: install with the caller's login (only when one was handed over), then its service account.
-ClassMethod InstallMember(id As %String, member As %String, haveLogin As %Boolean, service As %Boolean, actor As %String) [ Private ]
-{
-    if 'haveLogin {
-        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP not installed on mirror member " _ member _ ": waiting for an administrator (Instances > Install HCMP...)")
-        quit
-    }
-    set r = ..Install(id, .sc)
-    if r.ok {
-        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP installed automatically on mirror member " _ member)
-        if service { set sa = ..ServiceAccount(id, .ssc) }
-    } else {
-        do ##class(%ZHCMP.Data.AuditLog).Record(actor, "install", "HCMP not installed on mirror member " _ member _ ": " _ r.error _ $SELECT(r.needsAdmin: " (an administrator login is needed: Instances > Install HCMP...)", 1: ""))
-    }
 }
 
 /// "hcmp" when HCMP answers at host:port (its health endpoint exists: 200, or 401 = it needs a login), "atelier" when the

@@ -70,8 +70,8 @@ a 401 means the user or password is wrong.
 - Every instance has its own HCMP. Install it on one, then add the others from the portal: instance column "+" or the Instances page.
   If HCMP is missing there, the portal installs it through that instance's Atelier API (`/api/atelier` must be enabled; the login
   needs `%Development` and `%Admin_Secure`).
-- In a mirror, install HCMP on the primary. Members whose gateway answers get HCMP automatically when they join or when the primary
-  portal is opened. The HCMP database is never mirrored.
+- In a mirror, install HCMP on the primary. Members whose gateway answers are added to the instance rail by themselves; where HCMP is
+  missing, the rail offers "Install HCMP..." and installs it only after you confirm. The HCMP database is never mirrored.
 - The initial copy of a newly mirrored database uses an online backup. Set its paths on every member under Mirror / Monitor, "Initial
   copy storage". The backup path is used when the member is primary, the restore path when it receives a copy. Both default to
   `<mgr>/hcmp-copy/`. If the backup path is a share (for example NFS) mounted on every member, tick "shared storage". The files are

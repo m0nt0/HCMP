@@ -64,6 +64,8 @@ export function TargetProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    // mirror members join the rail by themselves (registered only: installing HCMP there is always confirmed by the user)
+    apiFetch('/instances/discover', { method: 'POST' }, true).catch(() => undefined)
     apiFetch<Instance[]>('/instances', undefined, true).then(setInstances).catch(() => setInstances([]))
     apiFetch<MeInfo>('/me', undefined, true).then(setLocalMe).catch(() => setLocalMe(null))
   }, [tick])

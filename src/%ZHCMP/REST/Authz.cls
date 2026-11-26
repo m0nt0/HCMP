@@ -20,6 +20,7 @@ GET  /license/features     -
 *    /remote/*             HCMP_View
 *    /encryption*          HCMP_Security
 *    /nodes*               HCMP_Mirror
+W    /instances/discover   HCMP_View
 *    /sync/*               HCMP_Mirror
 *    /install/*            HCMP_Mirror
 W    /sharding/*           HCMP_Mirror

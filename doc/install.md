@@ -96,11 +96,12 @@ with progress shown; afterwards the instance is tested and kept only if HCMP ans
 the target. If that login is rejected or lacks them, the dialog asks for an administrator login (used once, never stored). There is no
 separate "Install on node" page any more (`POST /install/remote` stays as the API behind scripts and tests).
 
-**Mirror members receive HCMP when they join.** On the primary, a mirror member whose web gateway answers (member address on 443/https,
-80 or 52773) but without HCMP (`/api/hcmp/health` 404 while `/api/atelier/` answers) is registered and HCMP is installed there
-automatically, in a background job started when the instance rail or Mirror Monitor is loaded or a member is authorized. The job uses
-the login of the user whose request started it (needs `HCMP_Mirror`), handed over encrypted like the initial copy and never stored;
-if that user also holds `HCMP_Security`, the member's service account (`HCMP_Service`, for config sync and mirror copy) is set up too.
-If the login is rejected, the member is listed as an instance with "HCMP not installed" and its menu offers "Install HCMP..." (an
-administrator login, used once); it is not retried automatically. Every step is in the audit log (categories `nodes`, `install`).
+**Mirror members join the instance rail; HCMP is installed there only on confirmation.** On the primary, a background job
+(`POST /instances/discover`, sent by the SPA when the rail loads, and started when a member is authorized) registers every mirror
+member whose web gateway answers (member address on 443/https, 80 or 52773). A member without HCMP (`/api/hcmp/health` 404 while
+`/api/atelier/` answers) is listed as "HCMP not installed" and nothing is installed: its menu offers "Install HCMP...", which asks
+for confirmation and installs with the user's login or with an administrator login (used once, never stored). When a mirror member
+is installed that way by a user holding `HCMP_Security`, its service account (`HCMP_Service`, for config sync and mirror copy) is set
+up too. For members that already have HCMP, the job sets up the service account with the login of the user who started it (needs
+`HCMP_Mirror` and `HCMP_Security`, handed over encrypted like the initial copy and never stored). Every step is in the audit log (categories `nodes`, `install`).
 Use https instances: with http the password is sent in clear text. See doc/authorization.md "Remote instances".

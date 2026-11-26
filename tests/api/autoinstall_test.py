@@ -1,5 +1,6 @@
 """Automatic HCMP install: (1) added instance (POST /nodes + test + POST /nodes/:id/install, what the Add instance dialog does) and
-(2) mirror members that join without HCMP (Nodes.AutoRegister, started by GET /instances). Usage: python3 -I tests/api/autoinstall_test.py
+(2) mirror members that join without HCMP (Nodes.AutoRegister, started by POST /instances/discover): registered, never installed
+without the user's confirmation (POST /nodes/:id/install). Usage: python3 -I tests/api/autoinstall_test.py
 Needs: HCMP primary (HCMP_BASE, default http://localhost:52773/api/hcmp, _SYSTEM/sys, container HCMP_AI_PRIMARY) that is the PRIMARY of a
 mirror with one failover member (container HCMP_AI_MEMBER) whose address (mirror address) answers on :80 with the web gateway; and one BARE
 instance behind a gateway reachable from the primary as HCMP_AI_BARE_HOST:80. Env defaults: zi-a, zi-b, zi-cgw. HCMP on the member is
@@ -80,13 +81,17 @@ bare_member()
 check("member has no HCMP now", subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://localhost:" + os.environ.get("HCMP_AI_MEMBER_PORT", "52801") + "/api/hcmp/health"], capture_output=True, text=True).stdout == "404")
 base = audit("HCMP not installed on mirror member%")  # earlier runs on the same primary leave their rows
 c, _ = call("GET", "/instances", user=("zt_ai_mir", PW))
-check("GET /instances (rail) answers at once", c == 200)
+call("GET", "/mirror/monitor", user=("zt_ai_mir", PW))
+time.sleep(10)
+check("GET /instances and GET /mirror/monitor have no side effects: nothing registered", c == 200 and not nodes(), nodes())
+c, _ = call("POST", "/instances/discover", {}, user=("zt_ai_mir", PW))
+check("POST /instances/discover answers at once (202)", c == 202)
 reg = wait(lambda: [x for x in nodes() if x["mirrorMemberName"]], 60)
 check("member registered although HCMP is missing: state NeedsInstall", reg and reg[0]["state"] == "NeedsInstall" and not reg[0]["installed"], reg)
 time.sleep(10)
-check("audited: install not done for lack of an accepted login", audit("HCMP not installed on mirror member%") == base + 1)
+check("audited: install waiting for a confirmation", audit("HCMP not installed on mirror member%") == base + 1)
 iris(PRIMARY, 'kill ^%ZHCMP.AutoReg')
-call("GET", "/instances", user=("zt_ai_mir", PW))
+call("POST", "/instances/discover", {}, user=("zt_ai_mir", PW))
 time.sleep(15)
 check("no retry loop: registered member is left alone", audit("HCMP not installed on mirror member%") == base + 1 and len(nodes()) == 1)
 c, r = call("POST", "/nodes/%s/install" % reg[0]["id"], {"username": "_SYSTEM", "password": "sys"})
@@ -94,10 +99,16 @@ check("'Install HCMP...' with an administrator login installs it", c == 200 and 
 drop_all()
 bare_member()
 iris(PRIMARY, 'kill ^%ZHCMP.AutoReg')
-c, _ = call("GET", "/instances")  # _SYSTEM: %All, holds HCMP_Security
-reg = wait(lambda: [x for x in nodes() if x["state"] == "Ready" and x["username"] == "HCMP_Service"], 240)
-check("accepted login: member registered, HCMP installed, HCMP_Service stored, state Ready", reg, nodes())
-check("audit has the automatic install and the service account", audit("HCMP installed automatically on mirror member%") >= 1 and audit("service account HCMP_Service set up%") >= 1)
+c, _ = call("POST", "/instances/discover", {})  # _SYSTEM: %All, its login would be accepted there
+reg = wait(lambda: [x for x in nodes() if x["mirrorMemberName"]], 60)
+time.sleep(20)
+reg = [x for x in nodes() if x["mirrorMemberName"]]
+check("accepted login, but no confirmation: member registered and NOT installed (NeedsInstall)", reg and reg[0]["state"] == "NeedsInstall", reg)
+c, r = call("POST", "/nodes/%s/install" % reg[0]["id"])
+check("confirmed install with the user's own login: Ready", c == 200 and r["ok"] and r["node"]["ok"], r)
+reg = wait(lambda: [x for x in nodes() if x["state"] == "Ready" and x["username"] == "HCMP_Service"], 60)
+check("confirmed install on a mirror member stores its HCMP_Service account", reg, nodes())
+check("audit has the service account", audit("service account HCMP_Service set up%") >= 1)
 c, h = call("GET", "/remote/%s/health" % reg[0]["id"])
 check("member answers /health through the proxy", c == 200 and h.get("app") == "HCMP", h)
 call("DELETE", "/users/zt_ai_mir")

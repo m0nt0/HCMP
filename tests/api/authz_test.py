@@ -278,6 +278,10 @@ try:
         check("viewer GET %s passes the gate (unknown namespace -> 404)" % p, c == 404 or unlicensed(c, r), (c, r))
     c, r = call("POST", "/interop/ZTNONE/schemas/render", {"text": "MSH|^~\\&|"}, user=as_("zt_viewer"))
     check("viewer POST schemas/render passes the gate (read-only, HCMP_View)", c == 404, (c, r))
+    c, r = call("POST", "/instances/discover", {}, user=as_("zt_viewer"))
+    check("viewer POST /instances/discover (registers mirror members, never installs) -> 202", c == 202, (c, r))
+    c, r = call("POST", "/instances/discover", {}, user=as_("zt_nobody"))
+    check("no-HCMP user POST /instances/discover -> 403 HCMP_View", denied(c, r, "HCMP_View"), (c, r))
 
     # --- operator: runtime ops pass the gate; security/config/mirror stay 403
     for m, p, b, res in WRITES:

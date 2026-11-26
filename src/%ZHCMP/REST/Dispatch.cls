@@ -264,6 +264,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/remote/:id/(.*)" Method="PUT" Call="RemoteProxy"/>
 <Route Url="/remote/:id/(.*)" Method="DELETE" Call="RemoteProxy"/>
 <Route Url="/instances" Method="GET" Call="InstancesList"/>
+<Route Url="/instances/discover" Method="POST" Call="InstancesDiscover"/>
 <Route Url="/nodes" Method="GET" Call="NodesList"/>
 <Route Url="/nodes" Method="POST" Call="NodesCreate"/>
 <Route Url="/nodes/suggestions" Method="GET" Call="NodesSuggestions"/>
@@ -1692,7 +1693,6 @@ ClassMethod EncryptionKeyFile(file As %String) As %Status
 
 ClassMethod MirrorMonitor() As %Status
 {
-    do ##class(%ZHCMP.Portal.Nodes).KickAutoRegister()
     write ##class(%ZHCMP.Portal.Mirror).Monitor().%ToJSON()
     quit $$$OK
 }
@@ -2048,8 +2048,17 @@ ClassMethod RemoteProxy(id As %String, path As %String) As %Status
 
 ClassMethod InstancesList() As %Status
 {
-    do ##class(%ZHCMP.Portal.Nodes).KickAutoRegister() // mirror members join the instance rail by themselves
     write ##class(%ZHCMP.Portal.Nodes).Instances().%ToJSON()
+    quit $$$OK
+}
+
+/// Mirror members join the instance rail by themselves: registered only, HCMP is never installed without the user's
+/// confirmation (Nodes.AutoRegister). A POST, not part of GET /instances: GETs have no side effects (CSRF).
+ClassMethod InstancesDiscover() As %Status
+{
+    do ##class(%ZHCMP.Portal.Nodes).KickAutoRegister()
+    set %response.Status = "202 Accepted"
+    write {}.%ToJSON()
     quit $$$OK
 }
 
@@ -2097,6 +2106,12 @@ ClassMethod NodesInstall(id As %String) As %Status
 {
     // body {username,password} = an administrator login for this one install (never stored); without: the login HCMP uses there
     set result = ##class(%ZHCMP.Portal.Nodes).Install(id, .sc, ..Body())
+    // a mirror member installed on the user's confirmation gets its service account too (config sync, mirror copy)
+    set node = ##class(%ZHCMP.Data.Node).%OpenId(id)
+    if $$$ISOK(sc), result.ok, $ISOBJECT(node), node.MirrorMemberName '= "", node.IRISUsername = "", ##class(%ZHCMP.REST.Authz).HasResource("HCMP_Security") {
+        set sa = ##class(%ZHCMP.Portal.Nodes).ServiceAccount(id, .ssc)
+        do:$$$ISERR(ssc) ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "nodes", "service account not set up on mirror member " _ node.MirrorMemberName _ ": " _ $SYSTEM.Status.GetErrorText(ssc), node.Hostname)
+    }
     do ..Reply(result, sc, "200 OK")
     quit $$$OK
 }

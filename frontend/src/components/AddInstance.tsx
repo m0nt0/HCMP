@@ -16,8 +16,8 @@ interface NodeResult {
 }
 
 /// Register an instance (always in THIS instance's registry, no stored credentials), test it through the user's own identity,
-/// and when HCMP is missing there install it at once (Atelier) with the login HCMP uses for that instance; only a rejected login
-/// asks for an administrator login (used once). The instance is kept only when HCMP answers afterwards.
+/// and when HCMP is missing there ask before installing it (Atelier) with the login HCMP uses for that instance or with an
+/// administrator login (used once). The instance is kept only when HCMP answers afterwards.
 export function AddInstance({ onClose }: { onClose: () => void }) {
   const { reload, select } = useTarget()
   const [v, setV] = useState({ displayName: '', hostname: '', webServerPort: '52773', useHttps: false, sslConfig: '' })
@@ -78,15 +78,7 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
         setNode({ ...r, id: created.id })
         reload()
       } else if (r.state === 'NeedsInstall') {
-        setNode({ ...r, id: created.id })
-        setProgress('HCMP is not installed there: installing it (about a minute)…')
-        try {
-          await finish(created.id, await installOn(created.id))
-        } catch (err) {
-          await drop(created.id)
-          reload()
-          throw err
-        }
+        setNode({ ...r, id: created.id, error: undefined }) // waits for the user's confirmation below
       } else {
         await drop(created.id)
         reload()
@@ -100,11 +92,12 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
     onClose()
   }
 
-  const install = (admin: { username: string; password: string }) =>
+  // confirmed by the user: without admin the login HCMP uses for that instance, with it a login used for this call only
+  const install = (admin?: { username: string; password: string }) =>
     void run(async () => {
       if (!node) return
-      setProgress('Installing HCMP…')
-      await finish(node.id, await installOn(node.id, admin)) // the login is used for this call only and never stored
+      setProgress('Installing HCMP (about a minute)…')
+      await finish(node.id, await installOn(node.id, admin))
     }).finally(() => setProgress(''))
 
   const ready = node?.ok
@@ -159,7 +152,16 @@ export function AddInstance({ onClose }: { onClose: () => void }) {
         {progress && busy && callout('warning', progress)}
         {needsInstall && !busy && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-            {callout('warning', `${node.error ? node.error + ' ' : ''}HCMP is not installed on that instance and your login cannot install it (Atelier needs %Development and %Admin_Secure). Enter an administrator login for it (used once, not stored).`)}
+            {node.error
+              ? callout('warning', `${node.error} Your login cannot install HCMP there (Atelier needs %Development and %Admin_Secure). Enter an administrator login for it (used once, not stored).`)
+              : callout('warning', 'HCMP is not installed on that instance. Install it there now? It goes through that instance\'s Atelier API, with your login or with an administrator login below (used once, not stored).')}
+            {!node.error && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-primary" onClick={() => install()}>
+                  Install HCMP with my login
+                </button>
+              </div>
+            )}
             <AdminLoginForm busy={busy} onSubmit={install} />
           </div>
         )}

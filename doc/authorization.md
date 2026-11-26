@@ -109,6 +109,8 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
   - `X-Frame-Options: DENY`;
   - `X-Content-Type-Options: nosniff` (the API sends it too);
   - `Referrer-Policy: no-referrer`.
+- **No side effects on GET.** Registering mirror members is `POST /instances/discover` (`HCMP_View`), never part of a GET, and
+  HCMP is never installed on another instance without the user's confirmation (`POST /nodes/:id/install`).
 - **Login storage.** The SPA keeps the login in `sessionStorage`: it is gone when the tab closes, and React escapes all output (no
   `innerHTML`). Use https: Basic authentication sends the password with every request.
 
