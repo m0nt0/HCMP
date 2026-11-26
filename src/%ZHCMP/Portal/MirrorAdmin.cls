@@ -122,6 +122,9 @@ ClassMethod AddDatabase(payload As %DynamicObject, Output sc As %Status) As %Dyn
     set directory = payload.directory
     set:$extract(directory, *)'="/" directory = directory _ "/"
     if $SYSTEM.Mirror.IsPrimary() {
+        // automatic copy: refuse before the database becomes mirrored when the backup path cannot hold it
+        set err = $SELECT(payload.copy = "auto": ##class(%ZHCMP.Portal.MirrorCopy).Preflight(directory), 1: "")
+        if err '= "" { set sc = $$$ERROR($$$GeneralError, err) quit {"directory": (directory), "ok": false} }
         set sc = ##class(SYS.MirrorConfiguration).AddDatabaseToMirrorSet(directory, payload.mirrorDBName)
         set result = {"directory": (directory), "ok": ($$$ISOK(sc))}
         // copy "auto" starts the background initial copy to the other members (%ZHCMP.Portal.MirrorCopy); anything else = manual

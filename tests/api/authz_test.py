@@ -171,6 +171,8 @@ WRITES = [
     ("POST", "/mirror/copy", {}, "HCMP_Mirror"),
     ("POST", "/mirror/copy/activate", {}, "HCMP_Mirror"),
     ("POST", "/mirror/copy/receive/begin", {}, "HCMP_Mirror"),
+    ("PUT", "/mirror/copy/settings", {}, "HCMP_Mirror"),
+    ("POST", "/mirror/copy/shared", {}, "HCMP_Mirror"),
     ("POST", "/install/remote", {}, "HCMP_Mirror"),
 ]
 GETS_OPEN = ["/health", "/me", "/license/features"]

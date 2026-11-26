@@ -72,6 +72,11 @@ a 401 means the user or password is wrong.
   needs `%Development` and `%Admin_Secure`).
 - In a mirror, install HCMP on the primary. Members whose gateway answers get HCMP automatically when they join or when the primary
   portal is opened. The HCMP database is never mirrored.
+- The initial copy of a newly mirrored database uses an online backup. Set its paths on every member under Mirror / Monitor, "Initial
+  copy storage". The backup path is used when the member is primary, the restore path when it receives a copy. Both default to
+  `<mgr>/hcmp-copy/`. If the backup path is a share (for example NFS) mounted on every member, tick "shared storage". The files are
+  then not sent between members: each member checks that it sees the whole backup on its restore path before it restores. HCMP refuses
+  to start a backup when the backup path has less free space than the database.
 - Use https between instances: over http the passwords travel in clear text.
 
 ## 5. Upgrade

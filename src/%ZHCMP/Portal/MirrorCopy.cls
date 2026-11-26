@@ -4,6 +4,9 @@
 /// (manifest included) is streamed in chunks to every other member found in the node registry (HCMP REST,
 /// /mirror/copy/receive/*, sha256 per file); the member runs Backup.Online.Restore + FinishRestore, mounts, ActivateMirroredDatabase
 /// + CatchupDB. Manual mode uses Needs / Activate on the member after the user copied the database themselves.
+/// Paths come from %ZHCMP.Data.Settings of each node (CopyBackupDir on the primary, CopyRestoreDir on the member). With
+/// CopySharedStorage on the primary nothing is sent: each member checks that the whole backup is visible on its restore path
+/// (/mirror/copy/shared) and restores it from there.
 /// Job state lives in ^%ZHCMP.MirrorCopy(id) (polled via GET /mirror/copy/:id), every step is audited in %ZHCMP.Data.AuditLog.
 Class %ZHCMP.Portal.MirrorCopy Extends %RegisteredObject
 {
@@ -11,11 +14,97 @@ Class %ZHCMP.Portal.MirrorCopy Extends %RegisteredObject
 /// Raw bytes per chunk (sent base64 in a JSON body).
 Parameter CHUNK = 1048576;
 
+/// The backup path of this node (settings CopyBackupDir, default <mgr>/hcmp-copy/), created if missing.
 ClassMethod StagingDir(override As %String = "") As %String [ Private ]
 {
-    set dir = ##class(%File).NormalizeDirectory($SELECT(override '= "": override, 1: $SYSTEM.Util.ManagerDirectory() _ "hcmp-copy"))
+    set dir = ..Path("backup", override)
     do:'##class(%File).DirectoryExists(dir) ##class(%File).CreateDirectoryChain(dir)
     quit dir
+}
+
+/// The restore path of this node (settings CopyRestoreDir, default = its backup path), created if missing.
+ClassMethod RestoreBase() As %String [ Private ]
+{
+    set dir = ..Path("restore")
+    do:'##class(%File).DirectoryExists(dir) ##class(%File).CreateDirectoryChain(dir)
+    quit dir
+}
+
+/// kind "backup" or "restore": the configured path, normalized, without creating it.
+ClassMethod Path(kind As %String, override As %String = "") As %String [ Private ]
+{
+    set s = ##class(%ZHCMP.Data.Settings).Get()
+    set dir = $SELECT(override '= "": override, (kind = "restore") && (s.CopyRestoreDir '= ""): s.CopyRestoreDir, s.CopyBackupDir '= "": s.CopyBackupDir, 1: $SYSTEM.Util.ManagerDirectory() _ "hcmp-copy")
+    quit ##class(%File).NormalizeDirectory(dir)
+}
+
+/// Free bytes on the filesystem that holds dir (its nearest existing parent when dir does not exist yet); -1 = unknown.
+ClassMethod FreeBytes(dir As %String) As %Integer [ Private ]
+{
+    set d = ##class(%File).NormalizeDirectory(dir)
+    for i = 1:1:64 {
+        quit:##class(%File).DirectoryExists(d)
+        set p = ##class(%File).NormalizeDirectory(d _ "..")
+        quit:(p = d)
+        set d = p
+    }
+    quit:'##class(%File).DirectoryExists(d) -1
+    set sc = ##class(%File).GetDirectorySpace(d, .free, , 0)
+    quit $SELECT($$$ISOK(sc) && (free '= ""): +free, 1: -1)
+}
+
+ClassMethod MB(bytes As %Integer) As %String [ Private ]
+{
+    quit $FNUMBER(bytes / 1048576, ",", 0) _ " MB"
+}
+
+/// Before the backup: the backup path must exist (or be creatable) and have room for the database. The IRIS.DAT size
+/// (+10%) is an upper bound, an online backup holds the used blocks only. Returns "" or the problem.
+ClassMethod Preflight(dir As %String, override As %String = "") As %String
+{
+    set bdir = ..StagingDir(override)
+    quit:'##class(%File).DirectoryExists(bdir) "The backup path " _ bdir _ " does not exist and cannot be created (HCMP settings: Mirror / Monitor, Initial copy storage)"
+    set need = ##class(%File).GetFileSize(..Dir(dir) _ "IRIS.DAT") * 1.1 \ 1, free = ..FreeBytes(bdir)
+    quit:(free < 0) "Cannot read the free space of the backup path " _ bdir
+    quit:(free < need) "Not enough free space in the backup path " _ bdir _ " for the backup of " _ dir _ ": needs up to " _ ..MB(need) _ ", " _ ..MB(free) _ " free. Free some space or choose another backup path (Mirror / Monitor, Initial copy storage)."
+    quit ""
+}
+
+/// Settings of the initial copy on THIS node, with the effective paths and their free space.
+ClassMethod Storage() As %DynamicObject
+{
+    set s = ##class(%ZHCMP.Data.Settings).Get(), r = {"backupDir": (s.CopyBackupDir), "restoreDir": (s.CopyRestoreDir), "defaultDir": (##class(%File).NormalizeDirectory($SYSTEM.Util.ManagerDirectory() _ "hcmp-copy"))}
+    do r.%Set("sharedStorage", s.CopySharedStorage = 1, "boolean")
+    for kind = "backup", "restore" {
+        set p = ..Path(kind), info = {"path": (p), "freeBytes": (..FreeBytes(p))}
+        do info.%Set("exists", ##class(%File).DirectoryExists(p) = 1, "boolean"), r.%Set(kind, info)
+    }
+    quit r
+}
+
+/// payload: {backupDir?, restoreDir?, sharedStorage?}. A path is "" (default) or absolute; it is created if missing and must be writable.
+ClassMethod SetStorage(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    set sc = $$$OK, s = ##class(%ZHCMP.Data.Settings).Get(), changes = ""
+    for key = "backupDir", "restoreDir" {
+        continue:'payload.%IsDefined(key)
+        set p = $ZSTRIP(payload.%Get(key), "<>W")
+        if p '= "" {
+            if ($EXTRACT(p) '= "/") || (p [ "..") || '$MATCH(p, "[A-Za-z0-9_.%/ -]+") { set sc = $$$ERROR($$$GeneralError, key _ " must be an absolute path") quit }
+            set p = ##class(%File).NormalizeDirectory(p)
+            do:'##class(%File).DirectoryExists(p) ##class(%File).CreateDirectoryChain(p)
+            set probe = p _ ".hcmp-write-test-" _ $JOB, f = ##class(%File).%New(probe)
+            if '##class(%File).DirectoryExists(p) || $$$ISERR(f.Open("WSN")) { set sc = $$$ERROR($$$GeneralError, "Cannot create or write " _ p _ " (it must be writable by the IRIS OS user)") quit }
+            do f.Close(), ##class(%File).Delete(probe)
+        }
+        set $PROPERTY(s, $SELECT(key = "backupDir": "CopyBackupDir", 1: "CopyRestoreDir")) = p
+        set changes = changes _ key _ "=" _ $SELECT(p = "": "(default)", 1: p) _ " "
+    }
+    quit:$$$ISERR(sc) {}
+    if payload.%IsDefined("sharedStorage") set s.CopySharedStorage = ''payload.sharedStorage, changes = changes _ "sharedStorage=" _ s.CopySharedStorage
+    set sc = s.%Save()
+    do:$$$ISOK(sc) ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "settings", "initial copy storage: " _ changes, ##class(%ZHCMP.Portal.Sync).LocalMemberName())
+    quit ..Storage()
 }
 
 ClassMethod HashFile(file As %String) As %String [ Private ]
@@ -67,7 +156,7 @@ ClassMethod Get(id As %String, Output sc As %Status) As %DynamicObject
     set id = +id, r = {"id": (id), "members": []}
     set f = "" for {
         set f = $ORDER(^%ZHCMP.MirrorCopy(id, "f", f)) quit:f=""
-        do r.%Set(f, ^%ZHCMP.MirrorCopy(id, "f", f), $SELECT((f = "bytes") || (f = "size"): "number", 1: "string"))
+        do r.%Set(f, ^%ZHCMP.MirrorCopy(id, "f", f), $SELECT((f = "bytes") || (f = "size"): "number", f = "sharedStorage": "boolean", 1: "string"))
     }
     set m = "" for {
         set m = $ORDER(^%ZHCMP.MirrorCopy(id, "m", m)) quit:m=""
@@ -112,6 +201,10 @@ ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicOb
         lock +^%ZHCMP.MirrorCopy("run"):0
         if $TEST { lock -^%ZHCMP.MirrorCopy("run") } else { set sc = $$$ERROR($$$GeneralError, "Another initial copy is already running") }
     }
+    if $$$ISOK(sc) {
+        set err = ..Preflight(dir, payload.stagingDir)
+        set:(err '= "") sc = $$$ERROR($$$GeneralError, err)
+    }
     quit:$$$ISERR(sc) {"ok": false}
     set name = "", iter = ##class(%ZHCMP.Portal.Mirror).Databases().%GetIterator()
     while iter.%GetNext(, .db) { set:(db.directory = dir) name = db.name }
@@ -121,6 +214,7 @@ ClassMethod Start(payload As %DynamicObject, Output sc As %Status) As %DynamicOb
     set ^%ZHCMP.MirrorCopy(id, "f", "actor") = $USERNAME, ^%ZHCMP.MirrorCopy(id, "f", "startedUTC") = $ZDATETIME($ZTIMESTAMP, 3, 1, 3)
     set ^%ZHCMP.MirrorCopy(id, "o", "stagingDir") = payload.stagingDir
     set ^%ZHCMP.MirrorCopy(id, "o", "replace") = ''payload.replaceExisting
+    set ^%ZHCMP.MirrorCopy(id, "f", "sharedStorage") = ''##class(%ZHCMP.Data.Settings).Get().CopySharedStorage
     // members without a stored service account are called with the starter's own login: hand it to the job encrypted,
     // the job deletes it as soon as it has read it
     if $ISOBJECT($GET(%request)) set ^%ZHCMP.MirrorCopy(id, "o", "auth") = ##class(%ZHCMP.Util.Secrets).Encrypt(%request.GetCgiEnv("HTTP_AUTHORIZATION"))
@@ -142,7 +236,9 @@ ClassMethod Execute(id As %String) [ Private ]
     set dir = ^%ZHCMP.MirrorCopy(id, "f", "directory"), name = ^%ZHCMP.MirrorCopy(id, "f", "name")
     lock +^%ZHCMP.MirrorCopy("run"):0
     if '$TEST { do ..Finish(id, "Failed", "Another initial copy is already running") quit }
-    set bdir = ..StagingDir(^%ZHCMP.MirrorCopy(id, "o", "stagingDir")) _ "copy" _ id _ "/"
+    set shared = +$GET(^%ZHCMP.MirrorCopy(id, "f", "sharedStorage")), self = ##class(%ZHCMP.Portal.Sync).LocalMemberName()
+    // the member name in it: on a share another primary (after a failover) numbers its jobs from 1 too
+    set sub = "copy" _ id _ "-" _ $TRANSLATE(self, "-.", "__"), bdir = ..StagingDir(^%ZHCMP.MirrorCopy(id, "o", "stagingDir")) _ sub _ "/"
     do ..Put(id, "state", "Backing up")
     do ##class(%ZHCMP.Data.AuditLog).Record(^%ZHCMP.MirrorCopy(id, "f", "actor"), "mirror-copy", "initial copy of " _ dir _ " started (job " _ id _ "): online backup (brief internal write-daemon pauses, no freeze)")
     set err = ..Backup(id, name, bdir)
@@ -157,10 +253,12 @@ ClassMethod Execute(id As %String) [ Private ]
     set total = 0, rel = ""
     for {
         set rel = $ORDER(files(rel)) quit:rel=""
-        set files(rel) = $LISTBUILD(##class(%File).GetFileSize(bdir _ rel), ..HashFile(bdir _ rel)), total = total + $LIST(files(rel), 1)
+        // shortcut: on shared storage only the manifest is hashed (members check sizes + manifest sha256, not every byte
+        // over NFS); hash every file there too if a share ever corrupts data silently
+        set files(rel) = $LISTBUILD(##class(%File).GetFileSize(bdir _ rel), $SELECT('shared || (rel = "manifest.json"): ..HashFile(bdir _ rel), 1: "")), total = total + $LIST(files(rel), 1)
     }
     do ..Put(id, "bytes", total)
-    set self = ##class(%ZHCMP.Portal.Sync).LocalMemberName(), pending = 0, iter = ##class(%ZHCMP.Portal.Mirror).Monitor().members.%GetIterator()
+    set pending = 0, iter = ##class(%ZHCMP.Portal.Mirror).Monitor().members.%GetIterator()
     while iter.%GetNext(, .mem) {
         continue:(mem.MemberName = self)
         set member = mem.MemberName, node = ..NodeFor(member)
@@ -169,9 +267,14 @@ ClassMethod Execute(id As %String) [ Private ]
             set pending = 1
             continue
         }
-        do ..Put(id, "state", "Sending")
-        do ..PutM(id, member, "Sending", "0 / " _ total _ " bytes")
-        set ok = ..SendTo(id, node, member, bdir, .files, total, .msg)
+        if shared {
+            do ..Put(id, "state", "Restoring from shared storage")
+            set ok = ..SharedTo(id, node, member, sub, .files, .msg)
+        } else {
+            do ..Put(id, "state", "Sending")
+            do ..PutM(id, member, "Sending", "0 / " _ total _ " bytes")
+            set ok = ..SendTo(id, node, member, bdir, .files, total, .msg)
+        }
         do ..PutM(id, member, $SELECT(ok: "Done", 1: "Failed"), msg)
         do ##class(%ZHCMP.Data.AuditLog).Record(^%ZHCMP.MirrorCopy(id, "f", "actor"), "mirror-copy", "copy of " _ dir _ " to " _ member _ ": " _ $SELECT(ok: "done", 1: "failed - " _ msg), node.Hostname)
         set:'ok pending = 1
@@ -258,6 +361,37 @@ ClassMethod SendTo(id As %String, node As %ZHCMP.Data.Node, member As %String, b
         if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) do ..Abort(node, token) quit }
     }
     quit:(msg '= "") ($EXTRACT(msg, 1, 7) = "Already")
+    quit ..WaitActive(id, node, member, dir, .msg)
+}
+
+/// Shared storage: nothing is sent. The member first checks that the whole backup (sub under its restore path) is visible
+/// with the right sizes and manifest, then restores it from there. The files stay: the primary deletes them at the end.
+ClassMethod SharedTo(id As %String, node As %ZHCMP.Data.Node, member As %String, sub As %String, ByRef files, Output msg As %String) As %Boolean [ Private ]
+{
+    set dir = ^%ZHCMP.MirrorCopy(id, "f", "directory"), msg = "", list = {}, rel = ""
+    for { set rel = $ORDER(files(rel)) quit:rel=""  do list.%Set(rel, $LIST(files(rel), 1), "number") }
+    set body = {"directory": (dir), "name": (^%ZHCMP.MirrorCopy(id, "f", "name")), "backup": (sub), "files": (list), "manifestSha256": ($LISTGET($GET(files("manifest.json")), 2)),
+        "replace": (+$GET(^%ZHCMP.MirrorCopy(id, "o", "replace"))), "install": false}
+    // up to 2 minutes: an NFS client may see a new file (or its final size) only after its attribute cache expires
+    for try = 1:1:24 {
+        do ..PutM(id, member, "Checking", "is the backup visible on the member's restore path?" _ $SELECT(try > 1: " (try " _ try _ ")", 1: ""))
+        set r = ##class(%ZHCMP.Portal.Nodes).Call(node, "POST", "/mirror/copy/shared", body, .sc, , 60)
+        quit:($$$ISOK(sc) || '($SYSTEM.Status.GetErrorText(sc) [ "not visible on this member"))
+        hang 5
+    }
+    if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) quit 0 }
+    if r.alreadyActive { set msg = "Already an active mirrored database on this member" quit 1 }
+    do ..PutM(id, member, "Activating", "backup visible at " _ r.path _ ", restoring it from there")
+    set body.install = 1
+    set r = ##class(%ZHCMP.Portal.Nodes).Call(node, "POST", "/mirror/copy/shared", body, .sc, , 3600)
+    if $$$ISERR(sc) { set msg = $SYSTEM.Status.GetErrorText(sc) quit 0 }
+    quit ..WaitActive(id, node, member, dir, .msg)
+}
+
+/// Waits until the member reports dir as an active, caught-up mirrored database.
+ClassMethod WaitActive(id As %String, node As %ZHCMP.Data.Node, member As %String, dir As %String, Output msg As %String) As %Boolean [ Private ]
+{
+    set msg = ""
     do ..PutM(id, member, "Verifying", "")
     for i = 1:1:60 {
         set mon = ##class(%ZHCMP.Portal.Nodes).Call(node, "GET", "/mirror/monitor", , .sc, , 30)
@@ -288,26 +422,15 @@ ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %Dy
     set sc = $$$OK, dir = ..Dir(payload.directory), name = payload.name, size = +payload.size, total = +payload.total
     set:(total < size) total = size
     set token = $INCREMENT(^%ZHCMP.MirrorCopy("rx")), group = $SELECT(payload.group '= "": payload.group, 1: "t" _ token), rel = $SELECT(payload.file '= "": payload.file, 1: "file")
-    if '$SYSTEM.Mirror.IsMember() || $SYSTEM.Mirror.IsPrimary() {
-        set sc = $$$ERROR($$$GeneralError, "Not a backup/async mirror member")
-    } elseif ($EXTRACT(dir) '= "/") || (dir [ "..") || '$MATCH(name, "[A-Za-z0-9_%-]+") || (size < 1) || (payload.sha256 = "") {
+    if (size < 1) || (payload.sha256 = "") {
         set sc = $$$ERROR($$$GeneralError, "directory (absolute), name, size and sha256 are required")
-    } elseif '$MATCH(group, "[A-Za-z0-9]+") || '$MATCH(rel, "[A-Za-z0-9_.%/ -]+") || (rel [ "..") || ($EXTRACT(rel) = "/") {
+    } elseif '$MATCH(group, "[A-Za-z0-9]+") || '..SafeRel(rel) {
         set sc = $$$ERROR($$$GeneralError, "invalid group or file name")
-    } elseif ##class(Config.Databases).Exists(name, .cfg) && (cfg.Directory '= dir) {
-        set sc = $$$ERROR($$$GeneralError, "Database name " _ name _ " is already configured for " _ cfg.Directory)
-    } elseif '..Configured(dir) && ##class(%File).Exists(dir _ "IRIS.DAT") {
-        set sc = $$$ERROR($$$GeneralError, dir _ "IRIS.DAT exists but is not a configured database; remove it or use Activate + Catch up")
-    } elseif ..Configured(dir) {
-        set db = ##class(SYS.Database).%OpenId(dir)
-        if 'db.Mirrored && 'payload.replace {
-            set sc = $$$ERROR($$$GeneralError, "A non-mirrored database already exists at " _ dir _ " on this member: start the copy again with 'replace the members' database' (its file is kept as IRIS.DAT.pre-mirror-<time>)")
-        } elseif db.InActiveMirror && 'db.MirrorActivationRequired {
-            quit {"ok": true, "alreadyActive": true}
-        }
+    } elseif ..CheckTarget(dir, name, payload.replace, .sc) {
+        quit {"ok": true, "alreadyActive": true}
     }
     quit:$$$ISERR(sc) {"ok": false}
-    set staging = ..StagingDir()
+    set staging = ..RestoreBase()
     do ##class(%File).GetDirectorySpace(staging, .free, , 0)
     if free < (2 * total) {
         set sc = $$$ERROR($$$GeneralError, "Not enough free space in " _ staging _ " (needs " _ (2 * total) _ " bytes, " _ free _ " free)")
@@ -322,7 +445,72 @@ ClassMethod ReceiveBegin(payload As %DynamicObject, Output sc As %Status) As %Dy
 
 ClassMethod RxDir(group As %String) As %String [ Private ]
 {
-    quit ..StagingDir() _ "rx" _ group _ "/"
+    quit ..RestoreBase() _ "rx" _ group _ "/"
+}
+
+ClassMethod SafeRel(rel As %String) As %Boolean [ Private ]
+{
+    quit $MATCH(rel, "[A-Za-z0-9_.%/ -]+") && '(rel [ "..") && ($EXTRACT(rel) '= "/")
+}
+
+/// Can this member take a copy of the mirrored database dir (config name `name`)? Returns 1 when it is already an
+/// active mirrored database here (nothing to do); sc carries the refusal.
+ClassMethod CheckTarget(dir As %String, name As %String, replace As %Boolean, Output sc As %Status) As %Boolean [ Private ]
+{
+    set sc = $$$OK
+    if '$SYSTEM.Mirror.IsMember() || $SYSTEM.Mirror.IsPrimary() {
+        set sc = $$$ERROR($$$GeneralError, "Not a backup/async mirror member")
+    } elseif ($EXTRACT(dir) '= "/") || (dir [ "..") || '$MATCH(name, "[A-Za-z0-9_%-]+") {
+        set sc = $$$ERROR($$$GeneralError, "directory (absolute), name, size and sha256 are required")
+    } elseif ##class(Config.Databases).Exists(name, .cfg) && (cfg.Directory '= dir) {
+        set sc = $$$ERROR($$$GeneralError, "Database name " _ name _ " is already configured for " _ cfg.Directory)
+    } elseif '..Configured(dir) && ##class(%File).Exists(dir _ "IRIS.DAT") {
+        set sc = $$$ERROR($$$GeneralError, dir _ "IRIS.DAT exists but is not a configured database; remove it or use Activate + Catch up")
+    } elseif ..Configured(dir) {
+        set db = ##class(SYS.Database).%OpenId(dir)
+        if 'db.Mirrored && 'replace {
+            set sc = $$$ERROR($$$GeneralError, "A non-mirrored database already exists at " _ dir _ " on this member: start the copy again with 'replace the members' database' (its file is kept as IRIS.DAT.pre-mirror-<time>)")
+        } elseif db.InActiveMirror && 'db.MirrorActivationRequired {
+            quit 1
+        }
+    }
+    quit 0
+}
+
+/// Shared storage, member side. payload: {directory, name, backup (its folder under this node's restore path),
+/// files {relativePath: size}, manifestSha256, replace, install}. Checks that every file is visible with its size, the
+/// manifest sha256 and the free space for the restored database (one look: the primary retries, NFS attribute caching can
+/// lag). With install it restores from there. The files are never deleted here: they belong to the primary's job.
+ClassMethod ReceiveShared(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
+{
+    set dir = ..Dir(payload.directory), name = payload.name, sub = payload.backup
+    quit:..CheckTarget(dir, name, payload.replace, .sc) {"ok": true, "alreadyActive": true}
+    quit:$$$ISERR(sc) {"ok": false}
+    if '$MATCH(sub, "[A-Za-z0-9_-]+") || '$ISOBJECT(payload.files) || (payload.manifestSha256 = "") {
+        set sc = $$$ERROR($$$GeneralError, "backup (folder name), files and manifestSha256 are required")
+        quit {"ok": false}
+    }
+    set bdir = ..Path("restore") _ sub _ "/", missing = [], total = 0, it = payload.files.%GetIterator()
+    while it.%GetNext(.rel, .size) {
+        if '..SafeRel(rel) { set sc = $$$ERROR($$$GeneralError, "invalid file name " _ rel) quit }
+        set total = total + size, have = $SELECT(##class(%File).Exists(bdir _ rel): ##class(%File).GetFileSize(bdir _ rel), 1: -1)
+        do:(have '= size) missing.%Push(rel _ $SELECT(have < 0: " missing", 1: " has " _ have _ " of " _ size _ " bytes"))
+    }
+    quit:$$$ISERR(sc) {"ok": false}
+    if missing.%Size() {
+        set list = "" for i = 0:1:$SELECT(missing.%Size() > 5: 4, 1: missing.%Size() - 1) { set list = list _ $SELECT(i: ", ", 1: "") _ missing.%Get(i) }
+        set sc = $$$ERROR($$$GeneralError, "The backup is not visible on this member at " _ bdir _ " (" _ list _ $SELECT(missing.%Size() > 5: ", ...", 1: "") _ "). Check that this member's restore path (HCMP settings: Mirror / Monitor, Initial copy storage) is the same shared storage as the primary's backup path.")
+    } elseif ..HashFile(bdir _ "manifest.json") '= payload.manifestSha256 {
+        set sc = $$$ERROR($$$GeneralError, bdir _ " holds a different backup than the primary's (manifest.json sha256 differs)")
+    } else {
+        set free = ..FreeBytes(dir)
+        set:((free >= 0) && (free < total)) sc = $$$ERROR($$$GeneralError, "Not enough free space in " _ dir _ " to restore the database: needs " _ ..MB(total) _ ", " _ ..MB(free) _ " free")
+    }
+    quit:$$$ISERR(sc) {"ok": false, "path": (bdir)}
+    quit:'payload.install {"ok": true, "path": (bdir), "bytes": (total)}
+    set sc = ..Install(dir, name, bdir, +payload.replace)
+    do ##class(%ZHCMP.Data.AuditLog).Record($USERNAME, "mirror-copy", "restored initial copy of " _ dir _ " (" _ name _ ") from shared storage " _ bdir _ ": " _ $SELECT($$$ISOK(sc): "activated", 1: $SYSTEM.Status.GetErrorText(sc)))
+    quit {"ok": ($$$ISOK(sc)), "path": (bdir)}
 }
 
 /// Forgets every transfer of the group and deletes its staging dir.

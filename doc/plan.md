@@ -1044,6 +1044,18 @@ return plain 1) -> monitor row `Dejournaling / Caught up`. `Config.Databases.Cre
   on the member). UI: Mirror / Monitor (add dialog: Automatic / Manual, size, the online-backup note below; "waiting for activation"
   table; "I copied the file..." dialog; job progress card).
 - Authz: all new POSTs need HCMP_Mirror (explicit `W /mirror/copy*` rule), GETs HCMP_View; added to `authz_test.py` WRITES.
+- Storage settings, per node (`%ZHCMP.Data.Settings` `CopyBackupDir`, `CopyRestoreDir`, `CopySharedStorage`; `GET|PUT /mirror/copy/settings`,
+  card "Initial copy storage" on Mirror / Monitor). Backup path = where this node writes the backup as primary (default `<mgr>/hcmp-copy/`);
+  restore path = where it receives (or finds) a backup as member (default = its backup path). A path must be absolute and writable (probe file).
+  Before any backup (`POST /mirror/copy`, and `POST /mirror/databases` with `copy: auto` BEFORE the DB becomes mirrored) `Preflight` refuses
+  with 400 when the backup path has less free space than IRIS.DAT + 10%; the add dialog shows the free space and the same warning.
+  Backup folder: `copy<id>-<member>` (on a share another primary's job ids start at 1 too).
+- Shared storage (`CopySharedStorage` of the primary; the share is mounted on every member): no transfer. Only `manifest.json` is hashed;
+  per member `POST /mirror/copy/shared {directory, name, backup, files {rel: size}, manifestSha256, replace, install}`: the member checks
+  that every file is visible under ITS restore path with the right size, the manifest sha256 and the free space in the DB directory; the
+  primary retries that check every 5 s for 2 minutes (NFS attribute caching), then sends `install: true` (restore from the share, same
+  `Install`). Not visible -> that member Failed with the missing files and a hint to fix its restore path; the others go on. The primary
+  deletes the backup folder at the end. Test: `mirror_share_test.py` on `SHARED=1 scripts/mirror-lab-up.sh` (one docker volume at /share).
 
 **Write daemon, measured (`mirror_copy_test.py` watchdog: own IRIS session, `IsWDSuspended()` every 10 ms + one timed write per loop
 into the DB being copied; asserts total suspension < 10 s, longest pause < 5 s, max write latency < 1 s on every automatic copy):**

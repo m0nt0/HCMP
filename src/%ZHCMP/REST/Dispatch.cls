@@ -240,6 +240,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/copy" Method="GET" Call="MirrorCopyList"/>
 <Route Url="/mirror/copy" Method="POST" Call="MirrorCopyStart"/>
 <Route Url="/mirror/copy/needs" Method="GET" Call="MirrorCopyNeeds"/>
+<Route Url="/mirror/copy/settings" Method="GET" Call="MirrorCopyStorage"/>
+<Route Url="/mirror/copy/settings" Method="PUT" Call="MirrorCopySetStorage"/>
+<Route Url="/mirror/copy/shared" Method="POST" Call="MirrorCopyShared"/>
 <Route Url="/mirror/copy/activate" Method="POST" Call="MirrorCopyActivate"/>
 <Route Url="/mirror/copy/receive/begin" Method="POST" Call="MirrorCopyRxBegin"/>
 <Route Url="/mirror/copy/receive/chunk" Method="POST" Call="MirrorCopyRxChunk"/>
@@ -1929,6 +1932,24 @@ ClassMethod MirrorCopyRxChunk() As %Status
 ClassMethod MirrorCopyRxFinish() As %Status
 {
     do ..Reply(##class(%ZHCMP.Portal.MirrorCopy).ReceiveFinish(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyStorage() As %Status
+{
+    write ##class(%ZHCMP.Portal.MirrorCopy).Storage().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod MirrorCopySetStorage() As %Status
+{
+    do ..Reply(##class(%ZHCMP.Portal.MirrorCopy).SetStorage(..Body(), .sc), sc, "200 OK")
+    quit $$$OK
+}
+
+ClassMethod MirrorCopyShared() As %Status
+{
+    do ..Reply(##class(%ZHCMP.Portal.MirrorCopy).ReceiveShared(..Body(), .sc), sc, "200 OK")
     quit $$$OK
 }
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # 3-node mirror lab for the initial-copy tests (doc/plan.md 15.18): ${P}-c1 primary, ${P}-c2 failover backup,
 # ${P}-c3 async; gateways ${P}-cN-gw on host ports BASE_PORT..BASE_PORT+2. Mirror name COPYMIR, HCMP on all three.
-# Usage: [IRIS_TAG=2026.3] [PREFIX=hcmp] [BASE_PORT=52805] [KEY_DIR=/path/to/dir-with-iris.key] bash scripts/mirror-lab-up.sh
-# Tear down: docker rm -f ${P}-c{1,2,3} ${P}-c{1,2,3}-gw   (never rm -rf a mounted DB directory)
+# SHARED=1 mounts one docker volume ${P}-share at /share on all three (stands in for an NFS share: tests/api/mirror_share_test.py).
+# Usage: [IRIS_TAG=2026.3] [PREFIX=hcmp] [BASE_PORT=52805] [SHARED=1] [KEY_DIR=/path/to/dir-with-iris.key] bash scripts/mirror-lab-up.sh
+# Tear down: docker rm -f ${P}-c{1,2,3} ${P}-c{1,2,3}-gw [; docker volume rm ${P}-share]   (never rm -rf a mounted DB directory)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,12 +13,13 @@ GW=containers.intersystems.com/intersystems/webgateway:2026.3
 [ -f "$KEY_DIR/iris.key" ] || { echo "missing $KEY_DIR/iris.key"; exit 1; }
 CFG="$(mktemp -d)"
 docker network create hcmp >/dev/null 2>&1 || true
+VOL=(); [ "${SHARED:-0}" = 1 ] && VOL=(-v "$P-share:/share")
 
 for i in 1 2 3; do
   mkdir -p "$CFG/c$i"
   sed "s/^Ip_Address=.*/Ip_Address=$P-c$i/" "$REPO_ROOT/scripts/webgateway/CSP.ini" > "$CFG/c$i/CSP.ini"
   cp "$REPO_ROOT/scripts/webgateway/CSP.conf" "$CFG/c$i/CSP.conf"
-  docker run -d --name "$P-c$i" --hostname "$P-c$i" --network hcmp -v "$KEY_DIR:/external/key:ro" "$IMG" --key /external/key/iris.key >/dev/null
+  docker run -d --name "$P-c$i" --hostname "$P-c$i" --network hcmp -v "$KEY_DIR:/external/key:ro" ${VOL[@]+"${VOL[@]}"} "$IMG" --key /external/key/iris.key >/dev/null
   docker run -d --name "$P-c$i-gw" --network hcmp -p "$((BASE + i - 1)):80" -v "$CFG/c$i:/webgateway-config" \
     -e ISC_CSP_INI_FILE=/webgateway-config/CSP.ini -e ISC_CSP_CONF_FILE=/webgateway-config/CSP.conf "$GW" >/dev/null
 done
@@ -25,6 +27,7 @@ done
 for i in 1 2 3; do
   c="$P-c$i"
   until docker exec "$c" iris qlist 2>/dev/null | grep -q running; do sleep 3; done
+  [ "${SHARED:-0}" = 1 ] && docker exec -u root "$c" chown irisowner:irisowner /share
   docker exec -i "$c" iris session iris -U %SYS <<'EOT'
 for u="_SYSTEM","SuperUser","Admin" { kill p  set p("Password")="sys",p("ChangePassword")=0,p("PasswordNeverExpires")=1  do ##class(Security.Users).Modify(u,.p) }
 kill p set p("Enabled")=1 do ##class(Security.Services).Modify("%Service_Mirror",.p)

@@ -452,6 +452,8 @@ export function MirrorMonitorPage() {
         </div>
       )}
 
+      <CopyStorageCard role={mon.role ?? ''} />
+
       {jobs.length > 0 && (
         <div className="card" style={{ padding: 0, overflow: 'hidden', flexShrink: 0 }}>
           {sectionTitle('Initial copy jobs (automatic)')}
@@ -534,6 +536,80 @@ export function MirrorMonitorPage() {
   )
 }
 
+interface PathInfo {
+  path: string
+  exists: boolean
+  freeBytes: number
+}
+interface CopyStorage {
+  backupDir: string
+  restoreDir: string
+  sharedStorage: boolean
+  defaultDir: string
+  backup: PathInfo
+  restore: PathInfo
+}
+const mb = (b: number) => (b < 0 ? 'unknown' : `${Math.round(b / 1048576).toLocaleString()} MB`)
+
+/// HCMP settings of THIS node for the automatic initial copy (%ZHCMP.Portal.MirrorCopy Storage / SetStorage).
+function CopyStorageCard({ role }: { role: string }) {
+  const lockMirror = useLock('HCMP_Mirror')
+  const [s, setS] = useState<CopyStorage | null>(null)
+  const [form, setForm] = useState({ backupDir: '', restoreDir: '', sharedStorage: false })
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const apply = (r: CopyStorage) => {
+    setS(r)
+    setForm({ backupDir: r.backupDir, restoreDir: r.restoreDir, sharedStorage: r.sharedStorage })
+  }
+  useEffect(() => {
+    apiFetch<CopyStorage>('/mirror/copy/settings').then(apply).catch((e: Error) => setError(e.message))
+  }, [])
+  const save = async () => {
+    try {
+      apply(await apiFetch<CopyStorage>('/mirror/copy/settings', { method: 'PUT', body: JSON.stringify(form) }))
+      setError(null)
+      setSaved(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  if (!s) return error ? <Err>{error}</Err> : null
+  const dirty = form.backupDir !== s.backupDir || form.restoreDir !== s.restoreDir || form.sharedStorage !== s.sharedStorage
+  const info = (p: PathInfo) => (
+    <span style={{ fontSize: 12, color: p.exists && p.freeBytes >= 0 ? 'var(--text-dim)' : 'var(--danger)' }}>
+      <span className="mono">{p.path}</span> — {p.exists ? `${mb(p.freeBytes)} free` : 'does not exist yet (created on first use)'}
+    </span>
+  )
+  return (
+    <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12, flexShrink: 0 }}>
+      <div style={{ fontSize: 13.5, fontWeight: 500 }}>Initial copy storage (this member{role ? `, ${role}` : ''})</div>
+      {error && <Err>{error}</Err>}
+      <Field label="Backup path (used when this member is the primary)">
+        <input style={input} value={form.backupDir} placeholder={s.defaultDir} onChange={(e) => { setForm({ ...form, backupDir: e.target.value }); setSaved(false) }} />
+      </Field>
+      {info(s.backup)}
+      <Field label="Restore path (used when this member receives a copy; empty = the backup path)">
+        <input style={input} value={form.restoreDir} placeholder={s.backup.path} onChange={(e) => { setForm({ ...form, restoreDir: e.target.value }); setSaved(false) }} />
+      </Field>
+      {info(s.restore)}
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
+        <input type="checkbox" checked={form.sharedStorage} onChange={(e) => { setForm({ ...form, sharedStorage: e.target.checked }); setSaved(false) }} />
+        The backup path is shared storage (e.g. NFS) mounted on every mirror member
+      </label>
+      <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+        Before the backup HCMP checks that the backup path has room for the database. With shared storage the primary does not send the backup:
+        each member checks that every file is visible on <b>its own</b> restore path (set it on each member) and restores from there. Without it
+        the files are streamed to each member's restore path. The primary's setting decides; set the paths on every member.
+      </span>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+        {saved && !dirty && <span style={{ fontSize: 12, color: 'var(--accent-text)' }}>Saved</span>}
+        <button className="btn btn-primary" disabled={!dirty || lockMirror.disabled} title={lockMirror.title} onClick={save}>Save</button>
+      </div>
+    </div>
+  )
+}
+
 /// Primary: pick an existing local DB and name it in the mirror. Other members: the mirrored DB (from the
 /// "missing" list) is created locally in a directory and caught up — see MirrorAdmin.AddDatabase.
 function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: LocalDb[]; missing?: string; isPrimary: boolean; onClose: () => void; onDone: () => void }) {
@@ -546,10 +622,21 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const sizeMb = candidates.find((d) => d.directory === dir)?.size
+  const [storage, setStorage] = useState<CopyStorage | null>(null)
+  useEffect(() => {
+    if (isPrimary) apiFetch<CopyStorage>('/mirror/copy/settings').then(setStorage).catch(() => undefined)
+  }, [isPrimary])
+  // same bound as the server's Preflight: IRIS.DAT size + 10%
+  const short = copy === 'auto' && storage && sizeMb != null && storage.backup.freeBytes >= 0 && storage.backup.freeBytes < Number(sizeMb) * 1048576 * 1.1
   const submit = async () => {
     setBusy(true)
     try {
-      await apiFetch('/mirror/databases', { method: 'POST', body: JSON.stringify({ directory: dir, mirrorDBName: mirName, name, ...(isPrimary ? { copy } : {}) }) })
+      const r = await apiFetch<{ copyError?: string }>('/mirror/databases', { method: 'POST', body: JSON.stringify({ directory: dir, mirrorDBName: mirName, name, ...(isPrimary ? { copy } : {}) }) })
+      if (r?.copyError) {
+        setError(`The database is now mirrored, but the initial copy did not start: ${r.copyError}`)
+        setBusy(false)
+        return
+      }
       onDone()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -594,7 +681,10 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
                 <span>
                   Database size: {sizeMb ?? '?'} MB. Automatic copy takes an <b>online backup</b> of this database on the primary (brief internal write-daemon pauses,
                   a few seconds in total and independent of the database size; IRIS cannot take a consistent copy of a live database with zero pauses; writes keep running),
-                  streams the backup to every member registered under HCMP / Instances and restores it there. Members that are not registered
+                  {storage?.sharedStorage
+                    ? 'writes it to the shared backup path, lets every member registered under HCMP / Instances check that it sees the whole backup there, and restores it from there.'
+                    : 'streams the backup to every member registered under HCMP / Instances and restores it there.'}
+                  {storage && <> Backup path: <span className="mono">{storage.backup.path}</span>, {mb(storage.backup.freeBytes)} free.</>} Members that are not registered
                   stay "manual needed". Afterwards give this database a new full backup in your regular backup chain, because a full online backup can affect its incremental tracking.
                 </span>
               </div>
@@ -610,9 +700,15 @@ function AddDbModal({ local, missing, isPrimary, onClose, onDone }: { local: Loc
             )}
           </>
         )}
+        {short && storage && (
+          <Err>
+            Not enough free space in the backup path {storage.backup.path}: the backup of this database needs up to {mb(Number(sizeMb) * 1048576 * 1.1)},{' '}
+            {mb(storage.backup.freeBytes)} free. Free some space or change the backup path (Initial copy storage on the Mirror Monitor page), or choose a manual copy.
+          </Err>
+        )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy || !dir || !mirName || lockMirror.disabled} title={lockMirror.title} onClick={submit}>{busy ? 'Working…' : 'Add'}</button>
+          <button className="btn btn-primary" disabled={busy || !dir || !mirName || lockMirror.disabled || Boolean(short)} title={lockMirror.title} onClick={submit}>{busy ? 'Working…' : 'Add'}</button>
         </div>
       </div>
     </Modal>
