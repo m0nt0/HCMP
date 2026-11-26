@@ -92,22 +92,24 @@ ClassMethod Plan(name As %String, Output sc As %Status) As %DynamicObject
         set db = props($SELECT(role = "globals": "Globals", 1: "Routines"))
         continue:(db = "")||$DATA(seen(db))
         set seen(db) = "", dir = ##class(Config.Databases).GetDirectory(db), reason = "", others = ""
+        // a remote (ECP) database: only the local definition ever goes, the data stays on the data server
+        set remote = ##class(%ZHCMP.Portal.Databases).RemoteServer(db), chk = $SELECT(remote = "": dir, 1: "")
         kill nsp do ##class(Config.Namespaces).NamespacesByDB(db, .nsp)
         for i = 1:1:$LENGTH($GET(nsp), ",") {
             set n = $PIECE(nsp, ",", i)
             set:(n '= "")&&($ZCONVERT(n, "U") '= ns) others = others _ $SELECT(others '= "": ", ", 1: "") _ n
         }
-        if ##class(%ZHCMP.Portal.Databases).IsSystem(db, dir) {
+        if ##class(%ZHCMP.Portal.Databases).IsSystem(db, chk) {
             set reason = "system database"
-        } elseif (dir '= "") && ##class(SYS.Database).%ExistsId(dir) && ##class(SYS.Database).%OpenId(dir).Mirrored {
+        } elseif (chk '= "") && ##class(SYS.Database).%ExistsId(chk) && ##class(SYS.Database).%OpenId(chk).Mirrored {
             set reason = "mirrored database, never deleted from here"
         } elseif others '= "" {
             set reason = "still used by namespace(s) " _ others
-        } else {
+        } elseif remote = "" {
             kill syn do ##class(Config.Databases).SynonymDBs(db, .syn)
             set:($LENGTH($GET(syn), ",") > 1) reason = "its directory is shared with other database entries (" _ syn _ ")"
         }
-        do dbs.%Push({"name": (db), "directory": (dir), "role": (role), "action": ($SELECT(reason = "": "delete", 1: "keep")), "reason": (reason)})
+        do dbs.%Push({"name": (db), "directory": (dir), "role": (role), "action": ($SELECT(reason = "": "delete", 1: "keep")), "reason": (reason), "server": (remote)})
     }
     quit {"name": (name), "databases": (dbs), "applications": (apps), "roles": (roles)}
 }
@@ -155,6 +157,12 @@ ClassMethod Delete(name As %String, Output sc As %Status, removeDependents As %B
         set it = plan.databases.%GetIterator()
         while it.%GetNext(, .d) {
             if d.action '= "delete" { do removed.%Push("database " _ d.name _ " kept (" _ d.reason _ ")") continue }
+            // a remote database: definition only, never a dismount or a file delete (its directory is a path on the data server)
+            if d.server '= "" {
+                do ##class(%ZHCMP.Portal.Databases).Delete(d.name, 0, .dsc)
+                if $$$ISOK(dsc) { do removed.%Push("remote database " _ d.name _ " (definition only, the data stays on " _ d.server _ ")") } else { do failed.%Push("database " _ d.name _ ": " _ $SYSTEM.Status.GetErrorText(dsc)) }
+                continue
+            }
             // a mounted database cannot be deleted: dismount it through the IRIS API first
             if d.directory '= "" do ##class(SYS.Database).DismountDatabase(d.directory)
             do ##class(%ZHCMP.Portal.Databases).Delete(d.name, 1, .dsc)

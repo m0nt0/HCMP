@@ -18,22 +18,23 @@ ClassMethod List() As %DynamicArray
     quit:$$$ISERR(sc) result
     set resultset = statement.%Execute()
     while resultset.%Next() {
-        set directory = resultset.%Get("Directory")
+        set directory = resultset.%Get("Directory"), server = resultset.%Get("Server")
         set mounted = "", encrypted = "", mirrored = ""
-        if (directory '= "") && (##class(SYS.Database).%ExistsId(directory)) {
+        // a remote entry's Directory is a path on the data server: never look it up locally (it could be a different local database)
+        if (server = "") && (directory '= "") && (##class(SYS.Database).%ExistsId(directory)) {
             set db = ##class(SYS.Database).%OpenId(directory)
             set mounted = db.Mounted, encrypted = db.EncryptedDB, mirrored = db.Mirrored
         }
         do result.%Push({
             "name": (resultset.%Get("Name")),
             "directory": (directory),
-            "server": (resultset.%Get("Server")),
+            "server": (server),
             "mountRequired": (resultset.%Get("MountRequired")),
             "mountAtStartup": (resultset.%Get("MountAtStartup")),
             "mounted": (mounted),
             "encrypted": (encrypted),
             "mirrored": (mirrored),
-            "system": (..IsSystem(resultset.%Get("Name"), directory))
+            "system": (..IsSystem(resultset.%Get("Name"), $SELECT(server = "": directory, 1: "")))
         })
     }
     quit result
@@ -42,16 +43,25 @@ ClassMethod List() As %DynamicArray
 /// payload: {"name","directory","mountAtStartup"} for a local DB — plus optional "size" (MB),
 /// "maxSize" (MB, 0=unlimited), "expansionSize" (MB), "encrypted" (bool) passed straight to
 /// SYS.Database.CreateDatabase (confirmed live it accepts all of these positionally). Or
-/// {"name","server"} for a remote (ECP) database — server must already exist as an ECP App/Data
-/// Server (Configuration → ECP App/Data Servers) — which just registers a Config.Databases row
-/// with no local file work at all.
+/// {"name","server","directory"[,"streamLocation"]} for a remote (ECP) database — server must already exist as an ECP
+/// App/Data Server (Configuration → ECP App/Data Servers) and directory is the database's directory ON THE DATA SERVER
+/// (see RemoteDirectories) — which just registers a Config.Databases row with no local file work at all.
 ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicObject
 {
     set name = payload.name
     set server = payload.server
 
     if (server '= "") {
-        set properties("Server") = server
+        if '##class(Config.ECPServers).Exists(server) {
+            set sc = $$$ERROR($$$GeneralError, "ECP server " _ server _ " does not exist (Configuration, ECP App/Data Servers)")
+            quit {"name": (name), "ok": false}
+        }
+        if payload.directory = "" {
+            set sc = $$$ERROR($$$GeneralError, "A remote database needs the directory of the database on the data server")
+            quit {"name": (name), "ok": false}
+        }
+        set properties("Server") = server, properties("Directory") = payload.directory
+        set:(payload.streamLocation '= "") properties("StreamLocation") = payload.streamLocation
         set sc = ##class(Config.Databases).Create(name, .properties)
         quit {"name": (name), "ok": ($$$ISOK(sc))}
     }
@@ -97,9 +107,9 @@ ClassMethod Get(name As %String, Output sc As %Status) As %DynamicObject
         "directory": (props("Directory")),
         "server": (props("Server")),
         "mountAtStartup": (props("MountAtStartup")),
-        "system": (..IsSystem(name, props("Directory")))
+        "system": (..IsSystem(name, $SELECT(props("Server") = "": props("Directory"), 1: "")))
     }
-    if (props("Directory") '= "") && (##class(SYS.Database).%ExistsId(props("Directory"))) {
+    if (props("Server") = "") && (props("Directory") '= "") && (##class(SYS.Database).%ExistsId(props("Directory"))) {
         set db = ##class(SYS.Database).%OpenId(props("Directory"))
         do result.%Set("size", db.Size)
         do result.%Set("maxSize", db.MaxSize)
@@ -130,7 +140,7 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
     quit:$$$ISERR(sc) {"name": (name), "ok": 0}
 
     set directory = ##class(Config.Databases).GetDirectory(name)
-    if (directory '= "") && (##class(SYS.Database).%ExistsId(directory)) {
+    if (..RemoteServer(name) = "") && (directory '= "") && (##class(SYS.Database).%ExistsId(directory)) {
         set db = ##class(SYS.Database).%OpenId(directory)
         if (payload.maxSize '= "") set db.MaxSize = +payload.maxSize
         if (payload.expansionSize '= "") set db.ExpansionSize = +payload.expansionSize
@@ -149,15 +159,17 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
 ClassMethod Delete(name As %String, deleteFile As %Boolean = 0, Output sc As %Status) As %DynamicObject
 {
     set sc = $$$OK
-    set directory = ##class(Config.Databases).GetDirectory(name)
-    if ..IsSystem(name, directory) {
+    set directory = ##class(Config.Databases).GetDirectory(name), server = ..RemoteServer(name)
+    if ..IsSystem(name, $SELECT(server = "": directory, 1: "")) {
         set sc = $$$ERROR($$$GeneralError, "Database " _ name _ " is a system database")
         quit {"name": (name), "ok": 0}
     }
     if deleteFile {
         set reason = ""
-        if directory = "" {
-            set reason = "has no local directory (remote database?), there is no file to delete"
+        if server '= "" {
+            set reason = "is a remote database on ECP server " _ server _ ", only its definition can be removed (the data stays on the data server)"
+        } elseif directory = "" {
+            set reason = "has no local directory, there is no file to delete"
         } elseif ##class(SYS.Database).%ExistsId(directory), ##class(SYS.Database).%OpenId(directory).Mirrored {
             set reason = "is mirrored, remove it from the mirror first"
         } else {
@@ -183,6 +195,32 @@ ClassMethod Delete(name As %String, deleteFile As %Boolean = 0, Output sc As %St
         }
     }
     quit {"name": (name), "ok": ($$$ISOK(sc))}
+}
+
+/// The ECP server of a remote database entry, "" for a local one (or an unknown name).
+ClassMethod RemoteServer(name As %String) As %String
+{
+    quit:'##class(Config.Databases).Exists(name) ""
+    do ##class(Config.Databases).Get(name, .props)
+    quit $GET(props("Server"))
+}
+
+/// The databases of an ECP data server, what the stock portal's remote database wizard offers (SYS.Database:
+/// RemoteDatabaseListSMP): [{"name","directory"}]. A not yet connected server is asked to connect first.
+ClassMethod RemoteDirectories(server As %String, Output sc As %Status) As %DynamicArray
+{
+    set result = [], sc = $$$OK
+    if '##class(Config.ECPServers).Exists(server) {
+        set sc = $$$ERROR($$$GeneralError, "ECP server " _ server _ " does not exist")
+        quit result
+    }
+    // 1 = not connected, 3 = connection failed: ask for a (re)connection, the list is empty otherwise
+    if $LISTFIND($LISTFROMSTRING("1,3"), ##class(SYS.ECP).GetServerConnState(server)) do ##class(SYS.ECP).ServerAction(server, 3, 1)
+    set rs = ##class(%ResultSet).%New("SYS.Database:RemoteDatabaseListSMP")
+    set sc = rs.Execute(server)
+    quit:$$$ISERR(sc) result
+    while rs.Next() { do result.%Push({"name": (rs.Get("Name")), "directory": (rs.Get("Directory"))}) }
+    quit result
 }
 
 /// IRIS's own flag (SYS.Database.IsSystemDB, what the portal's database page uses) covers the seven IRIS*
@@ -226,8 +264,8 @@ ClassMethod RemoveEmptyDirectory(directory As %String) As %String
 ClassMethod Mount(name As %String, readOnly As %Boolean = 0, Output sc As %Status) As %DynamicObject
 {
     set directory = ##class(Config.Databases).GetDirectory(name)
-    if (directory = "") {
-        set sc = $$$ERROR($$$GeneralError, "Database not found or has no local directory (remote database?)")
+    if (directory = "") || (..RemoteServer(name) '= "") {
+        set sc = $$$ERROR($$$GeneralError, "Database not found or remote (ECP): mount and dismount it on its data server")
         quit {"name": (name), "ok": 0}
     }
     set sc = ##class(SYS.Database).MountDatabase(directory, readOnly)
@@ -240,8 +278,8 @@ ClassMethod Mount(name As %String, readOnly As %Boolean = 0, Output sc As %Statu
 ClassMethod Encrypt(name As %String, Output sc As %Status) As %DynamicObject
 {
     set directory = ##class(Config.Databases).GetDirectory(name), fail = {"name": (name), "ok": 0}
-    if (directory = "") || '##class(SYS.Database).%ExistsId(directory) {
-        set sc = $$$ERROR($$$GeneralError, "Database not found or has no local directory (remote database?)")
+    if (directory = "") || (..RemoteServer(name) '= "") || '##class(SYS.Database).%ExistsId(directory) {
+        set sc = $$$ERROR($$$GeneralError, "Database not found or remote (ECP): encrypt it on its data server")
         quit fail
     }
     set db = ##class(SYS.Database).%OpenId(directory)
@@ -267,8 +305,8 @@ ClassMethod Encrypt(name As %String, Output sc As %Status) As %DynamicObject
 ClassMethod Dismount(name As %String, Output sc As %Status) As %DynamicObject
 {
     set directory = ##class(Config.Databases).GetDirectory(name)
-    if (directory = "") {
-        set sc = $$$ERROR($$$GeneralError, "Database not found or has no local directory (remote database?)")
+    if (directory = "") || (..RemoteServer(name) '= "") {
+        set sc = $$$ERROR($$$GeneralError, "Database not found or remote (ECP): mount and dismount it on its data server")
         quit {"name": (name), "ok": 0}
     }
     set sc = ##class(SYS.Database).DismountDatabase(directory)

@@ -26,6 +26,13 @@ export const REF_KINDS = {
   resource: flat('resource', '/resources', 'name', (r) => r.description),
   database: flat('database', '/databases', 'name', (r) => (r.server ? `ECP ${s(r.server)}` : r.directory)),
   localDatabase: flat('local database', '/databases', 'name', (r) => r.directory, (r) => !r.server),
+  ecpServer: flat('ECP server', '/config-list/ECPServers', 'name', () => ''),
+  /// the databases of one ECP data server (scope = [server]); the value is the directory ON that server
+  remoteDirectory: {
+    noun: 'remote database',
+    path: ([server]) => `/ecp/servers/${enc(server)}/databases`,
+    items: (raw) => rows(raw).map((r) => ({ name: s(r.directory), hint: s(r.name) })),
+  },
   namespace: flat('namespace', '/namespaces', 'name', (r) => r.globalsDatabase),
   user: flat('user', '/users', 'name', (r) => r.roles),
   sslConfig: flat('SSL/TLS configuration', '/ssl-configs', 'name', (r) => r.description || r.type),
@@ -50,7 +57,7 @@ export const REF_KINDS = {
 export type RefKind = keyof typeof REF_KINDS
 
 /// Scoped kinds need this many scope values (namespace, production); without them the field is plain text.
-export const scopeSize = (kind: RefKind) => (kind === 'item' ? 2 : kind === 'credential' || kind === 'lookupTable' ? 1 : 0)
+export const scopeSize = (kind: RefKind) => (kind === 'item' ? 2 : kind === 'credential' || kind === 'lookupTable' || kind === 'remoteDirectory' ? 1 : 0)
 
 export const refPath = (kind: RefKind, scope: string[] = []) => (REF_KINDS[kind] as Def).path(scope)
 

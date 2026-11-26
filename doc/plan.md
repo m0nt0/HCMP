@@ -1366,7 +1366,8 @@ instances". Install HCMP on the others from the first one via the "+" dialog (ex
 
 A form field that names an object defined elsewhere in the portal is a search dropdown over THAT kind only (`components/RefInput.tsx`;
 `kind` is required, there is no generic mode). `lib/refKinds.ts` maps each kind to exactly one existing GET list endpoint (no new endpoints):
-role `/roles`, resource `/resources`, database `/databases`, localDatabase `/databases` without ECP, namespace `/namespaces`, user `/users`,
+role `/roles`, resource `/resources`, database `/databases`, localDatabase `/databases` without ECP, ecpServer `/config-list/ECPServers`,
+remoteDirectory `/ecp/servers/:server/databases` (the data server's databases, value = directory on the data server), namespace `/namespaces`, user `/users`,
 sslConfig `/ssl-configs`, phoneProvider `/phone-providers`, credential `/interop/:ns/credentials`, lookupTable `/interop/:ns/lookup`,
 item `/interop/:ns/productions/:prod` (items). Lists load on first focus, are cached per instance + endpoint, and are dropped after any CRUD save/delete.
 A 403 or any failed fetch leaves a plain text field without an error. Multi fields (`refMulti`) show chips and keep the comma-separated wire format.
@@ -1386,6 +1387,8 @@ this table equals the code) check it. Add a row here when you add a field.
 | lists.tsx | Applications: Namespace | namespace |
 | lists.tsx | Applications: Resource | resource |
 | lists.tsx | Applications: Match Roles (multi) | role |
+| lists.tsx | Databases: ECP Server | ecpServer |
+| lists.tsx | Databases: Directory on the ECP server | remoteDirectory |
 | lists.tsx | Namespaces: Globals Database (new name when "create database") | database |
 | lists.tsx | Namespaces: Routines Database | database |
 | lists.tsx | X.509 Credentials: Owners (multi) | user |

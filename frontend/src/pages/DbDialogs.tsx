@@ -7,7 +7,7 @@ import { apiFetch } from '../lib/apiClient'
 import { errText } from './pageUtil'
 
 interface Plan {
-  databases: { name: string; directory: string; role: string; action: 'delete' | 'keep'; reason: string }[]
+  databases: { name: string; directory: string; role: string; action: 'delete' | 'keep'; reason: string; server?: string }[]
   applications: string[]
   roles: string[]
 }
@@ -75,7 +75,7 @@ export function NamespaceDeleteDialog({ name, onClose, onDone }: { name: string;
       <div style={{ fontSize: 13 }}>
         Will be deleted: <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
           <li>namespace <b className="mono">{name}</b></li>
-          {linked && dbs.filter((d) => d.action === 'delete').map((d) => <li key={d.name}>database <b className="mono">{d.name}</b> ({d.role}) and its file <span className="mono">{d.directory}</span></li>)}
+          {linked && dbs.filter((d) => d.action === 'delete').map((d) => <li key={d.name}>{d.server ? <>remote database <b className="mono">{d.name}</b> ({d.role}): only the definition here, the data stays on ECP server <b>{d.server}</b></> : <>database <b className="mono">{d.name}</b> ({d.role}) and its file <span className="mono">{d.directory}</span></>}</li>)}
           {linked && apps.map((a) => <li key={a}>web application <b className="mono">{a}</b></li>)}
           {linked && (plan?.roles ?? []).map((r) => <li key={r}>role <b className="mono">{r}</b></li>)}
         </ul>

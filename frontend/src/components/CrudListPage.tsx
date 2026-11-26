@@ -36,6 +36,8 @@ export interface FormField {
   refPerm?: string
   /// the list of THIS instance even while another one is selected
   refLocal?: boolean
+  /// scope values of a scoped kind (e.g. remoteDirectory: [the chosen ECP server])
+  refScope?: (values: Record<string, unknown>) => string[]
   /// noun of what gets created when the typed name is new (only where creation really happens)
   refCreate?: (values: Record<string, unknown>) => string | undefined
 }
@@ -360,6 +362,7 @@ export function CrudListPage<T extends object>({
                       <RefInput
                         id={f.key}
                         kind={f.refKind}
+                        scope={f.refScope?.(formValues)}
                         multi={f.refMulti}
                         perm={f.refPerm}
                         local={f.refLocal}

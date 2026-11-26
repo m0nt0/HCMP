@@ -20,6 +20,8 @@ const expected = {
   resource: ['/resources', [{ name: 'Res1', description: 'd' }], ['Res1']],
   database: ['/databases', dbs, ['DB1', 'ECPDB']],
   localDatabase: ['/databases', dbs, ['DB1']],
+  ecpServer: ['/config-list/ECPServers', [{ name: 'ECP1' }], ['ECP1']],
+  remoteDirectory: ['/ecp/servers/NS/databases', [{ name: 'ZECPDATA', directory: '/d/zecpdata' }], ['/d/zecpdata']],
   namespace: ['/namespaces', [{ name: 'USER', globalsDatabase: 'USER' }], ['USER']],
   user: ['/users', [{ name: 'u1', roles: 'a' }], ['u1']],
   sslConfig: ['/ssl-configs', [{ name: 'S1', description: '' }], ['S1']],

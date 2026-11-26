@@ -303,8 +303,10 @@ export function DatabasesPage() {
         {
           key: 'mounted',
           label: 'Mounted',
-          text: (r) => (isYes(r.mounted) ? 'Mounted' : 'Dismounted'),
-          render: (r) => <StatusPill tone={isYes(r.mounted) ? 'success' : 'warning'}>{isYes(r.mounted) ? 'Mounted' : 'Dismounted'}</StatusPill>,
+          // a remote database is mounted on its data server, not here
+          text: (r) => (r.server ? 'Remote' : isYes(r.mounted) ? 'Mounted' : 'Dismounted'),
+          render: (r) =>
+            r.server ? <StatusPill tone="neutral">Remote</StatusPill> : <StatusPill tone={isYes(r.mounted) ? 'success' : 'warning'}>{isYes(r.mounted) ? 'Mounted' : 'Dismounted'}</StatusPill>,
         },
         {
           key: 'encrypted',
@@ -357,12 +359,21 @@ export function DatabasesPage() {
       }}
       fields={[
         { key: 'name', label: 'Name', onlyOnCreate: true },
-        { key: 'server', label: 'ECP Server (leave blank for a local database)', onlyOnCreate: true, placeholder: 'name of an existing ECP App/Data Server' },
-        { key: 'directory', label: 'Directory (local databases only)', placeholder: '/usr/irissys/mgr/mydb/', onlyOnCreate: true },
-        { key: 'size', label: 'Initial Size (MB, local only)', type: 'number', onlyOnCreate: true, placeholder: '1' },
+        { key: 'server', label: 'ECP Server (leave blank for a local database)', onlyOnCreate: true, refKind: 'ecpServer', placeholder: 'an ECP App/Data Server' },
+        { key: 'directory', label: 'Directory', placeholder: '/usr/irissys/mgr/mydb/', onlyOnCreate: true, show: (v) => !v.server },
+        {
+          key: 'directory',
+          label: 'Directory of the database on the ECP data server',
+          onlyOnCreate: true,
+          refKind: 'remoteDirectory',
+          refScope: (v) => [String(v.server ?? '')],
+          placeholder: 'pick one, or type the path',
+          show: (v) => !!v.server,
+        },
+        { key: 'size', label: 'Initial Size (MB, local only)', type: 'number', onlyOnCreate: true, placeholder: '1', show: (v) => !v.server },
         { key: 'maxSize', label: 'Max Size (MB, 0 = unlimited)', type: 'number' },
         { key: 'expansionSize', label: 'Expansion Size (MB, 0 = default)', type: 'number' },
-        { key: 'encrypted', label: 'Encrypted (local only, at creation)', type: 'checkbox', onlyOnCreate: true },
+        { key: 'encrypted', label: 'Encrypted (local only, at creation)', type: 'checkbox', onlyOnCreate: true, show: (v) => !v.server },
         { key: 'readOnly', label: 'Read-Only', type: 'checkbox' },
         { key: 'mountAtStartup', label: 'Mount at startup', type: 'checkbox' },
       ]}
