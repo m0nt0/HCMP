@@ -199,8 +199,8 @@ try:
     # =================================================================================== property picker + class search
     c, p = call("GET", "%s/props?class=HCMPDemo.Msg.Request" % B)
     check("props of the message class", c == 200 and [x["path"] for x in p] == ["Text", "Seq"] and p[1]["type"] == "%Library.Integer", (c, p))
-    c, p = call("GET", "%s/props?class=Ens.MessageHeader&depth=2" % B)
-    check("props walk object properties (FIFOMessageGroup.Identifier), %-properties left out", c == 200 and any(x["path"] == "FIFOMessageGroup.Identifier" for x in p) and not any(x["path"].startswith("%") for x in p), (c, str(p)[:200]))
+    c, p = call("GET", "%s/props?class=Ens.Config.Item&depth=2" % B)  # Ens.Config.Item: an object property on every version (MessageHeader has one only from 2025.3)
+    check("props walk object properties (Production.Name), %-properties left out", c == 200 and any(x["path"] == "Production.Name" for x in p) and not any(x["path"].startswith("%") for x in p), (c, str(p)[:200]))
     c, p = call("GET", "%s/props?class=No.Such" % B)
     check("props of an unknown class -> 404", c == 404, (c, p))
     c, p = call("GET", "%s/props?class=a;b" % B)

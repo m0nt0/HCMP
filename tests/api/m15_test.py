@@ -172,7 +172,8 @@ c, r = req("GET", "/ml-configs"); check("ml configs gone", not any(x["name"].sta
 jar = sh("sh", "-c", "ls /usr/irissys/dev/java/lib/1.8/intersystems-jdbc-*.jar").strip()
 subprocess.run(["docker", "cp", os.path.join(HERE, "JErr.java"), CONTAINER + ":/tmp/JErr.java"], capture_output=True)
 def make_error():
-    sh("sh", "-c", "cd /tmp && java -cp %s JErr.java" % jar)
+    # Java 8 (2024.1 image) has no single-file launch: compile first
+    sh("sh", "-c", "cd /tmp && javac -cp %s JErr.java && java -cp %s:. JErr" % (jar, jar))
 fails("xdbc errors need a namespace", "GET", "/xdbc-errors", None, "namespace")
 fails("xdbc purge needs a namespace", "DELETE", "/xdbc-errors", None, "namespace")
 step("xdbc purge all (clean start)", "DELETE", "/xdbc-errors?namespace=USER")

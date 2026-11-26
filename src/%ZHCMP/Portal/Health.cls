@@ -82,6 +82,11 @@ ClassMethod Enter(ns As %String, Output sc As %Status) As %Boolean
         quit 0
     }
     set $NAMESPACE = ns
+    // shortcut: 2024.1 has only the older HS.FHIRServer.Config.REST.v1 handler, not this API; port to it if FHIR admin is needed there
+    if '##class(%Dictionary.CompiledClass).%ExistsId(..#Utils) {
+        set sc = $$$ERROR($$$GeneralError, "FHIR server administration needs IRIS for Health 2025.1 or later (this instance is " _ $SYSTEM.Version.GetNumber() _ ")")
+        quit 0
+    }
     quit 1
 }
 

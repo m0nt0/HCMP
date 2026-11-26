@@ -22,7 +22,7 @@ ClassMethod List(list) As %DynamicArray
 ClassMethod Node(n) As %DynamicObject
 {
     set c = $ZCONVERT($PIECE(n.%ClassName(1), ".", 3), "L")
-    set o = {"type": (c), "annotation": (n.Annotation), "languageOverride": (n.LanguageOverride)}
+    set o = {"type": (c), "annotation": (n.Annotation), "languageOverride": (##class(%ZHCMP.Util.Compat).Prop(n, "LanguageOverride"))}
     do o.%Set("disabled", +n.Disabled, "boolean")
     if c = "assign" {
         do o.%Set("property", n.Property), o.%Set("value", n.Value), o.%Set("action", n.Action), o.%Set("key", n.Key)
@@ -81,7 +81,8 @@ ClassMethod Build(j As %DynamicObject, depth As %Integer)
     set t = ..Str(j, "type")
     if '(..#Types [ ("," _ t _ ",")) || (t = "") do ..Fail("Unknown DTL element: " _ t)
     set n = $CLASSMETHOD($CASE(t, "sql": "Ens.DTL.SQL", "subtransform": "Ens.DTL.SubTransform", "foreach": "Ens.DTL.ForEach", :"Ens.DTL." _ $ZCONVERT($EXTRACT(t), "U") _ $EXTRACT(t, 2, *)), "%New")
-    set n.Annotation = ..Str(j, "annotation"), n.Disabled = +j.%Get("disabled"), n.LanguageOverride = ..Str(j, "languageOverride")
+    set n.Annotation = ..Str(j, "annotation"), n.Disabled = +j.%Get("disabled")
+    do ##class(%ZHCMP.Util.Compat).Set(n, "LanguageOverride", ..Str(j, "languageOverride"))
     if t = "assign" {
         set n.Property = ..Str(j, "property"), n.Value = ..Str(j, "value"), n.Action = ..Str(j, "action")
         if ..Str(j, "key") '= "" set n.Key = ..Str(j, "key")
@@ -118,10 +119,12 @@ ClassMethod Build(j As %DynamicObject, depth As %Integer)
 ClassMethod BuildTransform(j As %DynamicObject)
 {
     set t = ##class(Ens.DTL.Transform).%New()
+    set:'$ISOBJECT(t.Actions) t.Actions = ##class(Ens.DTL.ActionList).%New()  // 2024.1's %New leaves it empty
     set t.SourceClass = ..Str(j, "sourceClass"), t.TargetClass = ..Str(j, "targetClass")
     set t.SourceDocType = ..Str(j, "sourceDocType"), t.TargetDocType = ..Str(j, "targetDocType")
     set t.Create = $SELECT(..Str(j, "create") = "": "new", 1: ..Str(j, "create")), t.Language = $SELECT(..Str(j, "language") = "": "objectscript", 1: ..Str(j, "language"))
-    set t.IgnoreMissingSource = ..Str(j, "ignoreMissingSource"), t.ReportErrors = ..Str(j, "reportErrors"), t.GenerateEmptySegments = ..Str(j, "generateEmptySegments")
+    set t.IgnoreMissingSource = ..Str(j, "ignoreMissingSource"), t.ReportErrors = ..Str(j, "reportErrors")
+    do ##class(%ZHCMP.Util.Compat).Set(t, "GenerateEmptySegments", ..Str(j, "generateEmptySegments"))
     set t.TreatEmptyAsNull = +j.%Get("treatEmptyAsNull"), t.Annotation = ..Str(j, "annotation")
     if '$MATCH(t.Create, "^(new|copy|existing)$") do ..Fail("create must be new, copy or existing")
     if '$MATCH(t.Language, "^(objectscript|basic|python)$") do ..Fail("language must be objectscript, basic or python")
@@ -135,7 +138,7 @@ ClassMethod Header(t, name As %String) As %DynamicObject
 {
     quit {"name": (name), "sourceClass": (t.SourceClass), "targetClass": (t.TargetClass), "sourceDocType": (t.SourceDocType), "targetDocType": (t.TargetDocType),
           "create": (t.Create), "language": (t.Language), "ignoreMissingSource": (t.IgnoreMissingSource), "reportErrors": (t.ReportErrors),
-          "generateEmptySegments": (t.GenerateEmptySegments), "treatEmptyAsNull": (''t.TreatEmptyAsNull), "annotation": (t.Annotation)}
+          "generateEmptySegments": (##class(%ZHCMP.Util.Compat).Prop(t, "GenerateEmptySegments")), "treatEmptyAsNull": (''t.TreatEmptyAsNull), "annotation": (t.Annotation)}
 }
 
 /// The transform of a DTL class: header attributes + action tree.
@@ -171,7 +174,13 @@ ClassMethod Save(ns As %String, name As %String, body As %DynamicObject, Output 
     }
     quit:$$$ISERR(sc) {}
     set backup = ##class(%ZHCMP.Portal.Interop.Defs).Backup(name)
-    quit ##class(%ZHCMP.Portal.Interop.Defs).Finish(name, backup, ##class(Ens.DTL.Utils).SaveDTLToClass(name, t))
+    quit ##class(%ZHCMP.Portal.Interop.Defs).Finish(name, backup, ..SaveClass(name, t))
+}
+
+/// Writes the class. Ens.DTL.Utils has SaveDTLToClass from 2025.1; 2024.1 has only the editor page's (same signature).
+ClassMethod SaveClass(name As %String, t) As %Status [ Private ]
+{
+    quit $CLASSMETHOD($SELECT(##class(%Dictionary.CompiledMethod).%ExistsId("Ens.DTL.Utils||SaveDTLToClass"): "Ens.DTL.Utils", 1: "EnsPortal.DTLEditor"), "SaveDTLToClass", name, t)
 }
 
 /// New, empty DTL class (sourceClass and targetClass are required).
@@ -203,7 +212,7 @@ ClassMethod Create(ns As %String, body As %DynamicObject, Output sc As %Status) 
         set sc = e.AsStatus()
     }
     quit:$$$ISERR(sc) {}
-    set result = ##class(%ZHCMP.Portal.Interop.Defs).Finish(name, "", ##class(Ens.DTL.Utils).SaveDTLToClass(name, t))
+    set result = ##class(%ZHCMP.Portal.Interop.Defs).Finish(name, "", ..SaveClass(name, t))
     do result.%Set("name", name)
     quit result
 }

@@ -100,7 +100,7 @@ ClassMethod Delete(name As %String, Output sc As %Status) As %DynamicObject
     kill conn
     set sc = ##class(%SYS.MFT.Connection.Base).DeleteId(name)
     // The portal leaves the OAuth2 client behind; this one is created by Save for the connection, so remove it too.
-    if $$$ISOK(sc), app '= "", ##class(OAuth2.Client).Exists(app) do ##class(OAuth2.Client).Delete(app)
+    if $$$ISOK(sc), app '= "", ##class(OAuth2.Client).%ExistsId(app) do ##class(OAuth2.Client).Delete(app)
     quit {"name": (name), "ok": ($$$ISOK(sc))}
 }
 

@@ -21,7 +21,7 @@ ClassMethod Search(f As %DynamicObject) As %DynamicObject
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %ZHCMP_Data.AuditLog WHERE " _ where, p...)
     do rs.%Next()
     set total = +rs.%GetData(1), rows = []
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, WhenUTC, Actor, Category, Message, TargetNode FROM %ZHCMP_Data.AuditLog WHERE " _ where _ " ORDER BY ID DESC LIMIT " _ size _ " OFFSET " _ ((page - 1) * size), p...)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, ##class(%ZHCMP.Portal.Interop.Messages).PageSQL("ID, WhenUTC, Actor, Category, Message, TargetNode", "%ZHCMP_Data.AuditLog", where, "ID DESC", page, size), p...)
     while rs.%Next() {
         do rows.%Push({"id": (rs.%Get("ID")), "when": (##class(%ZHCMP.Portal.Interop.Util).Iso(rs.%Get("WhenUTC"))), "actor": (rs.%Get("Actor")), "category": (rs.%Get("Category")), "message": (rs.%Get("Message")), "target": (rs.%Get("TargetNode"))})
     }

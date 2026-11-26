@@ -27,7 +27,7 @@ ClassMethod Get(name As %String, Output sc As %Status) As %DynamicObject
     quit:'$ISOBJECT(o) {}
     set result = {"name": (o.Name), "type": ($CASE(o.Type, 0: "AutoML", 1: "H2O", 2: "DataRobot", 3: "PMML", : o.Type)),
         "description": (o.Description), "using": (o.Using), "owner": (o.Owner)}
-    if o.Type = 1 do result.%Set("javaTlsConfigFile", o.javaTlsConfigFile)
+    if o.Type = 1 do result.%Set("javaTlsConfigFile", ##class(%ZHCMP.Util.Compat).Prop(o, "javaTlsConfigFile"))
     if o.Type = 2 {
         do result.%Set("url", o.url)
         do result.%Set("apiTokenSet", o.apiToken '= "", "boolean")
@@ -46,7 +46,7 @@ ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicO
         quit {"name": (name), "ok": 0}
     }
     set class = "%SYS.ML." _ type _ ".Configuration"
-    if type = "H2O" {
+    if (type = "H2O") && ..HasJavaTls() {
         set sc = $CLASSMETHOD(class, "%Create", name, payload.description, payload.using, payload.owner, payload.javaTlsConfigFile)
     } elseif type = "DataRobot" {
         set sc = $CLASSMETHOD(class, "%Create", name, payload.description, payload.using, payload.owner, payload.url, payload.apiToken)
@@ -54,6 +54,12 @@ ClassMethod Create(payload As %DynamicObject, Output sc As %Status) As %DynamicO
         set sc = $CLASSMETHOD(class, "%Create", name, payload.description, payload.using, payload.owner)
     }
     quit {"name": (name), "ok": ($$$ISOK(sc))}
+}
+
+/// The H2O javaTlsConfigFile argument exists from 2025.1 (2024.1's %Create/%SQLAlter have no such parameter).
+ClassMethod HasJavaTls() As %Boolean [ Private ]
+{
+    quit ##class(%Dictionary.CompiledMethod).%OpenId("%SYS.ML.Configuration||%SQLAlter").FormalSpec [ "javaTlsConfigFile"
 }
 
 /// The type is taken from the stored configuration (it cannot change here).
@@ -64,14 +70,18 @@ ClassMethod Modify(name As %String, payload As %DynamicObject, Output sc As %Sta
     set type = $CASE(o.Type, 0: "AutoML", 1: "H2O", 2: "DataRobot", : "PMML")
     set description = $S(payload.description '= "": payload.description, 1: o.Description)
     set using = $S(payload.using '= "": payload.using, 1: o.Using)
-    if type = "H2O" set javaTlsConfigFile = $S(payload.%IsDefined("javaTlsConfigFile"): payload.javaTlsConfigFile, 1: o.javaTlsConfigFile)
+    if type = "H2O" set javaTlsConfigFile = $S(payload.%IsDefined("javaTlsConfigFile"): payload.javaTlsConfigFile, 1: ##class(%ZHCMP.Util.Compat).Prop(o, "javaTlsConfigFile"))
     if type = "DataRobot" {
         set url = $S(payload.url '= "": payload.url, 1: o.url)
         set apiToken = $S(payload.apiToken '= "": payload.apiToken, 1: o.apiToken)
     }
     if payload.owner '= "" set owner = payload.owner
     kill o
-    set SQLCODE = ##class(%SYS.ML.Configuration).%SQLAlter(name, type, description, using, .javaTlsConfigFile, .url, .apiToken, .owner, .%msg)
+    if ..HasJavaTls() {
+        set SQLCODE = ##class(%SYS.ML.Configuration).%SQLAlter(name, type, description, using, .javaTlsConfigFile, .url, .apiToken, .owner, .%msg)
+    } else {
+        set SQLCODE = ##class(%SYS.ML.Configuration).%SQLAlter(name, type, description, using, .url, .apiToken, .owner, .%msg)
+    }
     set sc = $$$OK
     if SQLCODE < 0 { set sc = $$$ERROR($$$SQLError, SQLCODE, $GET(%msg)) }
     quit {"name": (name), "ok": (SQLCODE >= 0)}

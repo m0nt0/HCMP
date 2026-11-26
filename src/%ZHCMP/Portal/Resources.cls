@@ -13,7 +13,7 @@ ClassMethod List() As %DynamicArray
         do result.%Push({
             "name": (resultset.%Get("Name")),
             "description": (resultset.%Get("Description")),
-            "publicPermission": (resultset.%Get("PublicPermissionLong")),
+            "publicPermission": (##class(%ZHCMP.Util.Compat).Col(resultset, "PublicPermissionLong", $ZSTRIP($REPLACE($REPLACE($REPLACE(resultset.%Get("PublicPermission"), "R", "READ,"), "W", "WRITE,"), "U", "USE,"), ">", ","))),
             "type": (resultset.%Get("ResourceType"))
         })
     }

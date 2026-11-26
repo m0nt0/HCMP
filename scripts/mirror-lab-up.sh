@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 3-node mirror lab for the initial-copy tests (doc/plan.md 15.18): ${P}-c1 primary, ${P}-c2 failover backup,
 # ${P}-c3 async; gateways ${P}-cN-gw on host ports BASE_PORT..BASE_PORT+2. Mirror name COPYMIR, HCMP on all three.
-# Usage: [PREFIX=hcmp] [BASE_PORT=52805] [KEY_DIR=/path/to/dir-with-iris.key] bash scripts/mirror-lab-up.sh
+# Usage: [IRIS_TAG=2026.3] [PREFIX=hcmp] [BASE_PORT=52805] [KEY_DIR=/path/to/dir-with-iris.key] bash scripts/mirror-lab-up.sh
 # Tear down: docker rm -f ${P}-c{1,2,3} ${P}-c{1,2,3}-gw   (never rm -rf a mounted DB directory)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 P="${PREFIX:-hcmp}"; BASE="${BASE_PORT:-52805}"; KEY_DIR="${KEY_DIR:-$REPO_ROOT/.iriskey}"
-IMG=containers.intersystems.com/intersystems/irishealth:2026.3
+IMG=containers.intersystems.com/intersystems/irishealth:${IRIS_TAG:-2026.3}
 GW=containers.intersystems.com/intersystems/webgateway:2026.3
 [ -f "$KEY_DIR/iris.key" ] || { echo "missing $KEY_DIR/iris.key"; exit 1; }
 CFG="$(mktemp -d)"

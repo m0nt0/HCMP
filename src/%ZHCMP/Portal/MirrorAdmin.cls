@@ -141,6 +141,10 @@ ClassMethod AddDatabase(payload As %DynamicObject, Output sc As %Status) As %Dyn
     if '##class(SYS.Database).%ExistsId(directory) {
         if '##class(%File).DirectoryExists(directory) set sc = ##class(%File).CreateDirectoryChain(directory)
         if $$$ISOK(sc) set sc = ##class(SYS.Database).CreateDatabase(directory, $select(+payload.size:+payload.size, 1:1), , 0, , 2, payload.mirrorDBName, ##class(Config.Mirrors).GetMirrorName())
+        // before 2025.1 an empty copy is refused when the primary's DB was made mirrored after creation: it needs a real copy
+        if $$$ISERR(sc), $SYSTEM.Status.GetErrorCodes(sc) [ "2105" {
+            set sc = $$$ERROR($$$GeneralError, $SYSTEM.Status.GetErrorText(sc) _ ". On this IRIS version the database must be copied from the primary: use the initial copy (copy: auto on the primary) or restore a backup here, then add it again")
+        }
     }
     if $$$ISOK(sc), '##class(Config.Databases).Exists($select(payload.name'="":payload.name, 1:payload.mirrorDBName)) {
         set props("Directory") = directory
@@ -167,7 +171,7 @@ ClassMethod Promote(payload As %DynamicObject, Output sc As %Status) As %Dynamic
 {
     quit:'..Confirmed(payload, "Promotion", .sc) {"ok": false}
     set sc = ##class(SYS.MirrorConfiguration).PromoteToFailoverMember("", .down, "", 0, payload.virtualInterface)
-    quit {"ok": ($$$ISOK(sc)), "unavailableMembers": (down)}
+    quit {"ok": ($$$ISOK(sc)), "unavailableMembers": ($GET(down))}  // not set when the call fails early
 }
 
 /// Failover → DR async (portal: Monitor.DemoteToDR).

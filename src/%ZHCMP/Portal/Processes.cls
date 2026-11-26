@@ -25,7 +25,7 @@ ClassMethod List() As %DynamicArray
             "device": (resultset.%Get("Device")),
             "clientIP": (resultset.%Get("IP Address")),
             "cpuTime": (resultset.%Get("CPUTime")),
-            "elapsedTime": (resultset.%Get("ElapsedTime"))
+            "elapsedTime": (##class(%ZHCMP.Util.Compat).Col(resultset, "ElapsedTime"))
         })
     }
     quit result
@@ -65,9 +65,9 @@ ClassMethod Get(job As %String, Output sc As %Status) As %DynamicObject
         "exeName": (resultset.%Get("EXE Name")),
         "clientIP": (resultset.%Get("IP Address")),
         "osUsername": (resultset.%Get("OSUserName")),
-        "parentPid": (resultset.%Get("ParentPid")),
+        "parentPid": (##class(%ZHCMP.Util.Compat).Col(resultset, "ParentPid")),
         "cpuTime": (resultset.%Get("CPUTime")),
-        "elapsedTime": (resultset.%Get("ElapsedTime")),
+        "elapsedTime": (##class(%ZHCMP.Util.Compat).Col(resultset, "ElapsedTime")),
         "canBeTerminated": (resultset.%Get("Can Be Terminated")),
         "canBeSuspended": (resultset.%Get("Can Be Suspended")),
         "canBeExamined": (resultset.%Get("Can Be Examined"))

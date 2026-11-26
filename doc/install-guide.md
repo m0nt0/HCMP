@@ -7,7 +7,7 @@ instance. This guide is for the person who installs it. Developer details (how t
 
 | Requirement | Detail |
 |---|---|
-| IRIS version | InterSystems IRIS or IRIS for Health **2025.3** or **2026.3** |
+| IRIS version | InterSystems IRIS or IRIS for Health **2024.1 or later** (tested on IRIS for Health 2024.1.7.1007.0, 2025.1.6.814.0, 2025.3.0.226.0 and 2026.3.0.212.0). On 2024.1 the FHIR server pages (Health) are not available. |
 | Web access | A Web Gateway (or the built-in web server) that forwards `/api` and `/` to the instance. The stock gateway configuration that forwards `/csp`, `/api` and `/` is enough. |
 | OS user | Run the load as an OS user that can write the instance `mgr` directory, normally `irisowner`. |
 | IRIS account | An account with `%All`, or at least `%Manager` + `%Admin_Secure` + `%Admin_Manage` and write access to the `%SYS` database. |

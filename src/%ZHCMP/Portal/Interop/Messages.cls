@@ -52,6 +52,13 @@ ClassMethod Ids(csv As %String, names As %String) As %List
     quit out
 }
 
+/// One page of a query. TOP + %VID instead of LIMIT/OFFSET, which only exist from IRIS 2025.1.
+ClassMethod PageSQL(cols As %String, table As %String, where As %String, order As %String, page As %Integer, size As %Integer) As %String
+{
+    set off = (page - 1) * size
+    quit "SELECT * FROM (SELECT TOP " _ (off + size) _ " " _ cols _ " FROM " _ table _ " WHERE " _ where _ " ORDER BY " _ order _ ") WHERE %VID > " _ off
+}
+
 /// Shared pager: total + one page of rows as objects.
 ClassMethod Page(table As %String, cols As %String, where As %String, ByRef p, n As %Integer, order As %String, page As %Integer, size As %Integer, kind As %String, Output sc As %Status) As %DynamicObject
 {
@@ -63,7 +70,7 @@ ClassMethod Page(table As %String, cols As %String, where As %String, ByRef p, n
     do rs.%Next()
     set total = rs.%GetData(1)
     set statement = ##class(%SQL.Statement).%New()
-    set sc = statement.%Prepare("SELECT " _ cols _ " FROM " _ table _ " WHERE " _ where _ " ORDER BY " _ order _ " LIMIT " _ size _ " OFFSET " _ ((page - 1) * size))
+    set sc = statement.%Prepare(..PageSQL(cols, table, where, order, page, size))
     quit:$$$ISERR(sc) {}
     set rs = statement.%Execute(p...)
     set rows = []

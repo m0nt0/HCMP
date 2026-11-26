@@ -56,7 +56,7 @@ ClassMethod Status() As %DynamicObject
             "keyFile": (sys.DBEncStartKeyFile),
             "kmipServer": (sys.DBEncStartKMIPServer),
             "journal": (sys.DBEncJournal),
-            "irisSecurity": (sys.DBEncIRISSecurity),
+            "irisSecurity": (##class(%ZHCMP.Util.Compat).Prop(sys, "DBEncIRISSecurity", 0)),
             "irisTemp": (sys.DBEncIRISTemp),
             "auditEncrypt": (sys.AuditEncrypt)
         },
@@ -212,7 +212,11 @@ ClassMethod SetStartup(payload As %DynamicObject, Output sc As %Status) As %Dyna
     } else {
         set j = +payload.journal, s = +payload.irisSecurity, t = +payload.irisTemp, a = +payload.auditEncrypt
     }
-    set sc = $$ConfigStart^DATABASE1(mode, j, s, t, keyFile, payload.username, payload.password, a)
+    if ##class(%Dictionary.CompiledProperty).%ExistsId("Security.System||DBEncIRISSecurity") {
+        set sc = $$ConfigStart^DATABASE1(mode, j, s, t, keyFile, payload.username, payload.password, a)
+    } else {  // before 2025.3: no IRISSECURITY database, no IRISSecurity argument (same call as that version's portal)
+        set sc = $$ConfigStart^DATABASE1(mode, j, t, keyFile, payload.username, payload.password, a)
+    }
     quit {"ok": ($$$ISOK(sc))}
 }
 

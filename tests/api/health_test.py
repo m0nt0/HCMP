@@ -199,6 +199,11 @@ try:
 
     # =================================================================================== setup + create endpoint
     c, s = call("GET", B + "/setup")
+    if c == 400 and "needs IRIS for Health 2025.1" in str(s):  # 2024.1: no FHIR management API, a clear refusal is the expected answer
+        check("FHIR administration refused with a clear message on this version", True, s)
+        cleanup()
+        print("\n%d/%d passed" % (sum(results), len(results)))
+        sys.exit(0 if all(results) else 1)
     if c != 200:
         time.sleep(15)  # right after the namespace job the product may still be settling
         c, s = call("GET", B + "/setup")
