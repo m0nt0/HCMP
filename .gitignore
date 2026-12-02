@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+.iriskey/
+lic/
+.DS_Store
+.claude/
+__pycache__/
+*.key
+.tls/
+*.pem
+*.crt
