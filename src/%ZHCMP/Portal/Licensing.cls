@@ -1,8 +1,8 @@
 /// System Operations → Licensing. Key details, current unit consumption and active
 /// connections/servers, backed by $SYSTEM.License (confirmed live — this is a $SYSTEM API, not a
 /// normal compiled class, so its list queries are read via ...ListExecute/Fetch, not
-/// %PrepareClassQuery). The home dashboard already shows live unit usage (doc/plan.md); this is
-/// the rest of the area. Key upload/activation (Validate/Activate below) is M15, doc/plan.md §15.3a.
+/// %PrepareClassQuery). The home dashboard already shows live unit usage; this is
+/// the rest of the area. Includes key upload/activation (Validate/Activate below).
 Class %ZHCMP.Portal.Licensing Extends %RegisteredObject
 {
 
@@ -87,7 +87,7 @@ ClassMethod UploadedPath(filename As %String, Output sc As %Status) As %String
     quit path
 }
 
-/// Menu gating (doc/plan.md §15 "License-gated menu"). THE single feature-name -> license-check map:
+/// Menu gating. THE single feature-name -> license-check map:
 /// bit numbers from %LMF.inc ($SYSTEM.License.GetFeature(n)); mirror/ecp have no bit, they follow
 /// NetworkEnabled()/MaxECPServers() (verified live: Community refuses %Service_Mirror, Enterprise allows).
 ClassMethod Features() As %DynamicObject

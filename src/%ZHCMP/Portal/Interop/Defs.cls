@@ -1,4 +1,4 @@
-/// Shared by the rule editor (%ZHCMP.Portal.Interop.Rules) and the DTL editor (%ZHCMP.Portal.Interop.Dtl), M18 phase 3: class checks,
+/// Shared by the rule editor (%ZHCMP.Portal.Interop.Rules) and the DTL editor (%ZHCMP.Portal.Interop.Dtl), class checks,
 /// "save = write the class + compile, put the old class back when the compile fails", property trees, and building a test input
 /// (message body of an existing header, or pasted XML / HL7 text) without sending anything.
 /// Errors that mean "no such class / message" contain "not found" (Dispatch -> 404).

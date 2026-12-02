@@ -7,7 +7,7 @@ import { PageHeader, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 import { useLock } from '../lib/authz'
 
-// M17 node-level sharding (doc/plan.md section 15.13). One page = the stock portal's Sharding
+// Node-level sharding. One page = the stock portal's Sharding
 // Configuration (NodelevelConfig) + its Enable / Configure / Rebalance / Settings / TableDetails dialogs.
 // Detach acts on THIS instance ($SYSTEM.Cluster.Detach), so open the page on the node to detach.
 interface Node {

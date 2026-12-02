@@ -10,7 +10,7 @@ import { useApi, useInteropNs, WithNs } from './interopBits'
 import { BplDiagram, BplOutline, COLS, FRAME, STACK, acts, summary, type BNode } from './bplDiagram'
 import { type Ops, type Path, ClassInput, CompileErrors, DefListPage, Section, at, enc, errText, makeOps, useDoc } from './interopDefs'
 
-/// Interoperability -> Business Processes (BPL) (M18 phase 4): list, new process, editor. The process is drawn as a flow diagram
+/// Interoperability -> Business Processes (BPL): list, new process, editor. The process is drawn as a flow diagram
 /// (bplDiagram.tsx); selecting an activity opens its properties in a side panel. Edits: add / remove / move activities, their properties,
 /// the context properties and the request / response classes. Save writes the BPL XData and COMPILES the class; errors are shown and the
 /// class on the server is unchanged. Code activities are shown read-only and written back unchanged. The model is the generic node tree.

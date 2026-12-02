@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { clearRemoteAuth, setAuthHeader, setUnauthorizedHandler } from './apiClient'
 
-// The API (doc/plan.md §4, AutheEnabled=Password) returns a clean 401 for missing/bad
+// The API returns a clean 401 for missing/bad
 // credentials, but confirmed live this environment never sends a WWW-Authenticate header on it
 // — for neither %CSP.Page nor %CSP.REST apps — so no native browser Basic-Auth popup ever
 // appears. Rather than depend on that, the SPA collects credentials itself and attaches an

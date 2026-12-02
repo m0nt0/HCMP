@@ -1,6 +1,6 @@
-"""M5 self-install tests: install HCMP from a source node onto a bare target through the target's Atelier API.
+"""Self-install tests: install HCMP from a source node onto a bare target through the target's Atelier API.
 Usage: python3 -I tests/api/install_test.py
-Lab (see doc/plan.md 15.11): source hcmp-m5a (host :52792, HCMP installed), target hcmp-m5b (host :52793,
+Lab: source hcmp-m5a (host :52792, HCMP installed), target hcmp-m5b (host :52793,
 inside the docker network http://hcmp-m5b-gw). The test resets the target with `docker exec` (removes HCMP,
 creates a %Developer-only user, toggles the /api/atelier web app). Env: HCMP_BASE (source API), HCMP_TARGET_URL
 (target as seen from the source), HCMP_TARGET_HOST (target as seen from here), HCMP_TARGET_CONTAINER."""

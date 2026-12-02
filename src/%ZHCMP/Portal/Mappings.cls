@@ -1,7 +1,7 @@
 /// System Administration → Configuration → Namespace Mappings. One namespace at a time —
 /// backed by Config.MapGlobals/MapRoutines/MapPackages, whose Create/Delete are inherited from
 /// Config.CommonMapMethods (confirmed live: Create(Namespace,Name,.Properties),
-/// Delete(Namespace,Name)) — the same classes doc/zIA.xml uses to back these up.
+/// Delete(Namespace,Name)).
 Class %ZHCMP.Portal.Mappings Extends %RegisteredObject
 {
 

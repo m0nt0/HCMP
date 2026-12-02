@@ -15,7 +15,7 @@ import { pre, Section } from './interopDefs'
 import { SearchParamSection, TransferSection } from './HealthTransfer'
 import { enc, JobTable, NsSelect, useFhirNs, WithEndpoint, running, type Job, type Metrics } from './healthBits'
 
-/// Health -> FHIR Packages, Repository Data and Maintenance (M18 phase 6; %ZHCMP.Portal.Health).
+/// Health -> FHIR Packages, Repository Data and Maintenance (%ZHCMP.Portal.Health).
 /// Packages: reads HCMP_View, import/delete HCMP_Config. Repository Data: counts HCMP_View, the search tester returns patient data and
 /// needs HCMP_Messages (the same resource that guards Interoperability message bodies). Maintenance (reindex): HCMP_Operate.
 

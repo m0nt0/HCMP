@@ -2,7 +2,7 @@ import type { CrudApi } from '../components/CrudListPage'
 import { apiFetch } from './apiClient'
 
 /// Standard `/area`, `/area/:key` REST convention (GET list, POST create, GET/PUT/DELETE by key)
-/// — every M2 backend area except Applications follows this (doc/plan.md, %ZHCMP.REST.Dispatch).
+/// — every CRUD backend area except Applications follows this.
 export function restCrud<T>(base: string): CrudApi<T> {
   return {
     list: () => apiFetch<T[]>(base),

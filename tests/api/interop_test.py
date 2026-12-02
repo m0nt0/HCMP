@@ -1,4 +1,4 @@
-"""M18 phase 1 (Interoperability) API tests against the tests/fixtures/HCMPDemo production.
+"""Interoperability API tests against the tests/fixtures/HCMPDemo production.
 Usage: HCMP_CONTAINER=hcmp-interop bash tests/fixtures/load-interop-demo.sh
        HCMP_BASE=http://localhost:52786/api/hcmp python3 -I tests/api/interop_test.py
 Leaves the production stopped. Creates/deletes the user zt_ixviewer. Unlicensed gating (403 "not licensed") cannot be provoked on a

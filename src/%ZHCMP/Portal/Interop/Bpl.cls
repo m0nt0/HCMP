@@ -1,4 +1,4 @@
-/// Interoperability -> Business Process (BPL) editor (M18 phase 4; EnsPortal.BPLEditor). The model is the BPL XML of the class XData `BPL`,
+/// Interoperability -> Business Process (BPL) editor (EnsPortal.BPLEditor). The model is the BPL XML of the class XData `BPL`,
 /// handed to the SPA as a generic node tree (%ZHCMP.Portal.Interop.Xml) so every activity round-trips; Save rebuilds the XML, checks it with
 /// Ens.BPL.Parser, writes the XData (same steps as Ens.BPL.UI.BPLDocument:SaveBPLClass) and COMPILES the class. A parse or compile error is a
 /// result ({saved:false, errors}), the old class is put back (%ZHCMP.Portal.Interop.Defs:Finish).

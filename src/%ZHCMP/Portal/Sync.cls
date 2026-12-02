@@ -1,4 +1,4 @@
-/// Mirror config sync, baseline flavour (doc/plan.md §8.1-8.2, §15.10): inventory of the mirror-relevant
+/// Mirror config sync, baseline flavour: inventory of the mirror-relevant
 /// config categories, primary-vs-members diff (preview), and apply of a user-selected subset.
 /// Every item = {category, key, hash, payload}. `payload` is the object's own IRIS export
 /// (Security.*.Export / %SYS.Task.ExportTasks XML text, or a JSON object of Config.* properties) and is

@@ -1,7 +1,5 @@
 // Request queue(s): at most one HTTP request per destination in flight at a
-// time (FIFO). See doc/plan.md §11.3/§13.3 — this is a defensive default regardless of whether
-// the "one request at a time" concern from doc/idea turned out to be literally true (Phase 0
-// found it wasn't, for the web server itself), since it's cheap and also conserves the
+// time (FIFO). The web server itself handles concurrent requests; this is a cheap defensive default that also conserves the
 // Community Edition license's limited concurrent-connection pool.
 // One queue PER DESTINATION: calls to this instance never wait behind calls proxied to another instance, so an unreachable
 // node (each proxied call can take up to its 30 s timeout) cannot stall the registry, login or local pages.

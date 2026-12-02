@@ -4,7 +4,7 @@ import { Modal } from '../components/Modal'
 import { PageHeader, RelTime, StatusPill } from '../components/ui'
 import { apiFetch } from '../lib/apiClient'
 
-// Mirror -> Config Sync (M4): the KeepMirrorConfigInSync toggle, and the baseline scan where the
+// Mirror -> Config Sync: the KeepMirrorConfigInSync toggle, and the baseline scan where the
 // PRIMARY is the source and every registered member is a target. Nothing is written until the
 // admin ticks items and confirms; "missing" items start ticked, "different" ones (an overwrite) do not.
 

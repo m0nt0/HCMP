@@ -1,4 +1,4 @@
-/// Interoperability -> Service registry (Ens.ServiceRegistry.External.*), M18 phase 5: the external services (list, view, create,
+/// Interoperability -> Service registry (Ens.ServiceRegistry.External.*), the external services (list, view, create,
 /// edit, delete). The service key is Name + Domain + Version. Attributes are editable with the service; contacts, actions and
 /// files are shown read-only. The public registry (Ens.ServiceRegistry.Public.*) is not covered. Errors containing "not found" -> 404.
 Class %ZHCMP.Portal.Interop.Registry Extends %RegisteredObject

@@ -1,4 +1,4 @@
-/// Node-level sharding (M17, doc/plan.md §15.13). Same calls the stock portal makes
+/// Node-level sharding. Same calls the stock portal makes
 /// (%CSP.UI.Portal.Sharding.NodelevelConfig / Dialog.Enable / Dialog.Configure / Dialog.Rebalance /
 /// Dialog.Settings / Dialog.TableDetails): $SYSTEM.Sharding.* (EnableSharding, VerifyShards,
 /// Rebalance, CheckRebalanceProgress, Get/SetOption), $SYSTEM.Cluster.* (Initialize, AttachAs*Node,

@@ -1,8 +1,8 @@
-"""Mirror management tests (M16): monitor endpoints, confirm-flag refusals, add-DB-to-mirror round trip
+"""Mirror management tests: monitor endpoints, confirm-flag refusals, add-DB-to-mirror round trip
 (primary -> visible on backup -> removed), async join/edit/remove against the spare node3.
 Usage: python3 -I tests/api/mirror_test.py   (needs the lab: primary :52773, backup :52774, spare :52775)
 Override with HCMP_BASE (primary), HCMP_BACKUP, HCMP_ASYNC. Role of the nodes is checked, not assumed.
-TLS lab (doc/plan.md 15.19): HCMP_BASE=http://localhost:52801/api/hcmp HCMP_BACKUP=...:52802/api/hcmp HCMP_ASYNC=...:52803/api/hcmp
+TLS lab: HCMP_BASE=http://localhost:52801/api/hcmp HCMP_BACKUP=...:52802/api/hcmp HCMP_ASYNC=...:52803/api/hcmp
 HCMP_PRIMARY_HOST=hcmp-t1 HCMP_ASYNC_HOST=hcmp-t3 HCMP_SSL=1 (joins with the <mgr>/certs/node.* files, then the primary authorizes the DN)."""
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

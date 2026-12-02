@@ -1,4 +1,4 @@
-/// Interoperability -> production configuration EDITING (M18 phase 2): add / clone / remove items, edit item and production settings.
+/// Interoperability -> production configuration EDITING: add / clone / remove items, edit item and production settings.
 /// Same path as EnsPortal.ProductionConfig (Template.prodConfigSCPage:CallProductionUpdateAndSaveToClass): change the
 /// Ens.Config.Production / Ens.Config.Item objects, %Save, then Production.SaveToClass() which rewrites the ProductionDefinition XData of
 /// the production class, so the class and the engine's configuration stay consistent. Applying to a running production is a separate

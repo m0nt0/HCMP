@@ -1,4 +1,4 @@
-"""M18 phase 7 (HealthShare registries, %ZHCMP.Portal.HS) API tests. Needs license feature healthShare (IRIS for Health Community) and HSLIB.
+"""HealthShare registries (%ZHCMP.Portal.HS) API tests. Needs license feature healthShare (IRIS for Health Community) and HSLIB.
 Usage: HCMP_BASE=http://localhost:52801/api/hcmp python3 -I tests/api/hs_test.py   (HS_NS=<foundation namespace> to reuse one; default ZTHS,
 created through POST /hs/namespaces when missing, about a minute, and left in place: removing a namespace's database is not done by tests).
 On a key without healthShare (the Enterprise key) the only checks are that every route answers 403 "not licensed" (GETs only) and that /hs/info

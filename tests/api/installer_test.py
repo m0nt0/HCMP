@@ -1,4 +1,4 @@
-"""Single-XML installer test (doc/plan.md 15.17, doc/install.md): bare instance -> load dist/HCMP.xml (one command) ->
+"""Single-XML installer test: bare instance -> load dist/HCMP.xml (one command) ->
 smoke + crud/authz/license -> register node -> reload same XML + a modified one (upgrade) -> data/key kept ->
 Uninstall -> reinstall.
 Usage: python3 -I tests/api/installer_test.py        (needs a BARE 2026.3 instance, _SYSTEM/sys, behind a gateway)

@@ -12,7 +12,7 @@ import { errText } from './pageUtil'
 import { Local, msgTone, Pager, query, useApi, WithNs, type Paged } from './interopBits'
 import { MessageModal } from './InteropMessages'
 
-/// M18 phase 2: suspended messages, purge of management data, testing service. HCMP_Operate; opening or editing a message body needs HCMP_Messages.
+/// suspended messages, purge of management data, testing service. HCMP_Operate; opening or editing a message body needs HCMP_Messages.
 
 const enc = encodeURIComponent
 const bar = { display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 } as const

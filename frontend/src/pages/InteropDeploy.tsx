@@ -9,7 +9,7 @@ import { ErrorBox, Field, Tabs } from './pageBits'
 import { useApi, WithNs } from './interopBits'
 import { ClassInput, Section, enc, errText, pre } from './interopDefs'
 
-/// Interoperability -> Deployment (M18 phase 4; Ens.Deployment.*): export a production deployment package (production classes you choose,
+/// Interoperability -> Deployment (Ens.Deployment.*): export a production deployment package (production classes you choose,
 /// optionally the production class and its settings) as XML text, and deploy a package (pasted or read from a file): preview what it
 /// would add / replace, then apply with a confirmation. The apply result carries the log and the ROLLBACK package (deploy it to undo).
 /// Needs HCMP_Config. Everything is text in the browser: nothing is stored on the server.

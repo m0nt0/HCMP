@@ -1,5 +1,4 @@
 /// Append-only log of settings changes, replication actions, and install actions.
-/// See doc/plan.md §5 and §10.
 Class %ZHCMP.Data.AuditLog Extends %Persistent
 {
 

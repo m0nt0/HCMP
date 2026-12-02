@@ -1,4 +1,4 @@
-/// Interoperability -> Business Rule editor (M18 phase 3; EnsPortal.RuleEditor). The model is Ens.Rule.Model.ruleDefinition
+/// Interoperability -> Business Rule editor (EnsPortal.RuleEditor). The model is Ens.Rule.Model.ruleDefinition
 /// (LoadFromClass / SaveAs, the portal's own path): the class is turned into a JSON tree (rule sets > rules > when/otherwise >
 /// actions), the SPA edits the tree, Save rebuilds the model objects, writes the class (XData RuleDefinition) and COMPILES it. A
 /// compile error is a RESULT ({saved:false, errors}), the old class is put back (Defs.Finish). Test evaluates the compiled rule with

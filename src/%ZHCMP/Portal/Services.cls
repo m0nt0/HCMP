@@ -1,6 +1,6 @@
 /// Security → Services. Fixed set — you can enable/disable and configure the built-in services
 /// (confirmed live: no Create/Delete on Security.Services, only Get/Modify) but not add new ones.
-/// Includes %Service_Mirror, relevant again once mirror-sync work (doc/plan.md M4+) resumes.
+/// Includes %Service_Mirror, which mirror-config sync needs.
 Class %ZHCMP.Portal.Services Extends %RegisteredObject
 {
 

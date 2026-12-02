@@ -10,7 +10,7 @@ import { errText } from './pageUtil'
 import { useApi, WithNs } from './interopBits'
 import { DeleteDialog } from './InteropAdmin'
 
-/// Shared by the rule editor and the DTL editor (M18 phase 3): a JSON document edited by path, class pickers, the property picker,
+/// Shared by the rule editor and the DTL editor: a JSON document edited by path, class pickers, the property picker,
 /// the save/compile result and the test input form.
 
 export const enc = encodeURIComponent

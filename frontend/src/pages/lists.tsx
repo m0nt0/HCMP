@@ -57,7 +57,7 @@ export function UsersPage() {
         { key: 'roles', label: 'Roles', render: (r) => <ChipList items={r.roles} empty="No roles" /> },
         { key: 'lastLoginTime', label: 'Last login', text: (r) => r.lastLoginTime || 'never', render: (r) => <RelTime value={r.lastLoginTime} /> },
       ]}
-      // Field set matches the real "Edit User" page (doc/portal-functions.md — 20 fields there;
+      // Field set matches the real "Edit User" page (20 fields there;
       // deliberately deferred here: CopyUser clone-on-create, and TOTP/SMS two-factor setup, which
       // needs its own careful secret-display UI rather than a generic text field).
       fields={[
@@ -170,8 +170,8 @@ export function ApplicationsPage() {
       title="Applications"
       description="Web applications and REST endpoints served by this instance. IRIS built-in applications are protected."
       isProtected={isBuiltInApp}
-      // Field set covers the general-purpose CSP/REST settings from the real ~45-field form
-      // (doc/portal-functions.md); deliberately deferred: WSGI/ASGI (Python gateway) and
+      // Field set covers the general-purpose CSP/REST settings from the real ~45-field form;
+      // deliberately deferred: WSGI/ASGI (Python gateway) and
       // JWT/DeepSee-specific fields, which are their own narrower feature, not general parity.
       api={applicationsCrud<Application>()}
       rowKey={(r) => r.name}
@@ -267,8 +267,7 @@ interface Database {
 /// Rendered both under Configuration (create/edit/delete the registration) and under System
 /// Operations (this same page, for the Mount/Dismount actions) — the real portal keeps these as
 /// two separate menu entries pointing at overlapping data for the same reason (confirmed live,
-/// doc/portal-functions.md "Local Databases (operational)" vs "Local Databases" under
-/// Configuration): day-to-day operators taking a database offline/online live under Operations,
+/// "Local Databases (operational)" vs "Local Databases" under Configuration): day-to-day operators taking a database offline/online live under Operations,
 /// while provisioning a new one lives under Configuration. One page, two doors in the sidebar.
 export function DatabasesPage() {
   const lockOperate = useLock('HCMP_Operate')

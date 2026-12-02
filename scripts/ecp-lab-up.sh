@@ -7,7 +7,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KEY_DIR="${KEY_DIR:-$REPO_ROOT/.iriskey}"
-[ -f "$KEY_DIR/iris.key" ] || KEY_DIR=/Users/monto/src/staging/IMHC/.iriskey  # fresh worktree: key dir lives in the main repo
+[ -f "$KEY_DIR/iris.key" ] || { echo "missing $KEY_DIR/iris.key (set KEY_DIR)"; exit 1; }
 IMG=containers.intersystems.com/intersystems/irishealth:2026.3
 GW=containers.intersystems.com/intersystems/webgateway:2026.3
 LAB="$HOME/.hcmp-lab"; mkdir -p "$LAB/ecp-merge"

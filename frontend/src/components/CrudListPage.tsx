@@ -59,7 +59,7 @@ type ModalState = { mode: 'create' } | { mode: 'edit'; key: string } | null
 /// Generic CRUD list page: table + "New" button + per-row Edit/Delete, backed by whatever
 /// %ZHCMP.Portal.* REST endpoint `api` points at. Every area wired through this (Users, Roles,
 /// Resources, Applications, SSL/TLS Configs, Namespaces, Databases) already has real
-/// create/read/update/delete on the backend (doc/plan.md M2) — this is just the one reusable
+/// create/read/update/delete on the backend — this is just the one reusable
 /// frontend shell for all of them, per the mockup's "same table pattern repeats" design.
 export function CrudListPage<T extends object>({
   breadcrumb,

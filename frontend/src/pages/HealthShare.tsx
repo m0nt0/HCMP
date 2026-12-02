@@ -12,7 +12,7 @@ import { Section } from './interopDefs'
 import { enc } from './healthBits'
 import { hsSpecs, type FieldDef, type Form, type Opt, type Spec } from './healthShareSpecs'
 
-/// Health -> HealthShare registries (M18 phase 7): the registries of the product's HS.UI.Hub.*, HS.UI.Registry.* and HS.UI.OIDRegistry* pages,
+/// Health -> HealthShare registries: the registries of the product's HS.UI.Hub.*, HS.UI.Registry.* and HS.UI.OIDRegistry* pages,
 /// kept in a foundation namespace. One generic page (list, create/edit dialog, delete) driven by the per-registry definitions in
 /// healthShareSpecs.ts; backed by %ZHCMP.Portal.HS (doc/health-fhir.md). Reads need HCMP_View, every change HCMP_Config.
 

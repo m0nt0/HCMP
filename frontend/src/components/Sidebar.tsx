@@ -118,7 +118,7 @@ export const groups: Group[] = [
       { label: 'SQL', to: '/sql' },
     ],
   },
-  // M18 phase 1: Interoperability (license feature `interoperability`; the Health/FHIR menu will gate on `fhir` + HSLIB, never healthShare)
+  // Interoperability (license feature `interoperability`; the Health/FHIR menu will gate on `fhir` + HSLIB, never healthShare)
   {
     key: 'interop',
     label: 'Interoperability',
@@ -149,7 +149,7 @@ export const groups: Group[] = [
       { label: 'Purge Data', to: '/interop/purge', requires: 'interoperability', sub: 'Tools' },
     ],
   },
-  // M18 phase 6/7: Health. The FHIR entries need feature `fhir` AND the HSLIB namespace, the "HealthShare" registries `healthShare` AND HSLIB
+  // Health. The FHIR entries need feature `fhir` AND the HSLIB namespace, the "HealthShare" registries `healthShare` AND HSLIB
   // (isEnabled checks both); each entry disappears when its feature is off, the section when none is left.
   {
     key: 'health',

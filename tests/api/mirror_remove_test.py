@@ -1,4 +1,4 @@
-"""DESTRUCTIVE, opt-in: remove-member flows (doc/plan.md 15.16 item 2) on a THROWAWAY 2-node mirror. Not part of mirror_test.py.
+"""DESTRUCTIVE, opt-in: remove-member flows on a THROWAWAY 2-node mirror. Not part of mirror_test.py.
 Start: PRIMARY is Primary, OTHER is its failover Backup. The test tears the topology down and rebuilds it:
   A. primary removes the failover backup (portal: Dialog.FailoverRemoveOthers = Config.MapMirrors.Delete), the removed
      node is cleaned with /mirror/remove,

@@ -4,7 +4,7 @@ import { Field, Loading } from './pageBits'
 import { errText } from './pageUtil'
 import type { Tone } from '../components/ui'
 
-/// Shared by the Interoperability pages (M18 phase 1): namespace selector, paging, polling, status colours.
+/// Shared by the Interoperability pages: namespace selector, paging, polling, status colours.
 
 export interface InteropNs {
   name: string

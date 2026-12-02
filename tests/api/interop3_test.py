@@ -1,4 +1,4 @@
-"""M18 phase 3 (rule editor and DTL editor) API tests against the tests/fixtures/HCMPDemo production.
+"""Rule editor and DTL editor: API tests against the tests/fixtures/HCMPDemo production.
 Usage: HCMP_CONTAINER=hcmp-interop bash tests/fixtures/load-interop-demo.sh
        HCMP_CONTAINER=hcmp-interop HCMP_BASE=http://localhost:52786/api/hcmp python3 -I tests/api/interop3_test.py
 Needs `docker exec` on HCMP_CONTAINER (default hcmp-interop) to make one message with a body (HCMPDemo.Util:MakeSuspended; it is

@@ -59,16 +59,15 @@ import { InteropDeployPage } from './pages/InteropDeploy'
 import { HealthEndpointDetailPage, HealthEndpointsPage } from './pages/HealthEndpoints'
 import { HealthDataPage, HealthMaintenancePage, HealthPackagesPage } from './pages/HealthData'
 import { HealthShareNamespacesPage, HealthShareRegistryPage } from './pages/HealthShare'
-// M18 phase 5 + HCMP audit log
+// EDI, DICOM, PubSub, workflow, service registry + HCMP audit log
 import { InteropDicomPage, InteropSchemasPage } from './pages/InteropEdi'
 import { InteropPubSubPage, InteropRegistryPage, InteropWorkflowPage, InteropWorklistPage } from './pages/InteropServices'
 import { AuditLogPage } from './pages/AuditLog'
 import { InstancesPage } from './pages/Instances'
-// M15 unblocked parity
-import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/M15'
+import { EncryptionPage, MFTPage, MLConfigsPage, XdbcErrorsPage } from './pages/Misc'
 
 // HashRouter for now since HCMP is served as a Security.Applications web app path
-// (doc/plan.md §4) rather than from a server that can rewrite arbitrary sub-paths to
+// rather than from a server that can rewrite arbitrary sub-paths to
 // index.html; revisit if/when the web app config adds that rewrite.
 function App() {
   return (
@@ -172,7 +171,7 @@ function App() {
                   path="/config-list/NLS.Locales"
                   element={<ConfigListPage area="NLS.Locales" title="NLS Locales" breadcrumb="Configuration / National Language Support" />}
                 />
-                {/* M18 phase 1: Interoperability */}
+                {/* Interoperability */}
                 <Route path="/interop/productions" element={<InteropProductionsPage />} />
                 <Route path="/interop/messages" element={<InteropMessagesPage />} />
                 <Route path="/interop/log" element={<InteropLogPage />} />
@@ -187,7 +186,7 @@ function App() {
                 <Route path="/interop/recmaps" element={<InteropRecMapsPage />} />
                 <Route path="/interop/recmaps/edit" element={<InteropRecMapEditorPage />} />
                 <Route path="/interop/deployment" element={<InteropDeployPage />} />
-                {/* M18 phase 2 */}
+                {/* Interoperability: operational tools and configuration */}
                 <Route path="/interop/trace" element={<InteropTracePage />} />
                 <Route path="/interop/suspended" element={<InteropSuspendedPage />} />
                 <Route path="/interop/purge" element={<InteropPurgePage />} />
@@ -195,18 +194,18 @@ function App() {
                 <Route path="/interop/credentials" element={<InteropCredentialsPage />} />
                 <Route path="/interop/default-settings" element={<InteropDefaultSettingsPage />} />
                 <Route path="/interop/lookup" element={<InteropLookupPage />} />
-                {/* M18 phase 6: Health / FHIR */}
+                {/* Health / FHIR */}
                 <Route path="/health/endpoints" element={<HealthEndpointsPage />} />
                 <Route path="/health/endpoints/detail" element={<HealthEndpointDetailPage />} />
                 <Route path="/health/packages" element={<HealthPackagesPage />} />
                 <Route path="/health/data" element={<HealthDataPage />} />
                 <Route path="/health/maintenance" element={<HealthMaintenancePage />} />
-                {/* M18 phase 7: HealthShare registries */}
+                {/* HealthShare registries */}
                 <Route path="/health/hs/namespaces" element={<HealthShareNamespacesPage />} />
                 {['facilities', 'oids', 'assigning-authorities', 'coded-entries', 'configuration', 'services', 'xua', 'rsa-keys', 'fhir-csp', 'audit-exclusions'].map((k) => (
                   <Route key={k} path={`/health/hs/${k}`} element={<HealthShareRegistryPage kind={k} />} />
                 ))}
-                {/* M18 phase 5 */}
+                {/* Interoperability: EDI, DICOM, PubSub, workflow, service registry */}
                 <Route path="/interop/schemas" element={<InteropSchemasPage />} />
                 <Route path="/interop/dicom" element={<InteropDicomPage />} />
                 <Route path="/interop/pubsub" element={<InteropPubSubPage />} />
@@ -215,7 +214,7 @@ function App() {
                 <Route path="/interop/registry" element={<InteropRegistryPage />} />
                 <Route path="/audit-log" element={<AuditLogPage />} />
                 <Route path="/instances" element={<InstancesPage />} />
-                {/* M15 unblocked parity */}
+                {/* Encryption, MFT, IntegratedML, xDBC errors */}
                 <Route path="/encryption" element={<EncryptionPage />} />
                 <Route path="/mft-connections" element={<MFTPage />} />
                 <Route path="/ml-configs" element={<MLConfigsPage />} />

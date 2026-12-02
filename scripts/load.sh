@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dev loop: copy src/%ZHCMP into the hcmp-discovery container, make sure the infrastructure exists (database HCMP, namespace HCMP,
 # the three %ALL mappings: done by the bootstrap class HCMPBoot.Install, which removes itself again), then import+compile
-# everything and run/refresh the web application setup. See doc/plan.md §4.
+# everything and run/refresh the web application setup.
 # (Production installs use the single XML from scripts/build-installer.sh, doc/install.md.)
 set -euo pipefail
 

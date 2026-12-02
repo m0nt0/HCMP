@@ -1,4 +1,4 @@
-/// Interoperability -> Publish/Subscribe (EnsLib.PubSub.*), M18 phase 5: domains, subscribers and subscriptions with CRUD. The product
+/// Interoperability -> Publish/Subscribe (EnsLib.PubSub.*), domains, subscribers and subscriptions with CRUD. The product
 /// has no separate topic object: a topic is the text of a subscription (it may contain wildcards), so topics are listed from the
 /// subscriptions and added/removed with them. Errors containing "not found" -> 404 (Dispatch).
 Class %ZHCMP.Portal.Interop.PubSub Extends %RegisteredObject

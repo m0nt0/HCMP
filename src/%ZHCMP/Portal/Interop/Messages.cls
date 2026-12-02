@@ -1,5 +1,5 @@
 /// Interoperability -> Message Viewer and Event Log (SQL on Ens.MessageHeader / Ens_Util.Log, as EnsPortal.MessageViewer and
-/// EnsPortal.EventLog do). Phase 1 of M18: search, detail + session trace (ordered list), resend, log search.
+/// EnsPortal.EventLog do). Search, detail + session trace (ordered list), resend, log search.
 Class %ZHCMP.Portal.Interop.Messages Extends %RegisteredObject
 {
 
@@ -177,7 +177,7 @@ ClassMethod Body(class As %String, id As %String) As %DynamicObject
                 set out.kind = $SELECT(out.properties.%Size(): "properties", 1: "xml")
             }
         }
-        // M18 phase 5: HL7 v2 bodies segment by segment (field names from the schema), DICOM documents as an element tree
+        // HL7 v2 bodies segment by segment (field names from the schema), DICOM documents as an element tree
         if obj.%IsA("EnsLib.HL7.Message") { set out.hl7 = ##class(%ZHCMP.Portal.Interop.Schemas).Render(obj) }
         elseif obj.%IsA("EnsLib.DICOM.Document") { set out.dicom = ##class(%ZHCMP.Portal.Interop.Dicom).Render(obj) }
     } catch e {

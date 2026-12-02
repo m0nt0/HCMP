@@ -35,8 +35,8 @@ interface LicenseServer {
   orderNumber: string
 }
 
-/// System Operations → Licensing. Key details + live connection/server lists from $SYSTEM.License
-/// (doc/plan.md M9), plus key activation (M15: upload → validate → activate).
+/// System Operations → Licensing. Key details + live connection/server lists from $SYSTEM.License,
+/// plus key activation (upload → validate → activate).
 export function LicensingPage() {
   const lockSecurity = useLock('HCMP_Security')
   const [key, setKey] = useState<LicenseKey | null>(null)

@@ -15,7 +15,7 @@ ClassMethod MakeSuspended(text As %String = "suspended demo") As %String
     quit hdr.%Id()
 }
 
-/// M18 phase 5 (tests/api/interop5_test.py): an HL7 v2 ADT_A01 message (doc type 2.5:ADT_A01, with an extra ZZZ segment) sent Router -> FileOut.
+/// For tests/api/interop5_test.py: an HL7 v2 ADT_A01 message (doc type 2.5:ADT_A01, with an extra ZZZ segment) sent Router -> FileOut.
 /// Returns the header id.
 ClassMethod MakeHL7() As %String
 {

@@ -1,4 +1,4 @@
-"""Initial copy of a newly mirrored database to the other members (doc/plan.md 15.18).
+"""Initial copy of a newly mirrored database to the other members.
 Usage: python3 -I tests/api/mirror_copy_test.py   (lab: scripts/mirror-lab-up.sh -> c1 :52805, c2 :52806, c3 :52807)
 Env: HCMP_C1/C2/C3 = API base URLs, PREFIX = container prefix (default hcmp), SCALE_MB = "small,big" DB sizes of the scaling
 check (default "50,600"). Which of c1/c2 is the primary is detected; c3 is the async member. Uses `docker exec` for data

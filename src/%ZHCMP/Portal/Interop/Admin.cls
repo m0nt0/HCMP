@@ -1,5 +1,5 @@
 /// Interoperability -> credentials (Ens.Config.Credentials), system default settings (Ens.Config.DefaultSettings) and lookup tables
-/// (Ens.Util.LookupTable), M18 phase 2. Every method runs in the selected namespace (NEW $NAMESPACE + Util:Enter), errors that mean
+/// (Ens.Util.LookupTable). Every method runs in the selected namespace (NEW $NAMESPACE + Util:Enter), errors that mean
 /// "no such thing" contain "not found" (Dispatch -> 404). A credential's password is write-only: it is never returned.
 Class %ZHCMP.Portal.Interop.Admin Extends %RegisteredObject
 {

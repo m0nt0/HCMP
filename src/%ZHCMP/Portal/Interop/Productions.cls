@@ -1,5 +1,5 @@
 /// Interoperability -> Productions: status list, Start/Stop/Update/Recover and the (read-only) production configuration
-/// (Ens.Director / Ens.Config.Production, as EnsPortal.Productions and EnsPortal.ProductionConfig do). Phase 1 of M18.
+/// (Ens.Director / Ens.Config.Production, as EnsPortal.Productions and EnsPortal.ProductionConfig do).
 /// Start/Stop/Update/Recover can take a long time, so they run in a JOB and the caller polls the list (state + lastAction).
 Class %ZHCMP.Portal.Interop.Productions Extends %RegisteredObject
 {

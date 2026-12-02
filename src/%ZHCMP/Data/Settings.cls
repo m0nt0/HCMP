@@ -1,9 +1,8 @@
-/// Singleton application settings for HCMP. Persistent classes for the
-/// data model are described in doc/plan.md §5.
+/// Singleton application settings for HCMP.
 Class %ZHCMP.Data.Settings Extends %Persistent
 {
 
-/// Off by default — see doc/plan.md §8.1. Only the single-row Get()/SetKeepMirrorConfigInSync()
+/// Off by default; switching it on asks for confirmation in the UI. Only the single-row Get()/SetKeepMirrorConfigInSync()
 /// API below should be used to read/flip this; do not %New() additional rows.
 Property KeepMirrorConfigInSync As %Boolean [ InitialExpression = 0 ];
 
@@ -11,7 +10,7 @@ Property MirrorSyncIntervalSeconds As %Integer [ InitialExpression = 300 ];
 
 Property LastFullScanUTC As %TimeStamp;
 
-/// Auto-sync period in seconds (M6); "" on rows created before M6 = default 60. Minimum 10 (%ZHCMP.Portal.AutoSync).
+/// Auto-sync period in seconds; "" on rows created by older versions = default 60. Minimum 10 (%ZHCMP.Portal.AutoSync).
 Property AutoSyncIntervalSeconds As %Integer [ InitialExpression = 60 ];
 
 /// JSON summary of the last automatic run on THIS node (no secrets); never replicated.

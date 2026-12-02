@@ -1,4 +1,4 @@
-/// Encryption at rest for node credentials (doc/plan.md §5/§10). AES-256-CBC via $SYSTEM.Encryption with a
+/// Encryption at rest for node credentials. AES-256-CBC via $SYSTEM.Encryption with a
 /// random per-value IV; the 256-bit key lives in <mgr>/hcmp-node.key (created on first use, chmod 600),
 /// not in the HCMP database, so a copy of the database/backup alone does not reveal the passwords.
 /// Chosen over IRIS managed-key/data-element encryption because that needs an activated key

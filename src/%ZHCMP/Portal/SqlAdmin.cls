@@ -8,7 +8,7 @@
 /// not named/persistent saved queries — skipped as low value for a stateless REST API.
 /// The plan's other SQL-adjacent item, the Troubleshooting Report, needs no new code at all: it's
 /// %SYS.Task.DiagnosticReport, a normal %SYS.Task type already fully usable through the generic
-/// Task Manager (%ZHCMP.Portal.Tasks) built in M1/M7 — confirmed live it already shows up in
+/// Task Manager (%ZHCMP.Portal.Tasks) — confirmed live it already shows up in
 /// /task-types with a working settings schema.
 Class %ZHCMP.Portal.SqlAdmin Extends %RegisteredObject
 {

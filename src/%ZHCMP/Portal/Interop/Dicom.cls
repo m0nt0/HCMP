@@ -1,4 +1,4 @@
-/// Interoperability -> DICOM (EnsLib.DICOM.*), M18 phase 5: the association contexts (AE titles + presentation contexts,
+/// Interoperability -> DICOM (EnsLib.DICOM.*), the association contexts (AE titles + presentation contexts,
 /// EnsLib.DICOM.Util.AssociationContext) with create/edit/delete, and the dataset of a DICOM message body as an element tree
 /// (read-only, used by the Message Viewer). The DICOM dictionary page and the live association monitor are not covered.
 /// Errors containing "not found" -> 404 (Dispatch).

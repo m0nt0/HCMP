@@ -4,7 +4,7 @@ import { Modal } from '../components/Modal'
 import { StatusPill } from '../components/ui'
 import { errText, isYes } from './pageUtil'
 
-/// Small helpers shared by the wave B3 pages (shared components themselves are owned by wave A).
+/// Small helpers shared by the pages (shared components live in components/ui.tsx).
 
 export function ErrorBox({ text }: { text: string | null | undefined }) {
   if (!text) return null

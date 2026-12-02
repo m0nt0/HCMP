@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 
-/// BPL flow diagram (M18 phase 4): plain SVG drawn from the generic BPL node tree ({t, a, c, x}). Layout is a vertical flow: a sequence is a
+/// BPL flow diagram: plain SVG drawn from the generic BPL node tree ({t, a, c, x}). Layout is a vertical flow: a sequence is a
 /// column, if / switch / flow / fault handlers are side-by-side lanes under a header and join again below, while / until / foreach / scope are
 /// dashed frames around their body. Every activity is a focusable group (Tab moves through them in flow order, Enter or Space selects it and
 /// opens the side panel). The SVG has a fixed size and scrolls inside its box, so it works at phone width.

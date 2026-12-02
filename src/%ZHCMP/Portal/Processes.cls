@@ -1,7 +1,6 @@
 /// System Operations → Processes. Backed by the same %SYS.ProcessQuery:CONTROLPANEL query the
-/// stock Management Portal's Processes page uses (confirmed against a live instance in Phase 0 —
-/// see doc/portal-inventory.md). List is read-only live state; Get/Terminate add the detail
-/// drill-down and kill action the stock portal has (M9).
+/// stock Management Portal's Processes page uses (confirmed against a live instance). List is read-only live state; Get/Terminate add the detail
+/// drill-down and kill action the stock portal has.
 Class %ZHCMP.Portal.Processes Extends %RegisteredObject
 {
 

@@ -1,7 +1,5 @@
 # Installing HCMP (single XML)
 
-No migration from an existing IMPHC install is needed (renamed to HCMP; there are no installs besides the lab).
-
 HCMP is installed by loading ONE file, `HCMP.xml`, into the `%SYS` namespace. No other step.
 
 ## Where HCMP lives
@@ -82,7 +80,7 @@ infrastructure, then imports the classes into database `HCMP`) and `scripts/depl
 A registered node (Mirror / Nodes) can use `useHttps` with the port of its HTTPS Web Gateway (443 in the TLS lab) and the name of an IRIS
 client SSL/TLS configuration (Security / SSL, type client). Turn `VerifyPeer` on and give it the CA file that signed the gateway
 certificate (its subject alt name must contain the host name you registered); a configuration without a usable CA fails "Test connection".
-`POST /nodes/:id/install` then installs HCMP over https too. The lab for this is `scripts/tls/lab-up.sh` (doc/plan.md 15.19); certificates
+`POST /nodes/:id/install` then installs HCMP over https too. The lab for this is `scripts/tls/lab-up.sh`; certificates
 come from `scripts/tls/gen-certs.sh` into `.tls/`, which is gitignored and must never be committed.
 
 ## Managing other instances

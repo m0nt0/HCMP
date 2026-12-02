@@ -2,7 +2,7 @@
 /// generated class %ZHCMP.Web.Assets (see scripts/gen-assets.py): a Manifest XData
 /// ("path<TAB>content-type<TAB>xdata-name" per line) plus one base64 XData per file. Storing the SPA
 /// in a class means the whole app is just classes, so it can be pushed to another node through the
-/// Atelier REST API (%ZHCMP.Install.Remote). doc/plan.md §15.4 / §15.11.
+/// Atelier REST API (%ZHCMP.Install.Remote).
 Class %ZHCMP.REST.Static Extends %CSP.REST
 {
 

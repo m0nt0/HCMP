@@ -77,7 +77,7 @@ hashes in the sync inventory, and key IDs.
 The primary calls members' `/health` (open), `/sync/settings`, `/sync/inventory`, `/sync/import` and the install
 endpoints with the credentials stored in the node registry. Those routes need **`HCMP_Mirror`** on the *member*, so
 register nodes with an account holding `HCMP_Administrator` (or a custom role with `HCMP_Mirror` + what sync needs).
-The installer path (`/api/atelier`) is IRIS's own and still needs `%Developer` + `%Admin_Secure` (plan 15.11).
+The installer path (`/api/atelier`) is IRIS's own and still needs `%Developer` + `%Admin_Secure`.
 "Test connection" reports `Connection OK, but the node's account lacks HCMP_Mirror` when `/health` works and
 `/sync/settings` answers 403.
 
@@ -114,7 +114,7 @@ The SPA fetches it once after login (`lib/authz.tsx`, next to `LicenseProvider`)
 - **Login storage.** The SPA keeps the login in `sessionStorage`: it is gone when the tab closes, and React escapes all output (no
   `innerHTML`). Use https: Basic authentication sends the password with every request.
 
-## Interoperability (M18 phases 1 and 2)
+## Interoperability
 
 Resource `HCMP_Messages` (in HCMP_Operator and HCMP_Administrator) guards message **bodies**, which in a health integration can hold
 patient data. Rules (`%ZHCMP.REST.Authz` Policy, first match wins; `/interop/:ns/...`, executed in that namespace):
@@ -127,9 +127,9 @@ patient data. Rules (`%ZHCMP.REST.Authz` Policy, first match wins; `/interop/:ns
 | `POST/PUT/DELETE .../config/*` (add, clone, remove item; edit item; edit production settings; `.../config/:prod/classes/:type` and the GETs under it are reads) | `HCMP_Config` |
 | `POST/PUT/DELETE .../default-settings*` and `.../lookup*` (entries, table delete, XML import) | `HCMP_Config` |
 | `POST .../suspended/:id/edit-resubmit` | `HCMP_Messages` **and** `HCMP_Operate` (the second checked in the handler: one resource per rule) |
-| `POST/PUT/DELETE .../rules*` and `.../dtls*` (new class, save + compile, delete; M18 phase 3) | `HCMP_Config` |
+| `POST/PUT/DELETE .../rules*` and `.../dtls*` (new class, save + compile, delete) | `HCMP_Config` |
 | `POST .../rules/:name/test` and `POST .../dtls/:name/test` (evaluate / transform; nothing is sent or stored) | `HCMP_Operate`; **plus `HCMP_Messages` when the input is an existing message (`messageId`), checked in the handler** because it reads a message body. Pasted text needs only Operate |
-| `POST/PUT/DELETE .../bpls*`, `.../recmaps*` (new, save + compile, regenerate, delete; M18 phase 4) and `POST .../deploy/export`, `.../deploy/preview`, `.../deploy/apply` | `HCMP_Config` |
+| `POST/PUT/DELETE .../bpls*`, `.../recmaps*` (new, save + compile, regenerate, delete) and `POST .../deploy/export`, `.../deploy/preview`, `.../deploy/apply` | `HCMP_Config` |
 | `POST .../recmaps/:name/test` (parse pasted sample data; nothing stored) | `HCMP_Operate` |
 | `GET .../bpls*`, `.../recmaps*` | `HCMP_View` |
 | **Audit of Interoperability writes** | every successful non-GET `/interop/*` call writes one `%ZHCMP.Data.AuditLog` row (category `interop`, actor = user, target = namespace, message `METHOD <path after the namespace>`), centrally in `Dispatch:InteropReply`. The request body is never logged. Shown in the audit list of Mirror > Config Sync (`GET /sync/audit`, HCMP_Mirror) |
@@ -139,7 +139,7 @@ patient data. Rules (`%ZHCMP.REST.Authz` Policy, first match wins; `/interop/:ns
 Handlers run as the engine role like every other handler; the gate is HCMP's. "Update production" (applying saved editing to a running
 production) is `.../productions/:name/update` = `HCMP_Operate`, so an operator can apply, but only HCMP_Config can change.
 
-## Health / FHIR (M18 phase 6, `/fhir/*`)
+## Health / FHIR (`/fhir/*`)
 
 FHIR administration of the foundation namespaces (`%ZHCMP.Portal.Health`, detail in doc/health-fhir.md). The gate on the menu is license feature
 `fhir` **and** the `HSLIB` namespace (`GET /license/features` -> `features.fhir` + `hslib`), never `healthShare`. Rules (first match wins):
@@ -153,7 +153,7 @@ FHIR administration of the foundation namespaces (`%ZHCMP.Portal.Health`, detail
 | **Audit of Health writes** | every successful non-GET `/fhir/*` call writes one `%ZHCMP.Data.AuditLog` row (category `health`, actor = user, target = namespace, message `METHOD <path after /fhir/>` plus `url=` of a created endpoint, `path=` of an export/import and `action=`), centrally in `Dispatch:HealthReply`. No request body, no patient data. Shown in `GET /sync/audit` like the interop lines |
 
 `GET /me` is unchanged (no new resource).
-## Interoperability phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry) and the HCMP audit log
+## Interoperability: EDI schemas, DICOM, PubSub, workflow, service registry, and the HCMP audit log
 
 | Request | Needs |
 |---|---|
@@ -165,7 +165,7 @@ FHIR administration of the foundation namespaces (`%ZHCMP.Portal.Health`, detail
 | `GET .../messages/:id` (now also carries the HL7 segment view `body.hl7` and the DICOM dataset `body.dicom`) | `HCMP_Messages` (unchanged) |
 | `GET /audit-log` (**HCMP audit log**: filters category, user, target, text, from, to; paged) | `HCMP_Security` |
 
-All phase 5 writes are audited like every other `/interop/*` write (category `interop`); they show in `GET /audit-log` and in the
+All these writes are audited like every other `/interop/*` write (category `interop`); they show in `GET /audit-log` and in the
 mirror page's `GET /sync/audit` (HCMP_Mirror). No new resource, so `GET /me` is unchanged.
 
 ## Remote instances (the instance rail)

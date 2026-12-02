@@ -1,4 +1,4 @@
-/// Health -> HealthShare registries (M18 phase 7, doc/health-fhir.md "HealthShare Hub / registries"). The product's pages HS.UI.Hub.*,
+/// Health -> HealthShare registries (doc/health-fhir.md "HealthShare Hub / registries"). The product's pages HS.UI.Hub.*,
 /// HS.UI.Registry.* and HS.UI.OIDRegistry* maintain a handful of registries in a foundation namespace (HS.Util.Installer.Foundation).
 /// Their page methods are ZEN client/server hybrids (instance methods, &js output), so HCMP does what the pages do underneath: the same
 /// persistent classes (HS.Facility.Config, HS.Data.OIDMap, HS.Registry.Service.*, ...), the same list queries (ZEN tablePane datasources),

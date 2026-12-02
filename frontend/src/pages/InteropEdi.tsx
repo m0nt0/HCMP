@@ -9,7 +9,7 @@ import { useApi, WithNs } from './interopBits'
 import { DeleteDialog, FormDialog } from './InteropAdmin'
 import { Section, pre } from './interopDefs'
 
-/// M18 phase 5: EDI schema browser (HL7 v2, X12, ASTM), HL7 / DICOM message views (also used by the Message Viewer) and the DICOM
+/// EDI schema browser (HL7 v2, X12, ASTM), HL7 / DICOM message views (also used by the Message Viewer) and the DICOM
 /// association contexts. Reads need HCMP_View, import / delete / DICOM edits HCMP_Config.
 
 const enc = encodeURIComponent

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the ObjectScript class %ZHCMP.Web.Assets from frontend/dist (doc/plan.md §15.11).
+"""Generate the ObjectScript class %ZHCMP.Web.Assets from frontend/dist.
 usage: gen-assets.py <dist-dir> <out.cls>. One base64 XData per file + a Manifest XData."""
 import base64, mimetypes, os, sys
 

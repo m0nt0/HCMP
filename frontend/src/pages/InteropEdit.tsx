@@ -8,7 +8,7 @@ import { ErrorBox, Field, H2, Loading } from './pageBits'
 import { errText } from './pageUtil'
 import { useApi } from './interopBits'
 
-/// M18 phase 2: editors of the production configuration (item, production settings, add, clone). The server (%ZHCMP.Portal.Interop.Config)
+/// editors of the production configuration (item, production settings, add, clone). The server (%ZHCMP.Portal.Interop.Config)
 /// owns the rules; the forms follow its setting metadata (type, min/max, value list, description) with the same typed controls as the config forms.
 
 export interface SettingMeta {

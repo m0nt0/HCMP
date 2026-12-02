@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { relativeTime } from '../lib/relativeTime'
 
-/// Small shared presentational pieces (redesign wave A). Every page should use these instead of
+/// Small shared presentational pieces. Every page should use these instead of
 /// hand-rolled badges/headers so the look stays in one place (styles: styles/tokens.css).
 
 /// Page title block: breadcrumb, serif title, optional description and a right-aligned action (e.g. the primary button).

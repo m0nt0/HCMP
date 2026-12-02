@@ -1,4 +1,4 @@
-# Health / FHIR server administration (M18 phase 6)
+# Health / FHIR server administration
 
 IRIS for Health 2026.3 has no ZEN page for FHIR administration: the FHIR Server Configuration SPA sits on the REST handlers
 `HS.FHIRServer.Management.REST.v1.*` (`Utils` = the logic, `impl` = the HTTP shell), `HS.FHIRServer.Installer`, `ServiceAdmin` and
@@ -76,7 +76,7 @@ The product's messages use the message domain `HSFHIRErr`, which is loaded in HS
 - The default endpoint URL the form proposes gets a suffix (`r4a`, `r4b`) when the product still holds a finished job record for the plain URL.
 - Resource memory: a fresh FHIR namespace plus endpoint grows a database by about 650 MB in seconds; on a Docker host with little memory use a small global buffer (the lab instance had `globals=0,0,300,0,0,0`).
 
-## Phase 7: HealthShare registries (`HS.UI.Hub.*`, `HS.UI.Registry.*`, `HS.UI.OIDRegistry*`)
+## HealthShare registries (`HS.UI.Hub.*`, `HS.UI.Registry.*`, `HS.UI.OIDRegistry*`)
 
 Licence feature `healthShare` (bit 5) and the HSLIB namespace (`%ZHCMP.Portal.HS:Licensed`; `GET /hs/info`; SPA `isEnabled(license, 'healthShare')`). The bit is 0 on the lab's Enterprise key (routes answer 403 "not licensed", the menu entries are hidden) and 1 on IRIS for Health **Community**, where `fhir` (bit 24) is 0 instead: each set of pages has its own gate, neither implies the other. Built and tested on a throwaway Community 2026.3 instance.
 

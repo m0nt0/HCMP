@@ -4,7 +4,7 @@ import { DataTable } from '../components/DataTable'
 import { ErrorBox, Field, Loading } from './pageBits'
 import { useApi } from './interopBits'
 
-/// Shared by the Health / FHIR pages (M18 phase 6): namespace + endpoint selection, job display. API: %ZHCMP.Portal.Health.
+/// Shared by the Health / FHIR pages: namespace + endpoint selection, job display. API: %ZHCMP.Portal.Health.
 
 export interface FhirNs {
   name: string

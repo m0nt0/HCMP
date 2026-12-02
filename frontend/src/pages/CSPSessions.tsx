@@ -18,7 +18,7 @@ interface CSPSession {
 }
 
 /// System Operations → Web Sessions. Backed by %CSP.Session:SessionInfo, same query the real
-/// portal's page uses (doc/plan.md M9); End Session calls the same $$DeleteSession^%SYS.cspServer
+/// portal's page uses; End Session calls the same $$DeleteSession^%SYS.cspServer
 /// entry point the real portal's button does.
 export function CSPSessionsPage() {
   const lockOperate = useLock('HCMP_Operate')

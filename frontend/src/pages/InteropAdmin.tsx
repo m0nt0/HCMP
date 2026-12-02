@@ -11,7 +11,7 @@ import { ErrorBox, Field, H2, Loading } from './pageBits'
 import { errText } from './pageUtil'
 import { useApi, WithNs } from './interopBits'
 
-/// M18 phase 2: credentials (HCMP_Security), system default settings and lookup tables (HCMP_Config).
+/// credentials (HCMP_Security), system default settings and lookup tables (HCMP_Config).
 
 const col = { display: 'flex', flexDirection: 'column', gap: 14 } as const
 const bar = { display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 } as const

@@ -1,4 +1,4 @@
-/// HCMP's own authorization (doc/authorization.md, doc/plan.md 15.16). ONE place: the Policy table below
+/// HCMP's own authorization (doc/authorization.md). ONE place: the Policy table below
 /// maps (method, url pattern) -> required IRIS resource; %ZHCMP.REST.Dispatch:OnPreDispatch calls Check before
 /// any handler runs. %All passes everything (IRIS resource checks). Resources/roles are created by
 /// %ZHCMP.Install:SetupSecurity.

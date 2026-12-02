@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Licensed 2-node mirror lab (doc/plan.md §12): hcmp-discovery (NODE1) + hcmp-node2 (NODE2),
+# Licensed 2-node mirror lab: hcmp-discovery (NODE1) + hcmp-node2 (NODE2),
 # each behind its own Web Gateway (52773 / 52774), mirror HCMPMIR, HCMP installed on both.
 # Needs: docker login containers.intersystems.com, and .iriskey/iris.key (ARM64 Ubuntu container key).
 # Throwaway lab: no durable %SYS, `docker rm -f` loses everything.
@@ -27,7 +27,7 @@ start_node() { # container hostname superserver-port gateway-name gateway-port g
 }
 start_node hcmp-discovery hcmp-discovery "-p 1972:1972" hcmp-webgateway 52773 scripts/webgateway
 start_node hcmp-node2 hcmp-node2 "" hcmp-webgateway2 52774 scripts/webgateway-node2
-# Spare, deliberately NOT mirrored: target for async join/promote tests (M16, tests/api/mirror_test.py)
+# Spare, deliberately NOT mirrored: target for async join/promote tests (tests/api/mirror_test.py)
 start_node hcmp-node3 hcmp-node3 "" hcmp-webgateway3 52775 scripts/webgateway-node3
 
 for c in hcmp-discovery hcmp-node2 hcmp-node3; do

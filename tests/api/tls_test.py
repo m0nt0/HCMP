@@ -1,4 +1,4 @@
-"""TLS lab tests (doc/plan.md 15.19): SSL mirror via the HCMP API, nodes over https with a verifying client SSL config,
+"""TLS lab tests: SSL mirror via the HCMP API, nodes over https with a verifying client SSL config,
 reinstall over https, auto-sync over https, SSL config + X.509 credential sync. Verified live, see 15.19.
 Usage: bash scripts/tls/lab-up.sh && python3 -I tests/api/tls_test.py      (fresh lab: no mirror yet; ~15 min incl. failover)
 Env: HCMP_T1/T2/T3 (http API bases, default :52801/2/3), TLS_NO_FAILOVER=1 to skip the failover/failback phase,

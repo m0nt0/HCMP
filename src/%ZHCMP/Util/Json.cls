@@ -1,5 +1,5 @@
 /// Conversion between %DynamicObject (REST payloads) and the legacy arrays the Security.*/
-/// Config.* CreateOne/ModifyOne/Get APIs use. Confirmed live in Phase 2 that CreateOne's array
+/// Config.* CreateOne/ModifyOne/Get APIs use. Confirmed live that CreateOne's array
 /// keys match each class's Create() formal parameter names exactly (e.g. Properties("Name"),
 /// Properties("Password"), Properties("Roles") for Security.Users).
 Class %ZHCMP.Util.Json Extends %RegisteredObject

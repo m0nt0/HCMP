@@ -10,7 +10,7 @@ import { WithNs } from './interopBits'
 import { type Ops, type Path, ClassInput, CompileErrors, DefListPage, Section, enc, errText, makeOps, pre, useDoc } from './interopDefs'
 import type { BNode } from './bplDiagram'
 
-/// Interoperability -> Record Maps (M18 phase 4; the record mapper): list, new map, editor for the record structure (type, separators,
+/// Interoperability -> Record Maps (the record mapper): list, new map, editor for the record structure (type, separators,
 /// terminator, fields with datatype and width, composites), save + compile, regenerate the object class, and a test parse of pasted sample
 /// data. Complex record maps (EnsLib.RecordMap.ComplexMap) are listed and shown read-only. The model is the generic node tree of the XData;
 /// the product's own model validates it on save.

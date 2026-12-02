@@ -7,7 +7,7 @@
 /// Key files only ever live in <mgr>/encryption/ (same single-location rule as Certificates): callers
 /// pass a bare file name, never a path. Passwords go in, never out; responses carry only key IDs,
 /// lengths, descriptions and administrator names — never key material. Node-specific by nature:
-/// never mirror-synced (doc/plan.md §6).
+/// never mirror-synced.
 Class %ZHCMP.Portal.Encryption Extends %RegisteredObject
 {
 

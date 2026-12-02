@@ -1,8 +1,8 @@
-/* HCMP design tokens — approved redesign (doc/plan.md "UI redesign wave A"). Brand base from the
+/* HCMP design tokens — approved redesign. Brand base from the
    original mockup (Ivory/Slate/warm grayscale), blue as the functional accent.
 
    Theme is applied via [data-theme] on <html> (set by ThemeProvider), not a nested wrapper —
-   this avoids the color-inheritance bug documented in doc/plan.md §11.3.
+   this avoids a color-inheritance bug with nested themed wrappers.
 
    Contrast (WCAG 2.x), computed:
    dark  : text F5F4ED/bg 141413 16.7, text-dim B5B3AB 8.8 (bg) 7.9 (surface), text-faint 9C9A92 6.5 / 5.9,

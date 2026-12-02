@@ -1,4 +1,4 @@
-/// Mirror → Nodes: registry of the other mirror members HCMP talks to (doc/plan.md §5, §9, §15.10).
+/// Mirror → Nodes: registry of the other mirror members HCMP talks to.
 /// The password is write-only: stored AES-encrypted (%ZHCMP.Util.Secrets), never in any projection,
 /// error text or audit message. A node counts as "installed" iff its /api/hcmp/health answers.
 Class %ZHCMP.Portal.Nodes Extends %RegisteredObject
@@ -25,7 +25,7 @@ ClassMethod Project(node As %ZHCMP.Data.Node) As %DynamicObject
 }
 
 /// Ready = HCMP answered the last test; NeedsInstall = the node answered but has no HCMP
-/// (M5 installs it via InstallHook); Unknown until the first test.
+/// (Install puts it there via InstallHook); Unknown until the first test.
 ClassMethod State(node As %ZHCMP.Data.Node) As %String
 {
     quit $SELECT(node.HCMPInstalled: "Ready", node.LastSeenUTC '= "": "NeedsInstall", 1: "Unknown")
@@ -195,7 +195,7 @@ ClassMethod Call(node As %ZHCMP.Data.Node, method As %String, path As %String, b
 }
 
 /// Test connection: GET /health with the node's credentials, then /sync/settings for its mirror role
-/// (a node whose HCMP predates M4 still counts as installed, role stays Unknown).
+/// (a node running an older HCMP still counts as installed, role stays Unknown).
 ClassMethod Test(id As %String, Output sc As %Status, quiet As %Boolean = 0) As %DynamicObject
 {
     set node = ##class(%ZHCMP.Data.Node).%OpenId(id)

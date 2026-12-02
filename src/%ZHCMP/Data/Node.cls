@@ -1,4 +1,4 @@
-/// One registered mirror-member node HCMP knows about. See doc/plan.md §5/§9.
+/// One registered mirror-member node HCMP knows about.
 /// Credential fields are write-only from the REST layer (never serialized back) — see
 /// %ZHCMP.Portal.Nodes for the JSON projection that enforces this.
 Class %ZHCMP.Data.Node Extends %Persistent

@@ -1,5 +1,5 @@
 /// Self-install of HCMP onto another IRIS node through the target's Atelier REST API
-/// (doc/plan.md section 15.4 / 15.11; Atelier only, no SSH). Call from the node that already has HCMP.
+/// (Atelier only, no SSH). Call from the node that already has HCMP.
 ///
 /// Stable API (used by the node registry):
 ///   Probe(baseUrl, user, password, .info) As %Status

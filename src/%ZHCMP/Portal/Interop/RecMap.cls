@@ -1,4 +1,4 @@
-/// Interoperability -> Record Mapper (M18 phase 4; EnsPortal.RecordMapper). A record map is a subclass of EnsLib.RecordMap.RecordMap whose XData
+/// Interoperability -> Record Mapper (EnsPortal.RecordMapper). A record map is a subclass of EnsLib.RecordMap.RecordMap whose XData
 /// `RecordMap` holds the record structure (EnsLib.RecordMap.Model.Record). The SPA edits it as a generic node tree (%ZHCMP.Portal.Interop.Xml);
 /// Save rebuilds the XML, reads it back through the model (validation = the product's own %ValidateObject), writes it with
 /// Model.Record:SaveToClass and compiles (old class put back on error). "Generate" regenerates the object class

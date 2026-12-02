@@ -1,6 +1,5 @@
 /// System Administration → Configuration → Namespaces. Backed by %SYS.Namespace / Config.Namespaces,
-/// the same classes doc/zIA.xml uses to back up/restore this category (confirmed live in Phase 0 —
-/// Config.Namespaces.Create/Delete are inherited from Config.CommonMultipleMethods).
+/// (confirmed live: Config.Namespaces.Create/Delete are inherited from Config.CommonMultipleMethods).
 Class %ZHCMP.Portal.Namespaces Extends %RegisteredObject
 {
 

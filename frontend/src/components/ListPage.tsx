@@ -7,7 +7,7 @@ import { PageHeader } from './ui'
 type State<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; rows: T[] }
 
 /// Generic read-only list page: fetches `apiPath` (expects a JSON array) and renders it as a
-/// table. Every M1/M2 portal-parity area (Namespaces, Users, Roles, Resources, Applications,
+/// table. Every portal-parity area (Namespaces, Users, Roles, Resources, Applications,
 /// SSL/TLS Configs, Databases, Processes, Task Manager) already has a working REST endpoint —
 /// this is the same table pattern the UI mockup's Namespaces page prototyped, generalized so
 /// each area is a thin config rather than a bespoke page. Create/edit forms are a follow-up.

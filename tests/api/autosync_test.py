@@ -1,9 +1,9 @@
-"""M6 ongoing auto-sync + SSL file replication tests (3-node lab, uses docker exec and a real failover).
+"""Ongoing auto-sync + SSL file replication tests (3-node lab, uses docker exec and a real failover).
 Usage: python3 -I tests/api/autosync_test.py      (HCMP_BASE = the mirror PRIMARY, default :52773; NODE1 must be primary)
 Env: HCMP_BACKUP / HCMP_ASYNC (default :52774 / :52775), HCMP_NODE2_HOST / HCMP_NODE3_HOST (how the primary reaches the
 other Web Gateways), HCMP_C1 / HCMP_C2 / HCMP_C3 (container names), AUTOSYNC_NO_FAILOVER=1 to skip the failover phase.
 AUTOSYNC_HTTPS=1: register the nodes over https (port 443, verifying client SSL config ZAutoClient with <mgr>/certs/ca.pem), see
-scripts/tls/lab-up.sh and doc/plan.md 15.19 (then HCMP_NODE2_HOST/HCMP_NODE3_HOST = hcmp-t2-gw / hcmp-t3-gw, C1/C2/C3 = hcmp-t1/2/3).
+scripts/tls/lab-up.sh (then HCMP_NODE2_HOST/HCMP_NODE3_HOST = hcmp-t2-gw / hcmp-t3-gw, C1/C2/C3 = hcmp-t1/2/3).
 Creates only ZAuto* objects and zauto* cert files and removes them from all three nodes. Ends with NODE1 primary, flag off."""
 import sys, os, json, time, subprocess, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

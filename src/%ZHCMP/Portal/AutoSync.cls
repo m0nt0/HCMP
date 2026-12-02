@@ -1,5 +1,5 @@
-/// Ongoing mirror-config sync (doc/plan.md §8.3, §15.12). While KeepMirrorConfigInSync is on, the mirror PRIMARY
-/// re-runs the M4 inventory/diff against every registered node in state Ready and applies every missing or
+/// Ongoing mirror-config sync. While KeepMirrorConfigInSync is on, the mirror PRIMARY
+/// re-runs the baseline inventory/diff against every registered node in state Ready and applies every missing or
 /// different item WITHOUT confirmation (that is the product requirement; the confirmation happens once, when the
 /// flag is switched on). Triggers: the %ZHCMP.Task.AutoSync scheduled task (poll, covers changes made outside HCMP)
 /// and Kick() (push right after an HCMP write, see %ZHCMP.REST.Dispatch:OnPostHTTP).

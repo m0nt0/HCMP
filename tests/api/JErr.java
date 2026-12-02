@@ -1,4 +1,4 @@
-// Used by m15_test.py (xDBC Error Log): makes a JDBC client hit a SQL error so IRIS records an xDBC
+// Used by misc_test.py (xDBC Error Log): makes a JDBC client hit a SQL error so IRIS records an xDBC
 // error. Run inside the IRIS container: java -cp <intersystems-jdbc jar> JErr.java
 import java.sql.*;
 

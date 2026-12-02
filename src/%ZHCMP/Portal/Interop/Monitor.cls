@@ -1,5 +1,5 @@
 /// Interoperability -> Queues, Jobs, Business Rules and Data Transformations (read-only lists; EnsPortal.Queues, EnsPortal.Jobs,
-/// EnsPortal.Rules, EnsPortal.DataTransformations). Phase 1 of M18; the editors for rules/DTL are phase 3.
+/// EnsPortal.Rules, EnsPortal.DataTransformations). The rule/DTL editors are %ZHCMP.Portal.Interop.Rules / Dtl.
 Class %ZHCMP.Portal.Interop.Monitor Extends %RegisteredObject
 {
 

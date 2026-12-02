@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build the frontend and load it INTO IRIS as the generated class %ZHCMP.Web.Assets (doc/plan.md
-# section 15.4 / 15.11); %ZHCMP.REST.Static serves it from the /hcmp web application. No files are
+# Build the frontend and load it INTO IRIS as the generated class %ZHCMP.Web.Assets; %ZHCMP.REST.Static serves it from the /hcmp web application. No files are
 # copied into the csp directory. Run scripts/load.sh first (it loads %ZHCMP.REST.Static/%ZHCMP.Install).
 set -euo pipefail
 

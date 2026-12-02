@@ -62,8 +62,7 @@ function costTone(cost: string | null): { bg: string; fg: string } {
   return { bg: 'var(--danger-soft)', fg: 'var(--danger)' }
 }
 
-/// Renders the text $SYSTEM.SQL.Explain() returns (doc/plan.md — same engine the stock
-/// Management Portal's Show Plan button uses) as colored, structured sections instead of a flat
+/// Renders the text $SYSTEM.SQL.Explain() returns as colored, structured sections instead of a flat
 /// <pre> block: the SQL itself, a cost badge, and each plan step — with the index/map name it
 /// reads called out — rather than a wall of plain text.
 export function PlanView({ plan }: { plan: string }) {

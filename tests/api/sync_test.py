@@ -1,4 +1,4 @@
-"""M4 node registry + baseline mirror-config sync tests.
+"""Node registry + baseline mirror-config sync tests.
 Usage: python3 -I tests/api/sync_test.py   (3-node lab; HCMP_BASE = the mirror PRIMARY, default :52773)
 Override HCMP_BACKUP / HCMP_ASYNC (default :52774 / :52775). HCMP_NODE2_HOST / HCMP_NODE3_HOST are the
 addresses the PRIMARY uses to reach the other members' Web Gateways (default: the lab's docker-network names).
@@ -120,7 +120,7 @@ def mk(label, base, path, body):
 mk("seed resource", PRIMARY, "/resources", {"Name": "ZSyncRes", "Description": "zsync", "PublicPermission": ""})
 mk("seed role", PRIMARY, "/roles", {"Name": "ZSyncRole", "Description": "zsync", "Resources": "ZSyncRes:RW"})
 mk("seed user", PRIMARY, "/users", {"Name": "zsyncuser", "Password": PW, "Roles": "ZSyncRole", "FullName": "ZSync"})
-mk("seed SSL config (no files: cert file copy is M6)", PRIMARY, "/ssl-configs", {"Name": "ZSyncSSL", "Description": "zsync", "Enabled": 1})
+mk("seed SSL config (no files: cert file copy is tested in autosync_test)", PRIMARY, "/ssl-configs", {"Name": "ZSyncSSL", "Description": "zsync", "Enabled": 1})
 mk("seed db", PRIMARY, "/databases", {"name": "ZSYNCDB", "directory": "/usr/irissys/mgr/zsyncdb/", "size": 1})
 mk("seed namespace", PRIMARY, "/namespaces", {"name": "ZSYNCNS", "globalsDatabase": "ZSYNCDB", "routinesDatabase": "ZSYNCDB"})
 mk("seed mapping", PRIMARY, "/mappings", {"type": "global", "namespace": "ZSYNCNS", "name": "ZSyncG", "database": "USER"})
@@ -136,7 +136,7 @@ mk("seed differing resource (async)", ASYNC, "/resources", {"Name": "ZSyncDiffRe
 c, inv1 = call(PRIMARY, "GET", "/sync/inventory")
 check("primary inventory", c == 200 and inv1["role"] == "Primary" and inv1["member"] == "NODE1" and inv1["items"], inv1 if c != 200 else c)
 cats = {i["category"] for i in inv1["items"]}
-check("inventory covers the plan §6 categories", cats >= {"resource", "role", "user", "webapp", "sslconfig", "database", "namespace", "mapglobal", "task"}, sorted(cats))
+check("inventory covers the mirror-relevant categories", cats >= {"resource", "role", "user", "webapp", "sslconfig", "database", "namespace", "mapglobal", "task"}, sorted(cats))
 check("every item has category/key/hash/payload", all(i.get("hash") and i.get("payload") and i.get("key") for i in inv1["items"]), "")
 k1 = items_by_key(inv1)
 check("seeded objects present", all(k in k1 for k in [("resource", "ZSyncRes"), ("role", "ZSyncRole"), ("user", "zsyncuser"), ("webapp", "/zsyncapp"),

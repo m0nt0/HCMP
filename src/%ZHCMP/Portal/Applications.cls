@@ -1,5 +1,5 @@
 /// Security → Applications (Web/Client/Privileged-routine/DocDB — all share Security.Applications;
-/// distinguish by the "type" field in the response). See doc/plan.md §6.
+/// distinguish by the "type" field in the response).
 Class %ZHCMP.Portal.Applications Extends %RegisteredObject
 {
 

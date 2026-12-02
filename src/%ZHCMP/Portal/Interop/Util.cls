@@ -1,4 +1,4 @@
-/// Interoperability (Ensemble engine) helpers shared by %ZHCMP.Portal.Interop.*, doc/interop-inventory.md (M18 phase 1).
+/// Interoperability (Ensemble engine) helpers shared by %ZHCMP.Portal.Interop.*.
 /// Every Interop method runs IN the selected namespace: the caller does `new $NAMESPACE` and then calls Enter, which checks the
 /// licence (feature `interoperability`, %LMF bit 1) and that the namespace exists and is interoperability-enabled.
 /// Errors that mean "no such namespace/production/message" contain the words "not found" (Dispatch turns them into 404),

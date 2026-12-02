@@ -1,4 +1,4 @@
-/// Interoperability -> Data Transformation (DTL) editor (M18 phase 3; EnsPortal.DTLEditor). The model is Ens.DTL.Transform, parsed from
+/// Interoperability -> Data Transformation (DTL) editor (EnsPortal.DTLEditor). The model is Ens.DTL.Transform, parsed from
 /// the class XData `DTL` (Ens.DTL.Compiler:ParseStream); the SPA edits it as a JSON tree and Save rebuilds the objects, writes the
 /// class (Ens.DTL.Utils:SaveDTLToClass) and COMPILES it. A compile error is a result ({saved:false, errors}); the old class is put
 /// back (Defs.Finish). Test calls the compiled class's Transform() on an input object and returns the target; nothing is saved.

@@ -1,4 +1,4 @@
-/// Interoperability -> Deployment (M18 phase 4; EnsPortal.Deployment*). Export builds a deployment package with
+/// Interoperability -> Deployment (EnsPortal.Deployment*). Export builds a deployment package with
 /// Ens.Deployment.Utils:CreateExportPackageFromProjectList (the production's classes you choose, optionally the production class and
 /// a settings document) and hands the XML back as text. Preview reads a pasted package (Ens.Deployment.Deploy:GetProjectContents) and says
 /// what it would add / replace / change, without touching anything. Apply runs Ens.Deployment.Deploy:DeployCode with a rollback package and

@@ -42,13 +42,13 @@ WRITES = [
     ("PUT", "/config-singleton/Journal", {}, "HCMP_Config"),
     ("POST", "/report-servers", {"name": "zt_probe"}, "HCMP_Config"),
     ("POST", "/sql", {"query": "SELECT 1"}, "HCMP_Operate"),
-    ("POST", "/interop/ZTNONE/productions/Zt.Prod/start", {}, "HCMP_Operate"),  # M18: namespace does not exist -> 404 once past the gate
+    ("POST", "/interop/ZTNONE/productions/Zt.Prod/start", {}, "HCMP_Operate"),  # namespace does not exist -> 404 once past the gate
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/stop", {}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/update", {}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/recover", {}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/productions/Zt.Prod/items/enabled", {"item": "x", "enabled": 0}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/messages/1/resend", {}, "HCMP_Operate"),
-    ("POST", "/interop/ZTNONE/rules", {"name": "Zt.R", "kind": "routing"}, "HCMP_Config"),  # M18 phase 3: rule/DTL editors
+    ("POST", "/interop/ZTNONE/rules", {"name": "Zt.R", "kind": "routing"}, "HCMP_Config"),  # rule/DTL editors
     ("PUT", "/interop/ZTNONE/rules/Zt.R", {}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/rules/Zt.R", None, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/rules/Zt.R/test", {"xml": "<a/>"}, "HCMP_Operate"),
@@ -56,7 +56,7 @@ WRITES = [
     ("PUT", "/interop/ZTNONE/dtls/Zt.D", {}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/dtls/Zt.D", None, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/dtls/Zt.D/test", {"xml": "<a/>"}, "HCMP_Operate"),
-    ("POST", "/interop/ZTNONE/bpls", {"name": "Zt.B"}, "HCMP_Config"),  # M18 phase 4: BPL, record maps, deployment
+    ("POST", "/interop/ZTNONE/bpls", {"name": "Zt.B"}, "HCMP_Config"),  # BPL, record maps, deployment
     ("PUT", "/interop/ZTNONE/bpls/Zt.B", {}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/bpls/Zt.B", None, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/recmaps", {"name": "Zt.M", "target": "Zt.T"}, "HCMP_Config"),
@@ -67,7 +67,7 @@ WRITES = [
     ("POST", "/interop/ZTNONE/deploy/export", {"production": "Zt.Prod"}, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/deploy/preview", {"xml": "<a/>"}, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/deploy/apply", {"xml": "<a/>"}, "HCMP_Config"),
-    # M18 phase 2: production editing / default settings / lookup tables = HCMP_Config, credentials = HCMP_Security (reads too), the rest HCMP_Operate
+    # production editing / default settings / lookup tables = HCMP_Config, credentials = HCMP_Security (reads too), the rest HCMP_Operate
     ("POST", "/interop/ZTNONE/config/Zt.Prod/items", {"name": "x", "className": "Zt.Cls"}, "HCMP_Config"),
     ("PUT", "/interop/ZTNONE/config/Zt.Prod/items/x", {}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/config/Zt.Prod/items/x", None, "HCMP_Config"),
@@ -91,7 +91,7 @@ WRITES = [
     ("POST", "/interop/ZTNONE/purge", {"types": ["log"], "keepDays": 1, "dryRun": True}, "HCMP_Operate"),
     ("POST", "/interop/ZTNONE/test", {"target": "x", "requestClass": "y"}, "HCMP_Operate"),
     ("GET", "/interop/ZTNONE/messages/1", None, "HCMP_Messages"),  # message bodies may hold patient data
-    # --- M18 phase 6: Health / FHIR (nothing here really runs: unknown namespace -> 404, bad name -> 400)
+    # --- Health / FHIR (nothing here really runs: unknown namespace -> 404, bad name -> 400)
     ("POST", "/fhir/namespaces", {"name": "1bad"}, "HCMP_Config"),
     ("POST", "/fhir/ZTNONE/endpoints", {}, "HCMP_Config"),
     ("PUT", "/fhir/ZTNONE/endpoints/1", {}, "HCMP_Config"),
@@ -107,7 +107,7 @@ WRITES = [
     ("POST", "/fhir/ZTNONE/endpoints/1/searchparams", {}, "HCMP_Config"),
     ("DELETE", "/fhir/ZTNONE/endpoints/1/searchparams/hcmp-patient-x", None, "HCMP_Config"),
     ("DELETE", "/fhir/ZTNONE/endpoints/1/transfers/1", None, "HCMP_Config"),
-    # --- M18 phase 7: HealthShare registries (unknown namespace -> 404 / licence -> 403, nothing really runs)
+    # --- HealthShare registries (unknown namespace -> 404 / licence -> 403, nothing really runs)
     ("POST", "/hs/namespaces", {"name": "1bad"}, "HCMP_Config"),
     ("POST", "/hs/ZTNONE/facilities", {}, "HCMP_Config"),
     ("PUT", "/hs/ZTNONE/facilities/X", {}, "HCMP_Config"),
@@ -118,7 +118,7 @@ WRITES = [
     ("POST", "/hs/ZTNONE/services", {}, "HCMP_Config"),
     ("POST", "/hs/ZTNONE/services/parse-url", {"url": "http://x"}, "HCMP_Config"),
     ("DELETE", "/hs/ZTNONE/xua/1", None, "HCMP_Config"),
-    # --- M18 phase 5 (EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log)
+    # --- EDI schemas, DICOM, PubSub, workflow, service registry, HCMP audit log
     ("POST", "/interop/ZTNONE/schemas/HL7/import", {"xml": "<Category name=\"ZT\"/>"}, "HCMP_Config"),
     ("DELETE", "/interop/ZTNONE/schemas/HL7/ZT", None, "HCMP_Config"),
     ("POST", "/interop/ZTNONE/dicom/associations", {"callingAET": "A", "calledAET": "B"}, "HCMP_Config"),
@@ -178,7 +178,7 @@ WRITES = [
 GETS_OPEN = ["/health", "/me", "/license/features"]
 GETS_VIEW = ["/processes", "/journals", "/users", "/roles", "/namespaces", "/databases", "/tasks", "/mirror/monitor", "/mirror/status",
              "/licensing/key", "/interop/namespaces", "/sql/cached-queries", "/audit/events", "/config-singleton/Journal", "/config-meta/Journal", "/system-logs",
-             "/fhir/info", "/fhir/namespaces", "/hs/info", "/hs/namespaces"]  # M18 phase 6 (Health/FHIR reads need HCMP_View)
+             "/fhir/info", "/fhir/namespaces", "/hs/info", "/hs/namespaces"]  # Health/FHIR reads need HCMP_View
 def NEEDS(p):
     return "HCMP_Security" if p.startswith("/encryption") else "HCMP_Mirror"
 
@@ -271,7 +271,7 @@ try:
     check("unmapped write route denied by default (even admin)", denied(c, r, "denied by default"), (c, r))
     c, r = call("OPTIONS", "/users", user=as_("zt_viewer"))
     check("OPTIONS not gated", c != 403, (c, r))
-    # M18 phase 5: reading schemas/DICOM/PubSub/workflow config/registry needs only HCMP_View; the read-only render POST too
+    # reading schemas/DICOM/PubSub/workflow config/registry needs only HCMP_View; the read-only render POST too
     for p in ("/interop/ZTNONE/schemas", "/interop/ZTNONE/schemas/HL7/2.5", "/interop/ZTNONE/dicom/associations", "/interop/ZTNONE/pubsub/domains",
               "/interop/ZTNONE/workflow/roles", "/interop/ZTNONE/workflow/users", "/interop/ZTNONE/registry/services"):
         c, r = call("GET", p, user=as_("zt_viewer"))

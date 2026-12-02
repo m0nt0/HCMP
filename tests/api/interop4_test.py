@@ -1,4 +1,4 @@
-"""M18 phase 4 (BPL editor, record mapper, deployment, audit of Interoperability writes) API tests against the tests/fixtures/HCMPDemo fixture.
+"""BPL editor, record mapper, deployment, audit of Interoperability writes: API tests against the tests/fixtures/HCMPDemo fixture.
 Usage: HCMP_CONTAINER=hcmp-interop bash tests/fixtures/load-interop-demo.sh
        HCMP_BASE=http://localhost:52786/api/hcmp python3 -I tests/api/interop4_test.py
 Creates and deletes HCMPDemo.ZtBP / HCMPDemo.ZtBP2 (business processes), HCMPDemo.RM.ZtMap (+ its object class HCMPDemo.RM.ZtRec), the

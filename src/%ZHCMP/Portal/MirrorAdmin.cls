@@ -1,4 +1,4 @@
-/// Mirror management (write side) — M16, doc/plan.md §15. Mirrors the calls the stock portal pages
+/// Mirror management (write side). Mirrors the calls the stock portal pages
 /// (%CSP.UI.Portal.Mirror.Create / JoinFailover / JoinAsync / EditFailover / EditAsync / Monitor /
 /// Dialog.*Remove*) make, all introspected and exercised live on IRIS for Health 2026.3.
 /// Topology-destroying actions (promote, demote, remove DB / member / configuration) refuse unless

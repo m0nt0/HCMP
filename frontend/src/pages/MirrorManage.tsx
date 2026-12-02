@@ -7,7 +7,7 @@ import { PageHeader, RowMenu, StatusPill, type Tone } from '../components/ui'
 import { useLock } from '../lib/authz'
 import { apiFetch } from '../lib/apiClient'
 
-// Mirror management (M16, doc/plan.md §15): Monitor + Setup pages over /api/hcmp/mirror/*.
+// Mirror management: Monitor + Setup pages over /api/hcmp/mirror/*.
 // Row keys are the SYS.Mirror query column names, passed through unchanged by the backend.
 
 interface Row {

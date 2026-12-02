@@ -1,4 +1,4 @@
-"""M18 phase 2 (Interoperability editing + operational tools) API tests against the tests/fixtures/HCMPDemo production.
+"""Interoperability editing + operational tools: API tests against the tests/fixtures/HCMPDemo production.
 Usage: HCMP_CONTAINER=hcmp-interop bash tests/fixtures/load-interop-demo.sh
        HCMP_CONTAINER=hcmp-interop HCMP_BASE=http://localhost:52786/api/hcmp python3 -I tests/api/interop2_test.py
 Needs `docker exec` on HCMP_CONTAINER (default hcmp-interop) to make Suspended messages (HCMPDemo.Util). Starts the production if needed,

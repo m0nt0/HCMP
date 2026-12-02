@@ -9,7 +9,7 @@ import { ErrorBox, Field, Loading } from './pageBits'
 import { useApi, WithNs } from './interopBits'
 import { type Ops, type Path, type TestIn, ClassInput, CompileErrors, DefListPage, RowTools, Section, TestInput, PropPicker, emptyTest, enc, errText, makeOps, pre, testBody, useDoc } from './interopDefs'
 
-/// Interoperability -> Business Rules (M18 phase 3): list, new rule, and the editor (rule sets > rules > when / otherwise > actions),
+/// Interoperability -> Business Rules: list, new rule, and the editor (rule sets > rules > when / otherwise > actions),
 /// save + compile with inline errors, and a test that evaluates the rule on a message without sending anything.
 
 type Json = Record<string, any> // biome-ignore lint: the rule tree is plain JSON, edited by path

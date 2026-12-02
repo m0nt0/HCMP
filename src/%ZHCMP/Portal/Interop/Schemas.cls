@@ -1,4 +1,4 @@
-/// Interoperability -> EDI schemas (HL7 v2, X12, ASTM; EnsLib.HL7.Schema, EnsLib.EDI.X12.Schema, EnsLib.EDI.ASTM.Schema), M18 phase 5.
+/// Interoperability -> EDI schemas (HL7 v2, X12, ASTM; EnsLib.HL7.Schema, EnsLib.EDI.X12.Schema, EnsLib.EDI.ASTM.Schema).
 /// Read: categories, message types / document structures, segments, data structures, the structure tree and the fields of an element.
 /// Write: import a custom schema (XML text, via the product's SchemaXML.Import), delete a custom category. Render: an HL7 message
 /// segment by segment against its DocType (also used by the Message Viewer). EDIFACT has no schema store of its own in 2026.3 (it

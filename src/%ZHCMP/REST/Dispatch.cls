@@ -1,6 +1,6 @@
 /// Root REST dispatch for the HCMP API. Every route just delegates to an %ZHCMP.Portal.* or
-/// %ZHCMP.Data.* class and writes its %DynamicObject/%DynamicArray result as JSON — see
-/// doc/plan.md §4 (backend is API-only; the SPA owns all rendering).
+/// %ZHCMP.Data.* class and writes its %DynamicObject/%DynamicArray result as JSON
+/// (backend is API-only; the SPA owns all rendering).
 Class %ZHCMP.REST.Dispatch Extends %CSP.REST
 {
 
@@ -109,7 +109,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <!-- Application names are themselves paths (e.g. "/csp/hcmptest"), which breaks a
      single :name path-segment route even URL-encoded: the gateway decodes %2F before
      routing, so it looks like extra path segments. Use a query param instead (confirmed
-     live in Phase 2: the :name path-segment version 404s on any name containing a slash). -->
+     live: the :name path-segment version 404s on any name containing a slash). -->
 <Route Url="/applications/detail" Method="GET" Call="ApplicationsGet"/>
 <Route Url="/applications/detail" Method="PUT" Call="ApplicationsModify"/>
 <Route Url="/applications/detail" Method="DELETE" Call="ApplicationsDelete"/>
@@ -201,7 +201,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
 <Route Url="/mirror/status" Method="GET" Call="MirrorStatus"/>
 
-<!-- M15 unblocked parity -->
+<!-- Encryption, MFT, IntegratedML, xDBC errors -->
 <Route Url="/encryption" Method="GET" Call="EncryptionStatus"/>
 <Route Url="/encryption/key-files" Method="POST" Call="EncryptionCreateKeyFile"/>
 <Route Url="/encryption/key-files/:file" Method="GET" Call="EncryptionKeyFile"/>
@@ -230,7 +230,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/licensing/key/upload" Method="POST" Call="LicensingKeyUpload"/>
 <Route Url="/licensing/key/validate" Method="POST" Call="LicensingKeyValidate"/>
 <Route Url="/licensing/key/activate" Method="POST" Call="LicensingKeyActivate"/>
-<!-- M16 mirror management -->
+<!-- mirror management -->
 <Route Url="/mirror/monitor" Method="GET" Call="MirrorMonitor"/>
 <Route Url="/mirror/config" Method="GET" Call="MirrorSettings"/>
 <Route Url="/mirror/config" Method="PUT" Call="MirrorModify"/>
@@ -258,7 +258,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mirror/demote" Method="POST" Call="MirrorDemote"/>
 <Route Url="/mirror/members/remove" Method="POST" Call="MirrorRemoveMember"/>
 <Route Url="/mirror/remove" Method="POST" Call="MirrorRemoveConfig"/>
-<!-- M4 node registry + sync -->
+<!-- node registry + baseline sync -->
 <Route Url="/remote/:id/(.*)" Method="GET" Call="RemoteProxy"/>
 <Route Url="/remote/:id/(.*)" Method="POST" Call="RemoteProxy"/>
 <Route Url="/remote/:id/(.*)" Method="PUT" Call="RemoteProxy"/>
@@ -281,15 +281,15 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sync/apply" Method="POST" Call="SyncApply"/>
 <Route Url="/sync/import" Method="POST" Call="SyncImport"/>
 <Route Url="/sync/audit" Method="GET" Call="SyncAudit"/>
-<!-- M6 auto-sync -->
+<!-- auto-sync -->
 <Route Url="/sync/hcmp-config" Method="POST" Call="SyncHcmpConfig"/>
 <Route Url="/sync/auto/status" Method="GET" Call="AutoStatus"/>
 <Route Url="/sync/auto/interval" Method="PUT" Call="AutoInterval"/>
 <Route Url="/sync/auto/run" Method="POST" Call="AutoRun"/>
-<!-- M5 self-install -->
+<!-- self-install -->
 <Route Url="/install/probe" Method="POST" Call="InstallProbe"/>
 <Route Url="/install/remote" Method="POST" Call="InstallRemote"/>
-<!-- M17 sharding -->
+<!-- sharding -->
 <Route Url="/sharding/status" Method="GET" Call="ShardingStatus"/>
 <Route Url="/sharding/enable" Method="POST" Call="ShardingEnable"/>
 <Route Url="/sharding/initialize" Method="POST" Call="ShardingInitialize"/>
@@ -301,7 +301,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sharding/settings" Method="PUT" Call="ShardingSetSettings"/>
 <Route Url="/sharding/tables" Method="GET" Call="ShardingTables"/>
 <Route Url="/sharding/table-details" Method="GET" Call="ShardingTableDetails"/>
-<!-- M18 phase 1: Interoperability (executed in the namespace in the URL; GET = HCMP_View, writes = HCMP_Operate, see Authz) -->
+<!-- Interoperability (executed in the namespace in the URL; GET = HCMP_View, writes = HCMP_Operate, see Authz) -->
 <Route Url="/interop/namespaces" Method="GET" Call="InteropNamespaces"/>
 <Route Url="/interop/enableable" Method="GET" Call="InteropEnableable"/>
 <Route Url="/interop/enable" Method="POST" Call="InteropEnable"/>
@@ -330,7 +330,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/dtls/:name/test" Method="POST" Call="IxDtlTest"/>
 <Route Url="/interop/:ns/props" Method="GET" Call="IxProps"/>
 <Route Url="/interop/:ns/classes" Method="GET" Call="IxClassSearch"/>
-<!-- M18 phase 4: BPL editor, record mapper, deployment -->
+<!-- BPL editor, record mapper, deployment -->
 <Route Url="/interop/:ns/bpls" Method="GET" Call="IxBplList"/>
 <Route Url="/interop/:ns/bpls" Method="POST" Call="IxBplCreate"/>
 <Route Url="/interop/:ns/bpls/:name" Method="GET" Call="IxBplGet"/>
@@ -346,7 +346,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/deploy/export" Method="POST" Call="IxDeployExport"/>
 <Route Url="/interop/:ns/deploy/preview" Method="POST" Call="IxDeployPreview"/>
 <Route Url="/interop/:ns/deploy/apply" Method="POST" Call="IxDeployApply"/>
-<!-- M18 phase 2: production editing (HCMP_Config), credentials (HCMP_Security), default settings + lookup tables (HCMP_Config), trace, suspended, purge, test (HCMP_Operate) -->
+<!-- production editing (HCMP_Config), credentials (HCMP_Security), default settings + lookup tables (HCMP_Config), trace, suspended, purge, test (HCMP_Operate) -->
 <Route Url="/interop/:ns/config/:name/classes/:type" Method="GET" Call="IxClasses"/>
 <Route Url="/interop/:ns/config/:name/settings" Method="GET" Call="IxProdSettings"/>
 <Route Url="/interop/:ns/config/:name/settings" Method="PUT" Call="IxProdSettingsSave"/>
@@ -382,7 +382,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/interop/:ns/test/class" Method="GET" Call="IxTestClass"/>
 <Route Url="/interop/:ns/test" Method="POST" Call="IxTest"/>
 
-<!-- M18 phase 6: Health / FHIR server administration (%ZHCMP.Portal.Health; reads HCMP_View, writes HCMP_Config, search tester HCMP_Messages, reindex HCMP_Operate, see Authz) -->
+<!-- Health / FHIR server administration (%ZHCMP.Portal.Health; reads HCMP_View, writes HCMP_Config, search tester HCMP_Messages, reindex HCMP_Operate, see Authz) -->
 <Route Url="/fhir/info" Method="GET" Call="HlInfo"/>
 <Route Url="/fhir/namespaces" Method="GET" Call="HlNamespaces"/>
 <Route Url="/fhir/namespaces" Method="POST" Call="HlNamespaceCreate"/>
@@ -413,7 +413,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/fhir/:ns/packages/upload" Method="POST" Call="HlPackageUpload"/>
 <Route Url="/fhir/:ns/packages/:id" Method="GET" Call="HlPackage"/>
 <Route Url="/fhir/:ns/packages/:id" Method="DELETE" Call="HlPackageDelete"/>
-<!-- M18 phase 7: HealthShare registries (%ZHCMP.Portal.HS; licence feature healthShare; reads HCMP_View, writes HCMP_Config, see Authz). The specific routes come first. -->
+<!-- HealthShare registries (%ZHCMP.Portal.HS; licence feature healthShare; reads HCMP_View, writes HCMP_Config, see Authz). The specific routes come first. -->
 <Route Url="/hs/info" Method="GET" Call="HsInfo"/>
 <Route Url="/hs/namespaces" Method="GET" Call="HsNamespaces"/>
 <Route Url="/hs/namespaces" Method="POST" Call="HsNamespaceCreate"/>
@@ -428,7 +428,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/hs/:ns/:kind/:id" Method="GET" Call="HsGet"/>
 <Route Url="/hs/:ns/:kind/:id" Method="PUT" Call="HsUpdate"/>
 <Route Url="/hs/:ns/:kind/:id" Method="DELETE" Call="HsDelete"/>
-<!-- M18 phase 5: EDI schemas, DICOM, PubSub, workflow, service registry (Authz: reads HCMP_View, config writes HCMP_Config, worklist HCMP_Operate) -->
+<!-- EDI schemas, DICOM, PubSub, workflow, service registry (Authz: reads HCMP_View, config writes HCMP_Config, worklist HCMP_Operate) -->
 <Route Url="/interop/:ns/schemas" Method="GET" Call="IxSchemas"/>
 <Route Url="/interop/:ns/schemas/render" Method="POST" Call="IxSchemaRender"/>
 <Route Url="/interop/:ns/schemas/:std/import" Method="POST" Call="IxSchemaImport"/>
@@ -1646,7 +1646,7 @@ ClassMethod MirrorStatus() As %Status
     quit $$$OK
 }
 
-// ---- M5 self-install (%ZHCMP.Install.Remote); the password is only passed through, never echoed ----
+// ---- self-install (%ZHCMP.Install.Remote); the password is only passed through, never echoed ----
 
 ClassMethod InstallProbe() As %Status
 {
@@ -1669,7 +1669,7 @@ ClassMethod InstallRemote() As %Status
     quit $$$OK
 }
 
-// ---- M15 unblocked parity ----
+// ---- Encryption, MFT, IntegratedML, xDBC errors ----
 
 ClassMethod EncryptionStatus() As %Status
 {
@@ -2212,7 +2212,7 @@ ClassMethod AutoRun() As %Status
     quit $$$OK
 }
 
-/// The one push hook (doc/plan.md §15.12): after a successful write in a mirror-relevant category, nudge auto-sync.
+/// The one push hook: after a successful write in a mirror-relevant category, nudge auto-sync.
 /// Kick() is a no-op unless the flag is on and this node is the primary, and never blocks or throws.
 ClassMethod OnPostHTTP() [ ServerOnly = 1 ]
 {
@@ -2298,7 +2298,7 @@ ClassMethod ShardingTableDetails() As %Status
     quit $$$OK
 }
 
-/// M18 phase 1: Interoperability handlers. Errors containing "not licensed" -> 403, "not found" -> 404, other -> 400.
+/// Interoperability handlers. Errors containing "not licensed" -> 403, "not found" -> 404, other -> 400.
 ClassMethod InteropReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
 {
     if $$$ISERR(sc) {
@@ -2313,7 +2313,7 @@ ClassMethod InteropReply(result, sc As %Status, okStatus As %String = "200 OK") 
     quit $$$OK
 }
 
-/// M18 phase 4: ONE audit line for every successful Interoperability write (any method but GET), from the request line alone:
+/// ONE audit line for every successful Interoperability write (any method but GET), from the request line alone:
 /// actor = user, target = namespace, message = "METHOD <path after the namespace>" (+ table for lookup tables, + the compile outcome
 /// of the class editors). The request BODY is never logged (credential passwords, message bodies, package XML stay out).
 ClassMethod InteropAudit(result) [ Private ]
@@ -2430,7 +2430,7 @@ ClassMethod InteropRules(ns As %String) As %Status
     quit ..InteropReply(result, sc)
 }
 
-// ---- M18 phase 2 handlers (%ZHCMP.Portal.Interop.Config / Admin / Ops); the gate is %ZHCMP.REST.Authz
+// ---- handlers (%ZHCMP.Portal.Interop.Config / Admin / Ops); the gate is %ZHCMP.REST.Authz
 
 ClassMethod IxClasses(ns As %String, name As %String, type As %String) As %Status
 {
@@ -2609,7 +2609,7 @@ ClassMethod IxTest(ns As %String) As %Status
     quit ..InteropReply(##class(%ZHCMP.Portal.Interop.Ops).Test(ns, ..Body(), .sc), sc)
 }
 
-// ---- M18 phase 3 handlers (%ZHCMP.Portal.Interop.Rules / Dtl): reads HCMP_View, writes HCMP_Config, tests HCMP_Operate (Authz);
+// ---- handlers (%ZHCMP.Portal.Interop.Rules / Dtl): reads HCMP_View, writes HCMP_Config, tests HCMP_Operate (Authz);
 // a test that reads an existing message body also needs HCMP_Messages, checked in TestAllowed.
 
 /// 0 + a 403 answer when the test input is an existing message and the caller lacks HCMP_Messages.
@@ -2682,7 +2682,7 @@ ClassMethod IxProps(ns As %String) As %Status
     quit ..InteropReply(##class(%ZHCMP.Portal.Interop.Defs).PropsIn(ns, %request.Get("class"), +%request.Get("depth", 3), .sc), sc)
 }
 
-// ---- M18 phase 4 handlers (%ZHCMP.Portal.Interop.Bpl / RecMap / Deploy): reads HCMP_View, writes HCMP_Config, record map test HCMP_Operate (Authz)
+// ---- handlers (%ZHCMP.Portal.Interop.Bpl / RecMap / Deploy): reads HCMP_View, writes HCMP_Config, record map test HCMP_Operate (Authz)
 
 ClassMethod IxBplList(ns As %String) As %Status
 {
@@ -2770,7 +2770,7 @@ ClassMethod InteropDTLs(ns As %String) As %Status
     quit ..InteropReply(result, sc)
 }
 
-// ---- M18 phase 6: Health / FHIR (%ZHCMP.Portal.Health). Errors "not licensed" -> 403, "not found" -> 404, other -> 400.
+// ---- Health / FHIR (%ZHCMP.Portal.Health). Errors "not licensed" -> 403, "not found" -> 404, other -> 400.
 
 ClassMethod HealthReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
 {
@@ -2962,7 +2962,7 @@ ClassMethod HlPackageDelete(ns As %String, id As %String) As %Status
     quit ..HealthReply(##class(%ZHCMP.Portal.Health).DeletePackage(ns, id, .sc), sc)
 }
 
-// ---- M18 phase 7: HealthShare registries (%ZHCMP.Portal.HS). Errors "not licensed" -> 403, "not found" -> 404, other -> 400.
+// ---- HealthShare registries (%ZHCMP.Portal.HS). Errors "not licensed" -> 403, "not found" -> 404, other -> 400.
 
 ClassMethod HsReply(result, sc As %Status, okStatus As %String = "200 OK") As %Status [ Private ]
 {
@@ -3084,7 +3084,7 @@ ClassMethod Reply(result, sc As %Status, okStatus As %String) [ Private ]
     write result.%ToJSON()
 }
 
-// ---- M18 phase 5 handlers (%ZHCMP.Portal.Interop.Schemas / Dicom / PubSub / Workflow / Registry); the gate is %ZHCMP.REST.Authz
+// ---- handlers (%ZHCMP.Portal.Interop.Schemas / Dicom / PubSub / Workflow / Registry); the gate is %ZHCMP.REST.Authz
 
 ClassMethod IxSchemas(ns As %String) As %Status
 {

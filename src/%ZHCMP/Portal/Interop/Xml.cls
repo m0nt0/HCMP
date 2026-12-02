@@ -1,4 +1,4 @@
-/// XML <-> JSON tree for the BPL and Record Map XData (M18 phase 4). Generic on purpose: the BPL / record map documents are edited
+/// XML <-> JSON tree for the BPL and Record Map XData. Generic on purpose: the BPL / record map documents are edited
 /// as {t: element name, a: {attributes}, x: text, c: [children]} so every activity (also ones the editor has no form for, and code
 /// blocks) survives a save unchanged; the product's own parser (Ens.BPL.Parser, EnsLib.RecordMap.Model.Record) validates the result.
 Class %ZHCMP.Portal.Interop.Xml Extends %RegisteredObject

@@ -1,4 +1,4 @@
-/// Health -> FHIR server administration (M18 phase 6, doc/health-fhir.md). IRIS for Health has no ZEN page for it: the 2026.3 FHIR Server
+/// Health -> FHIR server administration (doc/health-fhir.md). IRIS for Health has no ZEN page for it: the 2026.3 FHIR Server
 /// Configuration SPA sits on HS.FHIRServer.Management.REST.v1.* (Utils = the real logic) and HS.FHIRServer.Installer / ServiceAdmin; HCMP calls
 /// the same Utils/Installer methods, so validation, the background jobs (HSMOD.REST.Async) and the stored config are exactly the product's.
 /// A FHIR server lives in a "foundation" namespace (HS.Util.Installer.Foundation, row in HSLIB's HS_Util_Installer.ConfigItem). Like the Interop
@@ -12,7 +12,7 @@ Parameter Temp = "^IRIS.Temp.HCMPHealth";
 
 Parameter Utils = "HS.FHIRServer.Management.REST.v1.Utils";
 
-/// Gate of the Health menu (doc/plan.md 15.7): licence feature `fhir` (%LMF bit 24) AND the HSLIB namespace. Never `healthShare` (bit 5):
+/// Gate of the Health menu: licence feature `fhir` (%LMF bit 24) AND the HSLIB namespace. Never `healthShare` (bit 5):
 /// that bit is false on the IRIS for Health Enterprise key and true on Community.
 ClassMethod Licensed() As %Boolean
 {

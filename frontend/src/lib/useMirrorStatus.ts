@@ -19,7 +19,7 @@ type State =
   | { status: 'ready'; data: MirrorStatus }
 
 /// Backed by GET /mirror/status → %ZHCMP.Portal.Mirror.Status(), which is read-only detection
-/// only (doc/plan.md §7) — never writes mirror configuration.
+/// only — never writes mirror configuration.
 export function useMirrorStatus(): State {
   const [state, setState] = useState<State>({ status: 'loading' })
 

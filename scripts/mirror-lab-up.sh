@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 3-node mirror lab for the initial-copy tests (doc/plan.md 15.18): ${P}-c1 primary, ${P}-c2 failover backup,
+# 3-node mirror lab for the initial-copy tests: ${P}-c1 primary, ${P}-c2 failover backup,
 # ${P}-c3 async; gateways ${P}-cN-gw on host ports BASE_PORT..BASE_PORT+2. Mirror name COPYMIR, HCMP on all three.
 # SHARED=1 mounts one docker volume ${P}-share at /share on all three (stands in for an NFS share: tests/api/mirror_share_test.py).
 # Usage: [IRIS_TAG=2026.3] [PREFIX=hcmp] [BASE_PORT=52805] [SHARED=1] [KEY_DIR=/path/to/dir-with-iris.key] bash scripts/mirror-lab-up.sh

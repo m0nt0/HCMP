@@ -1,4 +1,4 @@
-/// Mirror -> initial copy of a newly mirrored database to the other members (doc/plan.md 15.18).
+/// Mirror -> initial copy of a newly mirrored database to the other members.
 /// On the primary a full online backup of just this database (Backup.Online.Run "F"; NEVER ExternalFreeze / SuspendWD: the
 /// write daemon is only paused briefly and internally, independent of the DB size). Every file of the backup directory
 /// (manifest included) is streamed in chunks to every other member found in the node registry (HCMP REST,

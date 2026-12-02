@@ -1,4 +1,4 @@
-"""M6 sync edge cases (task-ID conflicts, database-name conflicts, case, references, partial failure, unreachable node).
+"""Sync edge cases (task-ID conflicts, database-name conflicts, case, references, partial failure, unreachable node).
 Usage: python3 -I tests/api/sync_edge_test.py     (3-node lab, HCMP_BASE = the PRIMARY; flag may be on or off - uses preview/apply)
 Only ZAuto* objects / zauto* files; everything is removed from all three nodes. Containers: HCMP_C1/C2/C3."""
 import sys, os, json, subprocess, urllib.parse

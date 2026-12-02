@@ -1,4 +1,4 @@
-"""M17 sharding tests (doc/plan.md section 15.13). Needs the 2-container lab on docker network `hcmp`:
+"""Sharding tests. Needs the 2-container lab on docker network `hcmp`:
 hcmp-sh1 (gateway :52794, node 1 / cluster master) and hcmp-sh2 (gateway :52795), both with HCMP installed.
 Usage: python3 -I tests/api/sharding_test.py     (HCMP_BASE = sh1, HCMP_SH2 = sh2)
 Needs `docker` on PATH: enabling sharding requires an instance restart, so a fresh lab is restarted once.

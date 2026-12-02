@@ -1,4 +1,4 @@
-/// Interoperability -> Workflow (EnsLib.Workflow.*), M18 phase 5. Configuration (HCMP_Config): roles, users, role membership and tasks
+/// Interoperability -> Workflow (EnsLib.Workflow.*). Configuration (HCMP_Config): roles, users, role membership and tasks
 /// (list, create a task for a role, delete). Worklist (HCMP_Operate): the tasks of a workflow user and take / release / complete.
 /// Tasks normally come from business processes; creating one here is for operators and tests. Errors containing "not found" -> 404.
 Class %ZHCMP.Portal.Interop.Workflow Extends %RegisteredObject

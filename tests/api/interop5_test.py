@@ -1,4 +1,4 @@
-"""M18 phase 5 (EDI schemas, DICOM, Publish/Subscribe, workflow, service registry, HCMP audit log) API tests against tests/fixtures/HCMPDemo.
+"""EDI schemas, DICOM, Publish/Subscribe, workflow, service registry, HCMP audit log: API tests against tests/fixtures/HCMPDemo.
 Usage: HCMP_CONTAINER=hcmp-interop bash tests/fixtures/load-interop-demo.sh
        HCMP_BASE=http://localhost:52786/api/hcmp python3 -I tests/api/interop5_test.py
 Creates and deletes: the HL7 category ZT25 (tests/fixtures/zt-schema.xml), the DICOM association ZT5SCU->ZT5SCP, the PubSub domain zt5dom,

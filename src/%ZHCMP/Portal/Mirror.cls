@@ -1,6 +1,5 @@
 /// Mirror → Status. Read-only detection only — never writes mirror configuration.
-/// Class names confirmed live against IRIS 2026.1 in Phase 0 (doc/portal-inventory.md
-/// "Open item carried forward"). Works fine on a non-mirrored instance — the mirror-* calls
+/// Class names confirmed live against IRIS 2026.1. Works fine on a non-mirrored instance — the mirror-* calls
 /// simply report "not a member" rather than erroring.
 Class %ZHCMP.Portal.Mirror Extends %RegisteredObject
 {

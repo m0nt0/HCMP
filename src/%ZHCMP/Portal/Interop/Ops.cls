@@ -1,4 +1,4 @@
-/// Interoperability operational tools (M18 phase 2): visual trace data, suspended messages (resubmit, edit-and-resubmit, discard),
+/// Interoperability operational tools: visual trace data, suspended messages (resubmit, edit-and-resubmit, discard),
 /// purge of management data and the testing service. Every method runs in the selected namespace (NEW $NAMESPACE + Util:Enter).
 Class %ZHCMP.Portal.Interop.Ops Extends %RegisteredObject
 {

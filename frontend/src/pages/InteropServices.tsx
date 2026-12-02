@@ -10,7 +10,7 @@ import { useApi, WithNs } from './interopBits'
 import { DeleteDialog, FormDialog } from './InteropAdmin'
 import { Section } from './interopDefs'
 
-/// M18 phase 5: Publish/Subscribe, workflow (configuration + a user's worklist) and the external service registry.
+/// Publish/Subscribe, workflow (configuration + a user's worklist) and the external service registry.
 /// Configuration needs HCMP_Config (reads HCMP_View), the worklist HCMP_Operate.
 
 const enc = encodeURIComponent

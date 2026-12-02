@@ -9,7 +9,7 @@ import { ErrorBox, Field, Loading, Tabs } from './pageBits'
 import { useApi, WithNs } from './interopBits'
 import { type Ops, type Path, type TestIn, ClassInput, CompileErrors, DefListPage, PropPicker, RowTools, Section, TestInput, emptyTest, enc, errText, makeOps, pre, testBody, useDoc } from './interopDefs'
 
-/// Interoperability -> Data Transformations (M18 phase 3): list, new transformation, editor (actions as a tree, graphical
+/// Interoperability -> Data Transformations: list, new transformation, editor (actions as a tree, graphical
 /// source -> target mapping drawn with SVG), save + compile with inline errors, and a test on a message (nothing is stored).
 /// Code and SQL actions are shown read-only and kept as they are. Virtual document (HL7) property trees are not offered.
 
