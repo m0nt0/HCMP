@@ -71,7 +71,7 @@ HCMP creates no scheduled task.
 curl -u <username> http://<host>[:<port>]/api/hcmp/health
 ```
 
-The answer is JSON with `"status":"ok"` and `"hcmpVersion":"0.5.0"`. A 404 means the gateway does not forward `/api` to this instance;
+The answer is JSON with `"status":"ok"` and `"hcmpVersion":"0.5.1"`. A 404 means the gateway does not forward `/api` to this instance;
 a 401 means the user or password is wrong.
 
 ## 4. Several instances and mirrors
