@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="hcmp.ZPM">
+    <Module>
+      <Name>hcmp</Name>
+      <Version>0.5.0</Version>
+      <Description>HCMP, HardCore Management Portal: a modern management portal for InterSystems IRIS with multi-instance management and mirror configuration sync.</Description>
+      <Keywords>management portal,mirror,administration,interoperability,fhir</Keywords>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <!-- Installs into %SYS only: it creates database/namespace HCMP and maps package %ZHCMP to every namespace through %ALL. -->
+      <SystemRequirements Version=">=2024.1" SYSNamespace="1"/>
+      <!-- Loaded and compiled from preload/ first: its projection creates database HCMP and the %ALL mappings, so %ZHCMP lands there. -->
+      <Resource Name="HCMPBoot.Install.CLS" Preload="true"/>
+      <!-- Includes %ZHCMP.Web.Assets, the built frontend, committed by .github/workflows/frontend-assets.yml. -->
+      <Resource Name="%ZHCMP.PKG"/>
+      <!-- OnConfigureComponent runs %ZHCMP.Install:Setup; OnUnconfigureComponent runs %ZHCMP.Install:Uninstall (-purge deletes the data). -->
+      <InstallerClass>HCMPBoot.Install</InstallerClass>
+    </Module>
+  </Document>
+</Export>

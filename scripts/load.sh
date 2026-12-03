@@ -10,7 +10,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 docker exec -u root "$CONTAINER" rm -rf /tmp/hcmp-src
 docker cp "$REPO_ROOT/src/%ZHCMP" "$CONTAINER:/tmp/hcmp-src"
-docker cp "$REPO_ROOT/src/HCMPBoot/Install.cls" "$CONTAINER:/tmp/HCMPBoot.Install.cls"
+docker cp "$REPO_ROOT/preload/HCMPBoot/Install.cls" "$CONTAINER:/tmp/HCMPBoot.Install.cls"
 docker exec -u root "$CONTAINER" chown -R irisowner:irisowner /tmp/hcmp-src /tmp/HCMPBoot.Install.cls
 
 docker exec -i "$CONTAINER" iris session iris -U %SYS <<'EOF'

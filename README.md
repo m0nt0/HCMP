@@ -99,6 +99,13 @@ iris session <INSTANCE> -U %SYS
 %SYS> do ##class(Security.Users).AddRoles("<username>","HCMP_Administrator")
 ```
 
+Or with the [InterSystems Package Manager](https://github.com/intersystems/ipm) (0.10.10 or later), in `%SYS`:
+
+```
+%SYS> zpm "load /path/to/HCMP"        // a clone of this repository
+%SYS> zpm "uninstall hcmp"            // later: removes it again (-purge also deletes its data)
+```
+
 Open `http://<host>:<port>/hcmp/` and sign in. The full guide, including upgrade, uninstall and mirrors, is in
 [doc/install-guide.md](doc/install-guide.md).
 
@@ -130,11 +137,12 @@ Day-to-day development (lab containers, loading the sources, deploying the front
 
 ```
 src/%ZHCMP/       ObjectScript: REST API, portal logic, data, install
-src/HCMPBoot/     Bootstrap class of the single-XML installer
+preload/HCMPBoot/ Bootstrap class of the installer (XML and IPM)
 frontend/         React + TypeScript single-page application
 scripts/          Build, load, deploy and lab scripts
 tests/api/        End-to-end API tests against running instances
 doc/              Documentation
+module.xml        IPM module definition
 ```
 
 ## License
