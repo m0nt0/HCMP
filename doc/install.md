@@ -15,12 +15,30 @@ HCMP never writes into a system database and adds no mapping to any namespace yo
 
 ## How the single XML bootstraps
 A `%ZHCMP` class loaded before the `%ALL` mappings exist would be saved into IRISSYS, so `HCMP.xml` contains ONE class in an unmapped
-package, `HCMPBoot.Install` (source: `src/HCMPBoot/Install.cls`), whose `XData Payload` carries the real export of all `%ZHCMP`
+package, `HCMPBoot.Install` (source: `preload/HCMPBoot/Install.cls`), whose `XData Payload` carries the real export of all `%ZHCMP`
 classes (base64). Compiling it (the `Load`, or Atelier `action/compile`) runs its projection: (1) creates database/resource/namespace/
 `%ALL` + 3 mappings if missing (idempotent), (2) a helper process loads + compiles the payload (it lands in database `HCMP`) and runs
 `%ZHCMP.Install:Setup`, while the load waits for it and reports its errors, (3) a background job deletes `HCMPBoot.Install` from
 IRISSYS a few seconds after the load returns. `%ZHCMP.Install.Boot` rebuilds that class (template kept in `^%ZHCMP.Boot`) for the
 remote install and for `scripts/build-installer.sh`.
+
+## The IPM module
+`module.xml` (repository root) packages the same pieces for IPM 0.10.10+, installed in `%SYS` (`SystemRequirements SYSNamespace="1"`):
+- `preload/HCMPBoot/Install.cls` is a `Preload` resource: IPM imports and compiles `preload/` in the Initialize phase, before it loads
+  anything else, so the projection creates database, namespace and `%ALL` mappings first and `%ZHCMP.PKG` (from `src/`) then lands in
+  database `HCMP`. Its payload is empty, so the projection only does the infrastructure.
+- Under IPM the bootstrap class is also the module's `InstallerClass` and does **not** delete itself (`UnderIPM()` looks for an
+  `%IPM.*` frame on the stack). IPM calls `OnConfigureComponent` in the Activate phase (install and upgrade: `%ZHCMP.Install:Setup`)
+  and `OnUnconfigureComponent` on uninstall (`%ZHCMP.Install:Uninstall`; `-purge` -> `Uninstall(1)`). IPM then deletes the classes
+  it still finds, including `HCMPBoot.Install`.
+- IPM cannot run npm, so the built frontend is committed as `src/%ZHCMP/Web/Assets.cls`. The GitHub workflow
+  `.github/workflows/frontend-assets.yml` rebuilds it on every push to `main` that touches `frontend/` and commits it when it changed.
+  On other branches the class may be missing or stale: `scripts/deploy-frontend.sh` loads a fresh one into a lab container.
+- Publishing: bump `<Version>` in `module.xml` together with `%ZHCMP.Install` `Version`, tag the release, and publish it on Open Exchange
+  with "Publish in Package manager".
+
+Tested with IPM 0.10.10 on IRIS for Health Community 2026.3: install, upgrade over an existing install (node key and audit log kept),
+uninstall, reinstall on the kept files, uninstall with `-purge`; the API tests crud, authz and lang pass on the IPM install.
 
 ## Prerequisites
 - InterSystems IRIS / IRIS for Health **2024.1 or later** (tested on IRIS for Health 2024.1.7.1007.0, 2025.1.6.814.0, 2025.3.0.226.0 and 2026.3.0.212.0). Where the product API differs between them, HCMP adapts to what the instance offers (`%ZHCMP.Util.Compat` for columns/properties a version lacks; paging by `TOP` + `%VID`, since `LIMIT/OFFSET` exists only from 2025.1). Version limits: on 2024.1 the FHIR server administration (Health) answers "needs 2025.1 or later" (that version has only the older `HS.FHIRServer.Config.REST.v1` API), and before 2025.1 a backup cannot create an empty copy of a database that was made mirrored after creation (use the initial copy); before 2025.3 there is no IRISSECURITY encryption option; a few details exist only on 2026.x (e.g. field descriptions of the standard HL7 schemas, the `search_filtering` FHIR setting, per-namespace `%EnsRole_*` roles, the `%Development_CodeModify` resource).
@@ -32,7 +50,7 @@ remote install and for `scripts/build-installer.sh`.
 
 ## Build the XML (developers)
 `scripts/build-installer.sh` -> `dist/HCMP.xml` (git-ignored) and prints its sha256. It builds the frontend, generates
-`%ZHCMP.Web.Assets`, imports `src/HCMPBoot` (infrastructure only) and `src/%ZHCMP` + the assets into a throwaway IRIS container,
+`%ZHCMP.Web.Assets`, imports `preload/HCMPBoot` (infrastructure only) and `src/%ZHCMP` + the assets into a throwaway IRIS container,
 compiles, lets `%ZHCMP.Install.Boot` embed an `ExportPackage("%ZHCMP")` in the bootstrap class and exports that ONE class
 (IRIS writes the XML itself, so it is exactly loadable). Env: `HCMP_IMAGE`,
 `HCMP_KEY_DIR` (folder with `iris.key`), `SKIP_FRONTEND=1`.
@@ -71,7 +89,7 @@ Uninstall removes the three `%ALL` mappings, `%ALL` itself only if HCMP created 
 log) stay, and a later install finds and reuses them.
 
 ## Dev loop
-`scripts/load.sh` (sources `src/%ZHCMP` -> container; first loads `src/HCMPBoot/Install.cls`, whose empty payload only ensures the
+`scripts/load.sh` (sources `src/%ZHCMP` -> container; first loads `preload/HCMPBoot/Install.cls`, whose empty payload only ensures the
 infrastructure, then imports the classes into database `HCMP`) and `scripts/deploy-frontend.sh` (SPA -> `%ZHCMP.Web.Assets`) still work and are what
 `scripts/lab-up.sh` uses. Test: `python3 -I tests/api/installer_test.py` (needs a bare instance, see the file header).
 

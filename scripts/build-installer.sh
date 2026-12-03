@@ -23,7 +23,7 @@ docker exec "$C" iris qlist | grep -q running
 docker exec -u root "$C" mkdir -p /tmp/b/src /tmp/b/out
 docker cp "$REPO_ROOT/src/%ZHCMP/." "$C:/tmp/b/src"
 docker cp "$TMP/%ZHCMP.Web.Assets.cls" "$C:/tmp/b/src/"
-docker cp "$REPO_ROOT/src/HCMPBoot/Install.cls" "$C:/tmp/b/HCMPBoot.Install.cls"
+docker cp "$REPO_ROOT/preload/HCMPBoot/Install.cls" "$C:/tmp/b/HCMPBoot.Install.cls"
 docker exec -u root "$C" chown -R irisowner:irisowner /tmp/b
 # 1. The build instance is set up like a dev instance (bootstrap with an empty payload = infrastructure + installer template, then the
 # %ZHCMP sources, which land in the database HCMP). Compile only (no Setup): the build instance is not the target.

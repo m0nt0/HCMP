@@ -13,7 +13,7 @@ How HCMP is built, for people who work on its code. Installing it is in `install
 | Portal logic | `src/%ZHCMP/Portal/` | One class per area (Users, Databases, Mirror, Interop.*, Health, ...). Each calls the same product APIs the stock Management Portal uses (`Security.*`, `Config.*`, `SYS.*`, `Ens.*`, `HS.*`), so validation and side effects are the product's own. |
 | Data | `src/%ZHCMP/Data/` | `Node` (registered instances, passwords encrypted), `Settings` (singleton), `AuditLog` (append-only). |
 | Utilities | `src/%ZHCMP/Util/` | `Secrets` (AES-256 with the node key `<mgr>/hcmp-node.key`), `Json` (dynamic objects to and from the arrays the `Config.*` APIs take), `Compat` (differences between IRIS versions). |
-| Install | `src/HCMPBoot/`, `src/%ZHCMP/Install*` | The single-XML bootstrap, `Setup`/`Uninstall`, and the remote install through Atelier. |
+| Install | `preload/HCMPBoot/`, `src/%ZHCMP/Install*`, `module.xml` | The single-XML bootstrap, `Setup`/`Uninstall`, and the remote install through Atelier. |
 
 Everything lives in database `HCMP`, reached from every namespace through three `%ALL` mappings; HCMP writes nothing into a
 system database. Details: `install.md`.

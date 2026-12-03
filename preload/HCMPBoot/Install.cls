@@ -8,6 +8,8 @@
 ///      lands in the database HCMP) and runs %ZHCMP.Install:Setup; this compile waits for it
 ///   4. a background job deletes this class again, so IRISSYS holds nothing of HCMP.
 /// With an empty payload (the repo copy, scripts/load.sh) only steps 1, 2 and 4 happen.
+/// Under IPM (module.xml) this class is also the module's InstallerClass: it is compiled from preload/ before %ZHCMP is loaded,
+/// stays (step 4 is skipped) and IPM calls OnConfigureComponent (install, upgrade: Setup) and OnUnconfigureComponent (uninstall).
 Class HCMPBoot.Install Extends %Projection.AbstractProjection
 {
 
@@ -43,7 +45,8 @@ ClassMethod Run() As %Status
     set sc = ^IRIS.Temp.HCMPBoot("sc")
     kill ^IRIS.Temp.HCMPBoot
     // this compile is still in progress: another job waits for it to end, then deletes this class
-    if $$$ISOK(sc) { job ..Cleanup()::5 }
+    // under IPM this class is the module's InstallerClass and must stay: IPM deletes it on uninstall
+    if $$$ISOK(sc), '..UnderIPM() { job ..Cleanup()::5 }
     quit sc
 }
 
@@ -139,6 +142,37 @@ ClassMethod StoreTemplate()
         quit:($extract(line, 1, 13) = "XData Payload")
         set ^%ZHCMP.Boot($increment(^%ZHCMP.Boot)) = line
     }
+}
+
+/// 1 when this code runs inside an IPM (zpm) lifecycle phase.
+ClassMethod UnderIPM() As %Boolean
+{
+    for i = $stack(-1):-1:1 { return:($stack(i, "PLACE") [ "%IPM.") 1 }
+    quit 0
+}
+
+/// IPM hook (Activate phase, install and upgrade): web applications, roles, resources, files.
+ClassMethod OnConfigureComponent(pNamespace As %String, pVerbose As %Boolean = 0, ByRef pVars) As %Status
+{
+    quit $classmethod("%ZHCMP.Install", "Setup", pVerbose)
+}
+
+/// IPM hook (zpm "uninstall hcmp"): removes what Setup and EnsureInfra created; with -purge also mgr/hcmp/ and the node key.
+ClassMethod OnUnconfigureComponent(pNamespace As %String, pVerbose As %Boolean = 0, pPurge As %Boolean = 0, ByRef pVars) As %Status
+{
+    quit:'##class(%Dictionary.CompiledClass).%ExistsId("%ZHCMP.Install") $$$OK
+    // zpm "uninstall hcmp -purge" sets pVars("Purge"); IPM itself only passes pParams("Configure","Purge") as pPurge
+    quit $classmethod("%ZHCMP.Install", "Uninstall", ''pPurge || ''$get(pVars("Purge")))
+}
+
+ClassMethod OnInstallComponent(args...) As %Status
+{
+    quit $$$OK
+}
+
+ClassMethod OnUnInstallComponent(args...) As %Status
+{
+    quit $$$OK
 }
 
 /// Background job: deletes this class (and its routines) once the compile that started it is over.

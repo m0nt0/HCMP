@@ -1,0 +1,55 @@
+# IPM installs HCMP straight from this repository and cannot run npm, so the built frontend must be committed as the class
+# %ZHCMP.Web.Assets (src/%ZHCMP/Web/Assets.cls). This workflow rebuilds it whenever the frontend changes on main.
+name: Frontend assets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "scripts/gen-assets.py"
+      - ".github/workflows/frontend-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frontend-assets
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          for t in scripts/*.test.mjs; do node "$t"; done
+
+      - name: Generate %ZHCMP.Web.Assets
+        run: |
+          mkdir -p "src/%ZHCMP/Web"
+          python3 scripts/gen-assets.py frontend/dist "src/%ZHCMP/Web/Assets.cls"
+
+      - name: Commit if it changed
+        run: |
+          git add "src/%ZHCMP/Web/Assets.cls"
+          if git diff --cached --quiet; then
+            echo "Assets unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Rebuild %ZHCMP.Web.Assets from frontend ${GITHUB_SHA::7}"
+          git push

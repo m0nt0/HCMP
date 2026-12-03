@@ -31,6 +31,15 @@ shasum -a 256 HCMP.xml        # Linux: sha256sum HCMP.xml
    ```
 
    The load takes a few seconds and ends with `Load finished successfully.` Any error is printed in the same session.
+
+   **Or with IPM (InterSystems Package Manager) 0.10.10 or later**, instead of steps 1 and 2, in `%SYS`:
+
+   ```
+   %SYS> zpm "load /path/to/HCMP-checkout"       // from a clone of the repository
+   %SYS> zpm "install hcmp"                      // from the package registry, once HCMP is published there
+   ```
+
+   HCMP must be installed in `%SYS` (the module requires it). The result is the same as with the XML.
 3. Give the people who will use HCMP one of its roles (they keep their own IRIS password):
 
    ```
@@ -82,7 +91,7 @@ a 401 means the user or password is wrong.
 ## 5. Upgrade
 
 Load the newer `HCMP.xml` the same way. Web applications, roles and resources are brought back to their definition; the node key,
-registered instances, settings and audit log are kept.
+registered instances, settings and audit log are kept. With IPM: `zpm "install hcmp"` (or `zpm "load ..."`) of the newer version.
 
 ## 6. Uninstall
 
@@ -92,6 +101,13 @@ registered instances, settings and audit log are kept.
 ```
 
 Without the `1`, the files in `<mgr>/hcmp/` stay and a later install reuses them.
+
+Installed with IPM, use IPM instead: it runs the same `Uninstall` and then removes the module.
+
+```
+%SYS> zpm "uninstall hcmp"            // files kept, like Uninstall()
+%SYS> zpm "uninstall hcmp -purge"     // also deletes <mgr>/hcmp/ and the node key, like Uninstall(1)
+```
 
 ## 7. Troubleshooting
 
