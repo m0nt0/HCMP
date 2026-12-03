@@ -3,7 +3,7 @@
   <Document name="hcmp.ZPM">
     <Module>
       <Name>hcmp</Name>
-      <Version>0.5.0</Version>
+      <Version>0.5.1</Version>
       <Description>HCMP, HardCore Management Portal: a modern management portal for InterSystems IRIS with multi-instance management and mirror configuration sync.</Description>
       <Keywords>management portal,mirror,administration,interoperability,fhir</Keywords>
       <Packaging>module</Packaging>

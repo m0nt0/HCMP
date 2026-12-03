@@ -151,5 +151,5 @@ GPL-3.0, see [LICENSE](LICENSE).
 
 ## Status
 
-Version 0.5.0. HCMP is an independent project and is not affiliated with or endorsed by InterSystems Corporation.
+Version 0.5.1. HCMP is an independent project and is not affiliated with or endorsed by InterSystems Corporation.
 InterSystems IRIS and HealthShare are trademarks of InterSystems Corporation.
