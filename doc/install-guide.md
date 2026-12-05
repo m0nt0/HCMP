@@ -39,7 +39,7 @@ shasum -a 256 HCMP.xml        # Linux: sha256sum HCMP.xml
    %SYS> zpm "install hcmp"                      // from the package registry, once HCMP is published there
    ```
 
-   HCMP must be installed in `%SYS` (the module requires it). The result is the same as with the XML.
+   `%SYS` is recommended, but any namespace works (e.g. `USER`): HCMP always lands in its own database and namespace `HCMP`. The result is the same as with the XML.
 3. Give the people who will use HCMP one of its roles (they keep their own IRIS password):
 
    ```

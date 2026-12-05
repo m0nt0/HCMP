@@ -1,0 +1,2 @@
+# shell scripts must keep LF on Windows checkouts too (core.autocrlf=true would break bash)
+*.sh text eol=lf

@@ -99,7 +99,7 @@ iris session <INSTANCE> -U %SYS
 %SYS> do ##class(Security.Users).AddRoles("<username>","HCMP_Administrator")
 ```
 
-Or with the [InterSystems Package Manager](https://github.com/intersystems/ipm) (0.10.10 or later), in `%SYS`:
+Or with the [InterSystems Package Manager](https://github.com/intersystems/ipm) (0.10.10 or later), from `%SYS` or any other namespace:
 
 ```
 %SYS> zpm "load /path/to/HCMP"        // a clone of this repository

@@ -8,8 +8,8 @@
       <Keywords>management portal,mirror,administration,interoperability,fhir</Keywords>
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
-      <!-- Installs into %SYS only: it creates database/namespace HCMP and maps package %ZHCMP to every namespace through %ALL. -->
-      <SystemRequirements Version=">=2024.1" SYSNamespace="1"/>
+      <!-- Installable from any namespace: it creates database/namespace HCMP and maps package %ZHCMP to every namespace through %ALL. -->
+      <SystemRequirements Version=">=2024.1"/>
       <!-- Loaded and compiled from preload/ first: its projection creates database HCMP and the %ALL mappings, so %ZHCMP lands there. -->
       <Resource Name="HCMPBoot.Install.CLS" Preload="true"/>
       <!-- Includes %ZHCMP.Web.Assets, the built frontend, committed by .github/workflows/frontend-assets.yml. -->
