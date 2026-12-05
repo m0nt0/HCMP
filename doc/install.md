@@ -23,7 +23,7 @@ IRISSYS a few seconds after the load returns. `%ZHCMP.Install.Boot` rebuilds tha
 remote install and for `scripts/build-installer.sh`.
 
 ## The IPM module
-`module.xml` (repository root) packages the same pieces for IPM 0.10.10+, installed in `%SYS` (`SystemRequirements SYSNamespace="1"`):
+`module.xml` (repository root) packages the same pieces for IPM 0.10.10+, installable from any namespace (`%SYS` recommended; the bootstrap works in the namespace it was compiled in and switches to `%SYS` itself):
 - `preload/HCMPBoot/Install.cls` is a `Preload` resource: IPM imports and compiles `preload/` in the Initialize phase, before it loads
   anything else, so the projection creates database, namespace and `%ALL` mappings first and `%ZHCMP.PKG` (from `src/`) then lands in
   database `HCMP`. Its payload is empty, so the projection only does the infrastructure.
@@ -54,6 +54,8 @@ uninstall, reinstall on the kept files, uninstall with `-purge`; the API tests c
 compiles, lets `%ZHCMP.Install.Boot` embed an `ExportPackage("%ZHCMP")` in the bootstrap class and exports that ONE class
 (IRIS writes the XML itself, so it is exactly loadable). Env: `HCMP_IMAGE`,
 `HCMP_KEY_DIR` (folder with `iris.key`), `SKIP_FRONTEND=1`.
+Needs bash, Docker, Node.js and Python 3. On Windows run it from Git Bash (installed with Git for Windows) or WSL, with Docker
+Desktop running; `cmd` and PowerShell cannot run it.
 
 ## Install
 ```

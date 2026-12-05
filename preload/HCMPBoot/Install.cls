@@ -1,7 +1,7 @@
 /// Bootstrap of HCMP, the ONLY class in dist/HCMP.xml (scripts/build-installer.sh). HCMP itself lives in package %ZHCMP, stored in the
 /// database HCMP and visible from every namespace through three mappings in the pseudo-namespace %ALL. Loading a %ZHCMP class before
 /// those mappings exist would write it into IRISSYS, so this class (package HCMPBoot is NOT mapped, its routines do not match %ZHCMP*)
-/// creates them first. Compiling it (do $SYSTEM.OBJ.Load("HCMP.xml","ck"), or Atelier action/compile) runs CreateProjection:
+/// creates them first. It may be loaded in any namespace (%SYS or e.g. USER): it works there and switches to %SYS itself. Compiling it (do $SYSTEM.OBJ.Load("HCMP.xml","ck"), or Atelier action/compile) runs CreateProjection:
 ///   1. EnsureInfra: database HCMP (mgr/hcmp, resource %DB_HCMP), namespace HCMP, %ALL + its 3 mappings (idempotent)
 ///   2. keeps the text of this class (without the payload) in ^%ZHCMP.Boot for HCMP's remote install
 ///   3. a helper process (a compile cannot be nested) loads + compiles the %ZHCMP export carried in XData Payload (base64 lines; it
@@ -27,26 +27,28 @@ ClassMethod CreateProjection(cls As %String, ByRef params) As %Status
 
 ClassMethod Run() As %Status
 {
-    new $namespace
-    set $namespace = "%SYS"
+    // the namespace this class was loaded into: %SYS, or any other (USER...) when the XML or zpm is run from there
+    set ns = $namespace
     set sc = ..EnsureInfra()
     quit:$$$ISERR(sc) sc
-    // The rest runs in a separate process: classes cannot be compiled from inside this compile (they would only be queued).
-    // We wait for it, so the load/compile reports its result.
     // (the class definition is not visible to another process while this load is uncommitted: decode the payload here)
     set sc = ..DecodePayload(.tmp)
     quit:$$$ISERR(sc) sc
-    do ..StoreTemplate()
-    kill ^IRIS.Temp.HCMPBoot
-    job ..Phase2(tmp)::10
-    if '$test quit $$$ERROR($$$GeneralError, "Could not start the HCMP installation job")
-    for i = 1:1:3600 { quit:$data(^IRIS.Temp.HCMPBoot("sc"))  hang 0.5 }
-    if '$data(^IRIS.Temp.HCMPBoot("sc")) quit $$$ERROR($$$GeneralError, "The HCMP installation job did not finish in 30 minutes")
-    set sc = ^IRIS.Temp.HCMPBoot("sc")
-    kill ^IRIS.Temp.HCMPBoot
+    do ..StoreTemplate(ns)
+    if tmp '= "" {
+        // The rest runs in a separate process: classes cannot be compiled from inside this compile (they would only be queued).
+        // We wait for it, so the load/compile reports its result. Started from ns, where this class exists.
+        kill ^IRIS.Temp.HCMPBoot
+        job ..Phase2(tmp)::10
+        if '$test quit $$$ERROR($$$GeneralError, "Could not start the HCMP installation job")
+        for i = 1:1:3600 { quit:$data(^IRIS.Temp.HCMPBoot("sc"))  hang 0.5 }
+        if '$data(^IRIS.Temp.HCMPBoot("sc")) quit $$$ERROR($$$GeneralError, "The HCMP installation job did not finish in 30 minutes")
+        set sc = ^IRIS.Temp.HCMPBoot("sc")
+        kill ^IRIS.Temp.HCMPBoot
+    }
     // this compile is still in progress: another job waits for it to end, then deletes this class
     // under IPM this class is the module's InstallerClass and must stay: IPM deletes it on uninstall
-    if $$$ISOK(sc), '..UnderIPM() { job ..Cleanup()::5 }
+    if $$$ISOK(sc), '..UnderIPM() { job ..Cleanup(ns)::5 }
     quit sc
 }
 
@@ -131,9 +133,11 @@ ClassMethod DecodePayload(Output tmp As %String) As %Status
 }
 
 /// Text of this class up to XData Payload -> ^%ZHCMP.Boot; %ZHCMP.Install.Boot rebuilds the full class from it for the remote install.
-ClassMethod StoreTemplate()
+ClassMethod StoreTemplate(ns As %String)
 {
-    set sc = ##class(%Compiler.UDL.TextServices).GetTextAsStream("%SYS", $classname(), .stream)
+    set sc = ##class(%Compiler.UDL.TextServices).GetTextAsStream(ns, $classname(), .stream)
+    new $namespace
+    set $namespace = "%SYS"
     quit:$$$ISERR(sc)
     kill ^%ZHCMP.Boot
     do stream.Rewind()
@@ -176,9 +180,9 @@ ClassMethod OnUnInstallComponent(args...) As %Status
 }
 
 /// Background job: deletes this class (and its routines) once the compile that started it is over.
-ClassMethod Cleanup()
+ClassMethod Cleanup(ns As %String)
 {
-    set $namespace = "%SYS"
+    set $namespace = ns
     for i = 1:1:60 {
         hang 3
         set sc = $SYSTEM.OBJ.Delete($classname() _ ".CLS", "-d")

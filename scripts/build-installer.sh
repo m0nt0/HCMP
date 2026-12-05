@@ -4,16 +4,22 @@
 # Exported by IRIS itself (not hand-generated) so the XML is exactly what IRIS can Load; the container is removed afterwards.
 # Env: HCMP_IMAGE (default irishealth:2026.3), HCMP_KEY_DIR (dir with iris.key, default <repo>/.iriskey), SKIP_FRONTEND=1 reuses frontend/dist.
 set -euo pipefail
+# Git Bash: do not rewrite the container paths (/tmp/...) passed to docker into Windows paths
+export MSYS_NO_PATHCONV=1
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# pwd -W: on Windows (Git Bash) a C:/... path that docker.exe and python understand too
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && (pwd -W 2>/dev/null || pwd))"
+# the first Python 3 that runs: on Windows python3/python may be Microsoft Store stubs that only print a hint, py is the launcher
+PY=""; for p in python3 python py; do "$p" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1 && { PY="$p"; break; }; done
+[ -n "$PY" ] || { echo "Python 3 not found" >&2; exit 1; }
 IMG="${HCMP_IMAGE:-containers.intersystems.com/intersystems/irishealth:2026.3}"
 KEY_DIR="${HCMP_KEY_DIR:-$REPO_ROOT/.iriskey}"
 C="hcmp-build-$$"
-TMP="$(mktemp -d)"
+TMP="$(cd "$(mktemp -d)" && (pwd -W 2>/dev/null || pwd))"
 trap 'docker rm -f "$C" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
 
 if [ -z "${SKIP_FRONTEND:-}" ]; then (cd "$REPO_ROOT/frontend" && npm run build); fi
-python3 "$REPO_ROOT/scripts/gen-assets.py" "$REPO_ROOT/frontend/dist" "$TMP/%ZHCMP.Web.Assets.cls"
+"$PY" "$REPO_ROOT/scripts/gen-assets.py" "$REPO_ROOT/frontend/dist" "$TMP/%ZHCMP.Web.Assets.cls"
 
 [ -f "$KEY_DIR/iris.key" ] || { echo "missing $KEY_DIR/iris.key (set HCMP_KEY_DIR)" >&2; exit 1; }
 docker run -d --name "$C" -v "$KEY_DIR:/external/key" "$IMG" --key /external/key/iris.key >/dev/null
