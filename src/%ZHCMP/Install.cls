@@ -10,7 +10,7 @@ Parameter ApiWebAppPath = "/api/hcmp";
 Parameter FrontendWebAppPath = "/hcmp";
 
 /// Reported by /api/hcmp/health; compared by %ZHCMP.Install.Remote.Probe.
-Parameter Version = "0.5.1";
+Parameter Version = "0.5.2";
 
 /// Role the unauthenticated /hcmp app escalates to: %DB_HCMP:R only (see SetupFrontend).
 Parameter StaticRole = "HCMPStatic";
